@@ -21,8 +21,6 @@
 | [CraftTweaker](https://github.com/GTNewHorizons/CraftTweaker) | 3.5.0-GTNH | ✅ | ✅ |
 | [Immersive Engineering](https://github.com/Max-Haswell/Immersive-Engineering) | 0.7.53 | ✅ | ✅ |
 | [Industrial Craft 2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.831-experimental | ✅ | ✅ |
-
-— — проверка не подтверждена; совместимость и стабильность не заявляются.
 <!-- release:end -->
 
 ✅ — проверено на выделенном сервере с ядром HaswellCore: мод загружается и
