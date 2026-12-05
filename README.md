@@ -64,23 +64,27 @@ CraftBukkit и Forge для Minecraft 1.7.10, умеющая загружать 
 | [Hodgepodge](https://github.com/GTNewHorizons/Hodgepodge) | 2.8.19 | ✅ | ✅ |
 | [NotEnoughItems (NEI)](https://github.com/GTNewHorizons/NotEnoughItems) | 2.9.27-GTNH | ✅ | ✅ |
 | [CodeChickenCore](https://github.com/GTNewHorizons/CodeChickenCore) | 1.5.2-GTNH | ✅ | ✅ |
-| [Immersive Engineering](https://github.com/Max-Haswell/Immersive-Engineering) | 0.7.49 | ✅ | ✅ |
-| [Industrial.Craft.2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.830 | — | — |
+| [Waila](https://github.com/GTNewHorizons/waila) | 1.20.4-GTNH | ✅ | ✅ |
+| [CraftTweaker](https://github.com/GTNewHorizons/CraftTweaker) | 3.5.0-GTNH | ✅ | ✅ |
+| [Immersive Engineering](https://github.com/Max-Haswell/Immersive-Engineering) | 0.7.53 | ✅ | ✅ |
+| [Industrial Craft 2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.831-experimental | ✅ | ✅ |
 
-✅ — проверено на выделенном сервере с ядром HaswellCore (подтверждено логом
-запуска): мод загружается и работает на серверной стороне. Имена модов ведут на
-репозитории авторов; версии в таблице — обычный текст, без ссылок на теги. `—` означает,
-что подтверждения в предоставленном логе нет и совместимость/стабильность не заявляются.
-Работа модов на клиенте в этой таблице не оценивается: ядро — серверное, проверяется
-сервер.
+✅ — проверено на выделенном сервере с ядром HaswellCore; подтверждение основано на логе
+запуска или явно указанной проверке владельца. Мод загружается и работает на серверной
+стороне. Имена модов ведут на репозитории авторов; версии в таблице — обычный текст, без
+ссылок на теги. `—` означает, что проверка не подтверждена и совместимость/стабильность
+не заявляются. Работа модов на клиенте в этой таблице не оценивается: ядро серверное,
+проверяется сервер.
 
-Immersive Engineering v0.7.49 проверен владельцем на своём сервере: ядро дошло
-до Done, игрок подключился, мир сохранился. Мир ранее был сохранён на v0.7.47,
-поэтому в логе есть сообщения о миграции версии и сбросе отдельных настроек.
+Immersive Engineering v0.7.53 и Industrial Craft 2 v2.2.831-experimental проверены
+на HaswellCore v101: сервер дошёл до Done, игрок подключился, мир сохранился при штатной
+остановке. В существующем мире были сообщения о переходе версий модов; перед дальнейшей
+работой на таком сохранении нужна резервная копия.
 GTNH-стек (UniMixins + GTNHLib + Hodgepodge + NEI + CodeChickenCore) проверен
 вместе на HaswellCore v99: FML успешно загрузил 19 модов, игрок подключился, мир
-сохранился при остановке сервера. Прежний краш v60 с Hodgepodge исправлен
-патчем RegionFile и больше не воспроизводится.
+сохранился при остановке сервера. Владелец также подтвердил стабильную работу Waila
+v1.20.4-GTNH и CraftTweaker v3.5.0-GTNH на HaswellCore v101. Прежний краш v60 с
+Hodgepodge исправлен патчем RegionFile и больше не воспроизводится.
 Статусы ставятся только после фактической проверки. Правила установки GTNH-стека,
 разбор сообщений консоли и чеклист лога — в
 [документации про mixin-моды](docs/mixins-gtnh.ru.md).
@@ -133,6 +137,8 @@ troubleshooting-чеклист. Подробные доки:
 
 ## Авторы и участники
 * **Max-Haswell** — автор и владелец проекта.
+* **Связь с Max-Haswell:** [max_haswell@vk.com](mailto:max_haswell@vk.com),
+  [max_haswell@mail.ru](mailto:max_haswell@mail.ru), [m.haswell@yandex.ru](mailto:m.haswell@yandex.ru).
 * **arena-agent** — агент Arena.ai, реализующий изменения HaswellCore под наблюдением автора.
 
 ## Благодарности
