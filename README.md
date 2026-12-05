@@ -11,10 +11,6 @@ CraftBukkit и Forge для Minecraft 1.7.10, умеющая загружать 
 поддержку для тех, кто всё ещё использует 1.7.10 — поддержка давно сломанных модов и плагинов,
 исправление серьёзных ошибок по мере их появления.
 
-Точка форка — [Crucible `staging-cd1de3d` (Staging Build cd1de3d | dev-283)](https://github.com/CrucibleMC/Crucible/releases/tag/staging-cd1de3d),
-коммит `cd1de3d`. Все изменения HaswellCore поверх этой базы видны в
-[сравнении `cd1de3d`…`arena/26aeb1cc-crucible-haswell`](https://github.com/Max-Haswell/Crucible-Haswell/compare/cd1de3dcd8131c5d813ee86f1a502ed9270daca0...arena/26aeb1cc-crucible-haswell).
-
 ## Скачать последнюю сборку
 
 Откройте [последний релиз HaswellCore (Latest)](https://github.com/Max-Haswell/HaswellCore/releases/latest).
@@ -69,25 +65,6 @@ CraftBukkit и Forge для Minecraft 1.7.10, умеющая загружать 
 | [Immersive Engineering](https://github.com/Max-Haswell/Immersive-Engineering) | 0.7.53 | ✅ | ✅ |
 | [Industrial Craft 2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.831-experimental | ✅ | ✅ |
 
-✅ — проверено на выделенном сервере с ядром HaswellCore; подтверждение основано на логе
-запуска или явно указанной проверке владельца. Мод загружается и работает на серверной
-стороне. Имена модов ведут на репозитории авторов; версии в таблице — обычный текст, без
-ссылок на теги. `—` означает, что проверка не подтверждена и совместимость/стабильность
-не заявляются. Работа модов на клиенте в этой таблице не оценивается: ядро серверное,
-проверяется сервер.
-
-Immersive Engineering v0.7.53 и Industrial Craft 2 v2.2.831-experimental проверены
-на HaswellCore v101: сервер дошёл до Done, игрок подключился, мир сохранился при штатной
-остановке. В существующем мире были сообщения о переходе версий модов; перед дальнейшей
-работой на таком сохранении нужна резервная копия.
-GTNH-стек (UniMixins + GTNHLib + Hodgepodge + NEI + CodeChickenCore) проверен
-вместе на HaswellCore v99: FML успешно загрузил 19 модов, игрок подключился, мир
-сохранился при остановке сервера. Владелец также подтвердил стабильную работу Waila
-v1.20.4-GTNH и CraftTweaker v3.5.0-GTNH на HaswellCore v101. Прежний краш v60 с
-Hodgepodge исправлен патчем RegionFile и больше не воспроизводится.
-Статусы ставятся только после фактической проверки. Правила установки GTNH-стека,
-разбор сообщений консоли и чеклист лога — в
-[документации про mixin-моды](docs/mixins-gtnh.ru.md).
 
 ## Требования к сборке
 * JDK Java 8
@@ -130,8 +107,6 @@ troubleshooting-чеклист. Подробные доки:
   Hodgepodge и что смотреть в логе
 + [Проверенная совместимость](docs/compatibility.md) — список модов и плагинов, протестированных
   на ядре (совместимость и стабильность)
-+ [Сравнение с базой Crucible](https://github.com/Max-Haswell/Crucible-Haswell/compare/cd1de3dcd8131c5d813ee86f1a502ed9270daca0...arena/26aeb1cc-crucible-haswell) —
-  все изменения HaswellCore поверх точки форка `cd1de3d` (Crucible `staging-cd1de3d`)
 + [Список изменений](https://github.com/Max-Haswell/Crucible-Haswell/releases) — changelog каждой сборки
 + [Сообщить об ошибке](https://github.com/Max-Haswell/Crucible-Haswell/issues) — баги и запросы фич
 
