@@ -301,7 +301,8 @@ jobs:
         rm -rf "$libdir" "$testdir" && mkdir -p "$libdir" "$testdir"
         unzip -p "$libs_zip" 'libraries/org/yaml/snakeyaml/1.9/snakeyaml-1.9.jar' > "$libdir/snakeyaml-1.9.jar"
         unzip -p "$libs_zip" 'libraries/commons-lang/commons-lang/2.6/commons-lang-2.6.jar' > "$libdir/commons-lang-2.6.jar"
-        if [ ! -s "$libdir/snakeyaml-1.9.jar" ] || [ ! -s "$libdir/commons-lang-2.6.jar" ]; then
+        unzip -p "$libs_zip" 'libraries/com/google/guava/guava/*/guava-*.jar' > "$libdir/guava.jar"
+        if [ ! -s "$libdir/snakeyaml-1.9.jar" ] || [ ! -s "$libdir/commons-lang-2.6.jar" ] || [ ! -s "$libdir/guava.jar" ]; then
           echo "::error::legacy-config migration self-test: Bukkit YAML runtime dependencies were not found"
           exit 1
         fi
