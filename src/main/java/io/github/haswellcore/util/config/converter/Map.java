@@ -48,7 +48,12 @@ public class Map implements Converter {
 
                 if ( section == null ) section = new HashMap<>();
 
-                java.util.Map<?, ?> map1 = (section instanceof java.util.Map) ? (java.util.Map) section : ((ConfigSection) section).getRawMap();
+                // ConfigSection stores nested YAML sections as ConfigSection objects. Convert
+                // them to ordinary maps before assigning Map<String, Object> fields so a later
+                // save cannot leak ConfigSection instances into SnakeYAML's object graph.
+                java.util.Map<?, ?> map1 = (section instanceof java.util.Map)
+                    ? (java.util.Map) section
+                    : ((ConfigSection) section).getValues(true);
                 for (java.util.Map.Entry<?, ?> entry : map1.entrySet()) {
                     Object key;
 

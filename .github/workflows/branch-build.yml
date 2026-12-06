@@ -284,6 +284,31 @@ jobs:
         javac -encoding UTF-8 -cp "$jar" -d /tmp/jvm-argument-redactor-test scripts/JvmArgumentRedactorSelfTest.java
         java -cp "$jar:/tmp/jvm-argument-redactor-test" JvmArgumentRedactorSelfTest
 
+    - name: Legacy server-config migration self-test
+      run: |
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        if [ -z "$jar" ]; then
+          echo "::error::legacy-config migration self-test: server jar not found"
+          exit 1
+        fi
+        libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        if [ ! -f "$libs_zip" ]; then
+          echo "::error::legacy-config migration self-test: runtime libraries archive not found"
+          exit 1
+        fi
+        libdir=/tmp/legacy-config-migration-libs
+        testdir=/tmp/legacy-config-migration-test
+        rm -rf "$libdir" "$testdir" && mkdir -p "$libdir" "$testdir"
+        unzip -p "$libs_zip" 'libraries/org/yaml/snakeyaml/1.9/snakeyaml-1.9.jar' > "$libdir/snakeyaml-1.9.jar"
+        unzip -p "$libs_zip" 'libraries/commons-lang/commons-lang/2.6/commons-lang-2.6.jar' > "$libdir/commons-lang-2.6.jar"
+        if [ ! -s "$libdir/snakeyaml-1.9.jar" ] || [ ! -s "$libdir/commons-lang-2.6.jar" ]; then
+          echo "::error::legacy-config migration self-test: Bukkit YAML runtime dependencies were not found"
+          exit 1
+        fi
+        classpath="$jar:$libdir/*"
+        javac -encoding UTF-8 -cp "$classpath" -d "$testdir" scripts/LegacyServerConfigMigrationSelfTest.java
+        java -cp "$classpath:$testdir" LegacyServerConfigMigrationSelfTest
+
     - name: Boot smoke test
       timeout-minutes: 15
       run: |

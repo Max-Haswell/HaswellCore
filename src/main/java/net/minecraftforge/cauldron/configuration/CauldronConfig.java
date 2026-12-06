@@ -1,5 +1,6 @@
 package net.minecraftforge.cauldron.configuration;
 
+import io.github.haswellcore.HaswellCoreConfigs;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.cauldron.command.CauldronCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -104,6 +105,7 @@ public class CauldronConfig extends ConfigBase {
     public void load() {
         try {
             config = YamlConfiguration.loadConfiguration(configFile);
+            HaswellCoreConfigs.configs.migrateCauldronSettings(configFile);
             String header = io.github.haswellcore.util.HaswellCoreLang.translateComment(HEADER) + "\n";
             for (Setting toggle : settings.values()) {
                 if (!toggle.description.equals(""))

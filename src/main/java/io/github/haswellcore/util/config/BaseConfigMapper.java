@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.lang.reflect.Field;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -56,6 +57,10 @@ public class BaseConfigMapper extends BaseConfig {
 	}
 
 	private void convertMapsToSections(Map<?, ?> input, ConfigSection section) {
+		convertMapsToSections(input, section, "");
+	}
+
+	private void convertMapsToSections(Map<?, ?> input, ConfigSection section, String parentPath) {
 		if (input == null) {
 			return;
 		}
@@ -63,13 +68,39 @@ public class BaseConfigMapper extends BaseConfig {
 		for (Map.Entry<?, ?> entry : input.entrySet()) {
 			String key = entry.getKey().toString();
 			Object value = entry.getValue();
+			String path = parentPath.length() == 0 ? key : parentPath + "." + key;
 
-			if (value instanceof Map) {
-				convertMapsToSections((Map<?, ?>) value, section.create(key));
+			if (value instanceof Map && !isMapFieldPath(path)) {
+				convertMapsToSections((Map<?, ?>) value, section.create(key), path);
 			} else {
+				// Keep Map-typed config fields as ordinary maps. ConfigSection.create splits dots in
+				// path names, but these maps contain dynamic keys (world/plugin names) where a dot is
+				// data, not a section separator. The Map converter handles these raw nested maps.
 				section.set(key, value, false);
 			}
 		}
+	}
+
+	private boolean isMapFieldPath(String configPath) {
+		for (Class<?> clazz = getClass(); clazz != null && !clazz.equals(YamlConfig.class);
+		     clazz = clazz.getSuperclass()) {
+			for (Field field : clazz.getDeclaredFields()) {
+				if (!Map.class.isAssignableFrom(field.getType())) {
+					continue;
+				}
+				// Match YamlConfig.internalLoad(): DEFAULT and FIELD_IS_KEY use the field name,
+				// while PATH_BY_UNDERSCORE maps underscores to nested paths.
+				String path = CONFIG_MODE.equals(ConfigMode.PATH_BY_UNDERSCORE)
+					? field.getName().replace("_", ".") : field.getName();
+				if (field.isAnnotationPresent(Path.class)) {
+					path = field.getAnnotation(Path.class).value();
+				}
+				if (configPath.equals(path)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	protected void saveToYaml() throws InvalidConfigurationException {

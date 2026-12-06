@@ -19,16 +19,14 @@
 
 ## 2. Конфиги
 
-- **`HaswellCore.yml`** — ядерные настройки HaswellCore (полный перечень ключей, типов,
-  значений по умолчанию и EN/RU-описаний — в [справочнике параметров](config-reference.md); обзор файлов —
-  в [config-files.md](config-files.md)): watchdog-дампы, affinity, GTNH-совместимость и т.д.
-- **`spigot.yml`** — Bukkit/Spigot-настройки. Важно для продакшена:
-  - `settings.timeout-time` — порог зависания тика в секундах (default 90);
-  - `settings.restart-on-crash` — авто-рестарт при зависании; **по умолчанию выключен**
-    (с v81): вотчдог при зависании пишет все дампы, но не перезапускает сервер;
-  - `settings.restart-script` — скрипт рестарта (на Windows укажите свой ServerWrapper/bat,
-    дефолтный `./start.sh` не подходит).
-- **`server.properties`**, **`bukkit.yml`** — ванильные настройки мира/порта/бэкапов-периодичности.
+- **`HaswellCore.yml`** — настройки HaswellCore (watchdog-дампы, affinity, GTNH-совместимость)
+  и перенесённые живые параметры Spigot/Bukkit/Cauldron. Новый ключ имеет приоритет, старые файлы
+  остаются fallback. Полный перечень и обзор: [config-reference.md](config-reference.md),
+  [config-files.md](config-files.md).
+- **`spigot.yml`** — legacy-источник и fallback для Spigot-настроек; после миграции смотрите
+  одноимённые разделы `spigot.*` в `HaswellCore.yml`.
+- **`server.properties`**, **`bukkit.yml`** — настройки мира/порта и legacy-fallback Bukkit;
+  алиасы в `bukkit.yml` по-прежнему мигрируют отдельно в `commands.yml`.
 
 Полный разбор полей: [config-files.md](config-files.md).
 

@@ -309,7 +309,7 @@
 +                }
 +                boolean enabled = configuration.getBoolean("world-settings." + worldType + ".enabled");
 +                try {
-+                    configuration.save(MinecraftServer.configFile);
++                    HaswellCoreConfigs.configs.saveBukkitSettings(configuration, MinecraftServer.configFile);
 +                } catch (IOException e) {
 +                    e.printStackTrace();
 +                }
@@ -1245,6 +1245,7 @@
 +                    io.github.haswellcore.util.HaswellCoreFiles.copyConfigResource("bukkit.yml", configFile);
 +                }
 +                configuration = YamlConfiguration.loadConfiguration(configFile);
++                HaswellCoreConfigs.configs.migrateBukkitSettings(configFile);
 +                configuration.options().copyDefaults(true);
 +                configuration.setDefaults(YamlConfiguration.loadConfiguration(MinecraftServer.class.getClassLoader().getResourceAsStream("configurations/bukkit.yml")));
 +                ConfigurationSection legacyAlias = null;
@@ -1257,6 +1258,8 @@
 +                    } catch (IOException ex) {
 +                        logger.log(org.apache.logging.log4j.Level.ERROR, "Could not save " + configFile, ex);
 +                }
++                // Apply new settings only in memory; keep the legacy bukkit.yml untouched.
++                HaswellCoreConfigs.configs.applyBukkitSettings(configuration);
 +                if (commandFile.isFile()) {
 +                    legacyAlias = null;
 +                }

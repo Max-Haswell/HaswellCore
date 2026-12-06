@@ -71,8 +71,10 @@ CMS стабильнее держит низкий тик-время на дли
 | `cauldron.optimization.redstoneRepeaterUpdateSpeed` | -1 | троттлинг обновлений репитеров (мс) |
 | `cauldron.optimization.redstoneTorchUpdateSpeed` | -1 | троттлинг обновлений факелов (мс) |
 
-Глобальные игровые настройки (view-distance, entity-activation и т.п.) — в `spigot.yml`
-(секции `world-settings`/`entity-activation`), они наследуются на все миры.
+Глобальные игровые настройки (view-distance, entity-activation и т.п.) — в `HaswellCore.yml`
+под `spigot.world-settings.default`; настройки конкретных миров лежат под
+`spigot.world-settings.<имя-мира>`. Старые значения из `spigot.yml` мигрируют туда, а
+отсутствующие новые ключи пока читаются из legacy-файла.
 
 ## Команда `/timings` и разбор отчёта
 

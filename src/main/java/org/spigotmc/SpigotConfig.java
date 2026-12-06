@@ -1,6 +1,7 @@
 package org.spigotmc;
 
 import com.google.common.base.Throwables;
+import io.github.haswellcore.HaswellCoreConfigs;
 import io.github.haswellcore.util.HaswellCoreLang;
 import gnu.trove.map.hash.TObjectIntHashMap;
 import org.bukkit.Bukkit;
@@ -58,6 +59,7 @@ public class SpigotConfig {
 
     public static void init() {
         config = YamlConfiguration.loadConfiguration(CONFIG_FILE);
+        HaswellCoreConfigs.configs.migrateSpigotSettings(CONFIG_FILE);
         config.options().header(io.github.haswellcore.util.HaswellCoreLang.translateComment(HEADER));
         config.options().copyDefaults(true);
 
@@ -104,22 +106,26 @@ public class SpigotConfig {
 
     private static boolean getBoolean(String path, boolean def) {
         config.addDefault(path, def);
-        return config.getBoolean(path, config.getBoolean(path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotValue(path);
+        return migrated instanceof Boolean ? (Boolean) migrated : config.getBoolean(path, config.getBoolean(path));
     }
 
     private static int getInt(String path, int def) {
         config.addDefault(path, def);
-        return config.getInt(path, config.getInt(path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotValue(path);
+        return migrated instanceof Number ? ((Number) migrated).intValue() : config.getInt(path, config.getInt(path));
     }
 
     private static <T> List getList(String path, T def) {
         config.addDefault(path, def);
-        return config.getList(path, config.getList(path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotValue(path);
+        return migrated instanceof List ? (List) migrated : config.getList(path, config.getList(path));
     }
 
     private static String getString(String path, String def) {
         config.addDefault(path, def);
-        return config.getString(path, config.getString(path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotValue(path);
+        return migrated instanceof String ? (String) migrated : config.getString(path, config.getString(path));
     }
 
     private static void logCommands() {

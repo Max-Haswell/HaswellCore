@@ -1,5 +1,6 @@
 package net.minecraftforge.cauldron.configuration;
 
+import io.github.haswellcore.HaswellCoreConfigs;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.List;
@@ -39,12 +40,16 @@ public class WorldConfig {
         }
 
         baseConfig.config.addDefault("world-settings.default." + path, def);
-        return baseConfig.config.getBoolean("world-settings." + worldName + "." + path, baseConfig.config.getBoolean("world-settings.default." + path));
+        Object migrated = getMigratedWorldValue(path);
+        return migrated instanceof Boolean ? (Boolean) migrated
+            : baseConfig.config.getBoolean("world-settings." + worldName + "." + path, baseConfig.config.getBoolean("world-settings.default." + path));
     }
 
     private double getDouble(String path, double def) {
         baseConfig.config.addDefault("world-settings.default." + path, def);
-        return baseConfig.config.getDouble("world-settings." + worldName + "." + path, baseConfig.config.getDouble("world-settings.default." + path));
+        Object migrated = getMigratedWorldValue(path);
+        return migrated instanceof Number ? ((Number) migrated).doubleValue()
+            : baseConfig.config.getDouble("world-settings." + worldName + "." + path, baseConfig.config.getDouble("world-settings.default." + path));
     }
 
     public int getInt(String path, int def) {
@@ -53,16 +58,28 @@ public class WorldConfig {
         }
 
         baseConfig.config.addDefault("world-settings.default." + path, def);
-        return baseConfig.config.getInt("world-settings." + worldName + "." + path, baseConfig.config.getInt("world-settings.default." + path));
+        Object migrated = getMigratedWorldValue(path);
+        return migrated instanceof Number ? ((Number) migrated).intValue()
+            : baseConfig.config.getInt("world-settings." + worldName + "." + path, baseConfig.config.getInt("world-settings.default." + path));
     }
 
     private <T> List getList(String path, T def) {
         baseConfig.config.addDefault("world-settings.default." + path, def);
-        return baseConfig.config.getList("world-settings." + worldName + "." + path, baseConfig.config.getList("world-settings.default." + path));
+        Object migrated = getMigratedWorldValue(path);
+        return migrated instanceof List ? (List) migrated
+            : baseConfig.config.getList("world-settings." + worldName + "." + path, baseConfig.config.getList("world-settings.default." + path));
     }
 
     private String getString(String path, String def) {
         baseConfig.config.addDefault("world-settings.default." + path, def);
-        return baseConfig.config.getString("world-settings." + worldName + "." + path, baseConfig.config.getString("world-settings.default." + path));
+        Object migrated = getMigratedWorldValue(path);
+        return migrated instanceof String ? (String) migrated
+            : baseConfig.config.getString("world-settings." + worldName + "." + path, baseConfig.config.getString("world-settings.default." + path));
+    }
+
+    private Object getMigratedWorldValue(String path) {
+        return baseConfig instanceof CauldronConfig
+            ? HaswellCoreConfigs.configs.getMigratedCauldronWorldValue(worldName, path)
+            : null;
     }
 }

@@ -1,0 +1,332 @@
+import io.github.haswellcore.LegacyServerConfigMigrator;
+import io.github.haswellcore.util.config.ConfigSection;
+import io.github.haswellcore.util.config.Path;
+import io.github.haswellcore.util.config.YamlConfig;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.Charset;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Standalone contract tests for the legacy server-config migration, run against the built jar. */
+public final class LegacyServerConfigMigrationSelfTest {
+    private static int failures;
+
+    public static void main(String[] args) throws Exception {
+        testSpigotExplicitValuesAndWorldOverrides();
+        testBukkitOnlyLiveKeysAndOverrides();
+        testCauldronOnlyConsumedSettings();
+        testPluginReloadPrecedence();
+        testYamlLoaderPreservesDottedWorldNames();
+        testConfigMapperPreservesDottedDynamicMapKeys();
+
+        if (failures > 0) {
+            System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
+            System.exit(1);
+        }
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 6 groups passed");
+    }
+
+    private static void testSpigotExplicitValuesAndWorldOverrides() {
+        Map<String, Object> target = new LinkedHashMap<String, Object>();
+        put(target, "settings.timeout-time", 45);
+        put(target, "commands.log", false);
+        put(target, "messages.whitelist", "");
+        put(target, "world-settings.default.anti-xray.hide-blocks", Collections.emptyList());
+
+        Map<String, Object> legacy = new LinkedHashMap<String, Object>();
+        put(legacy, "config-version", 7);
+        put(legacy, "settings.timeout-time", 90);
+        put(legacy, "settings.bungeecord", false);
+        put(legacy, "commands.log", true);
+        put(legacy, "messages.whitelist", "Legacy message");
+        put(legacy, "messages.unknown-command", "Legacy unknown command");
+        put(legacy, "world-settings.default.anti-xray.hide-blocks", java.util.Arrays.asList(14, 15));
+        put(legacy, "world-settings.default.entity-activation-range.animals", 32);
+        put(legacy, "world-settings.default.entity-activation-range.monsters", 32);
+        Map<String, Object> legacyWorlds = map(path(legacy, "world-settings"));
+        Map<String, Object> worldWithDots = new LinkedHashMap<String, Object>();
+        put(worldWithDots, "entity-activation-range.monsters", 8);
+        legacyWorlds.put("world.with.dots", worldWithDots);
+
+        int copied = LegacyServerConfigMigrator.migrateSpigot(target, legacy);
+        check("Spigot copied live settings", copied >= 5);
+        checkEquals("new Spigot timeout wins", 45, path(target, "settings.timeout-time"));
+        checkEquals("explicit false Spigot boolean wins", false, path(target, "commands.log"));
+        checkEquals("false legacy boolean is copied", false, path(target, "settings.bungeecord"));
+        checkEquals("new empty Spigot message wins", "", path(target, "messages.whitelist"));
+        checkEquals("Spigot message copied", "Legacy unknown command", path(target, "messages.unknown-command"));
+        checkEquals("new empty Spigot list wins", Collections.emptyList(),
+            path(target, "world-settings.default.anti-xray.hide-blocks"));
+        checkEquals("world default copied", 32, path(target, "world-settings.default.entity-activation-range.monsters"));
+        Map<String, Object> migratedWorlds = map(path(target, "world-settings"));
+        checkEquals("world-specific override copied with literal world name", 8,
+            path(migratedWorlds.get("world.with.dots"), "entity-activation-range.monsters"));
+        checkEquals("Spigot world lookup prefers the specific migrated override", 8,
+            LegacyServerConfigMigrator.getWorldValue(migratedWorlds, "world.with.dots",
+                "entity-activation-range.monsters", false));
+        checkEquals("Spigot world lookup falls back to migrated default", 32,
+            LegacyServerConfigMigrator.getWorldValue(migratedWorlds, "other-world",
+                "entity-activation-range.monsters", false));
+        check("Spigot schema metadata is not migrated", !LegacyServerConfigMigrator.hasPath(target, "config-version"));
+    }
+
+    private static void testBukkitOnlyLiveKeysAndOverrides() throws Exception {
+        Map<String, Object> target = new LinkedHashMap<String, Object>();
+        put(target, "settings.allow-end", false);
+
+        Map<String, Object> legacy = new LinkedHashMap<String, Object>();
+        put(legacy, "settings.allow-end", true);
+        put(legacy, "settings.permissions-file", "custom-permissions.yml");
+        put(legacy, "settings.spawn-radius", 8);
+        put(legacy, "spawn-limits.monsters", 70);
+        put(legacy, "chunk-gc.enabled", false);
+        put(legacy, "chunk-gc.period-in-ticks", 300);
+        put(legacy, "chunk-gc.load-threshold", 50);
+        put(legacy, "ticks-per.autosave", 1200);
+        put(legacy, "database.password", "secret");
+        put(legacy, "aliases", "now-in-commands.yml");
+        put(legacy, "worlds.world.generator", "ExamplePlugin:custom");
+        put(legacy, "world-settings.nether.enabled", false);
+
+        int copied = LegacyServerConfigMigrator.migrateBukkit(target, legacy);
+        check("Bukkit copied live settings", copied >= 7);
+        checkEquals("new Bukkit false wins", false, path(target, "settings.allow-end"));
+        checkEquals("Bukkit chunk GC period copied", 300, path(target, "chunk-gc.period-in-ticks"));
+        checkEquals("Bukkit database secret copied", "secret", path(target, "database.password"));
+        checkEquals("Bukkit world generator copied", "ExamplePlugin:custom", path(target, "worlds.world.generator"));
+        checkEquals("Bukkit world-type enabled copied", false, path(target, "world-settings.nether.enabled"));
+        check("unused Bukkit chunk-gc.enabled is skipped", !LegacyServerConfigMigrator.hasPath(target, "chunk-gc.enabled"));
+        check("Bukkit aliases remain on the commands.yml migration path", !LegacyServerConfigMigrator.hasPath(target, "aliases"));
+        check("Bukkit spawn-radius remains on the server.properties migration path",
+            !LegacyServerConfigMigrator.hasPath(target, "settings.spawn-radius"));
+
+        YamlConfiguration configuration = new YamlConfiguration();
+        configuration.set("settings.allow-end", true);
+        configuration.set("spawn-limits.monsters", 70);
+        configuration.set("world-settings.nether.enabled", true);
+        put(target, "spawn-limits.monsters", 0);
+        put(target, "world-settings.nether.enabled", false);
+        LegacyServerConfigMigrator.BukkitOverrideSnapshot snapshot =
+            LegacyServerConfigMigrator.applyBukkitOverrides(configuration, target);
+        checkEquals("Bukkit false override is applied in memory", false, configuration.get("settings.allow-end"));
+        checkEquals("Bukkit zero override is applied in memory", 0, configuration.get("spawn-limits.monsters"));
+        checkEquals("Bukkit world override is applied in memory", false,
+            configuration.get("world-settings.nether.enabled"));
+
+        File persistedFile = File.createTempFile("haswell-bukkit-legacy-", ".yml");
+        try {
+            LegacyServerConfigMigrator.saveBukkitConfiguration(configuration, persistedFile, snapshot);
+            YamlConfiguration persisted = new YamlConfiguration();
+            persisted.load(persistedFile);
+            checkEquals("Bukkit save preserves original legacy boolean", true, persisted.get("settings.allow-end"));
+            checkEquals("Bukkit save preserves original legacy number", 70, persisted.get("spawn-limits.monsters"));
+            checkEquals("Bukkit save preserves original world setting", true,
+                persisted.get("world-settings.nether.enabled"));
+            checkEquals("Bukkit overrides remain active after legacy save", false,
+                configuration.get("settings.allow-end"));
+        } finally {
+            persistedFile.delete();
+        }
+    }
+
+    private static void testCauldronOnlyConsumedSettings() {
+        Map<String, Object> target = new LinkedHashMap<String, Object>();
+        put(target, "plugin-settings.default.debug", false);
+
+        Map<String, Object> legacy = new LinkedHashMap<String, Object>();
+        put(legacy, "plugin-settings.allow-reload", false);
+        put(legacy, "plugin-settings.default.debug", true);
+        put(legacy, "plugin-settings.default.custom-class-loader", true);
+        put(legacy, "plugin-settings.default.remap-plugin-file", false);
+        put(legacy, "plugin-settings.SamplePlugin.debug", true);
+        Map<String, Object> plugins = map(path(legacy, "plugin-settings"));
+        Map<String, Object> dottedPlugin = new LinkedHashMap<String, Object>();
+        put(dottedPlugin, "debug", true);
+        plugins.put("Example.Plugin", dottedPlugin);
+        put(legacy, "world-environment-settings.custom.enabled", false);
+        put(legacy, "world-environment-settings.custom.keep-world-loaded", true);
+        put(legacy, "worldgen-example-Generator", false);
+        legacy.put("worldgen-example.com.Generator", true);
+        put(legacy, "world-settings.world.entity-despawn-immediate", true);
+
+        int copied = LegacyServerConfigMigrator.migrateCauldron(target, legacy);
+        check("Cauldron copied live settings", copied >= 6);
+        checkEquals("new Cauldron false wins", false, path(target, "plugin-settings.default.debug"));
+        checkEquals("Cauldron plugin setting copied", true, path(target, "plugin-settings.default.custom-class-loader"));
+        checkEquals("Cauldron per-plugin override copied", true, path(target, "plugin-settings.SamplePlugin.debug"));
+        Map<String, Object> migratedPlugins = map(target.get("plugin-settings"));
+        checkEquals("Cauldron dotted plugin name remains a literal map key", true,
+            path(migratedPlugins.get("Example.Plugin"), "debug"));
+        checkEquals("Cauldron dotted plugin lookup resolves the migrated override", true,
+            LegacyServerConfigMigrator.getCauldronValue(target, "plugin-settings.Example.Plugin.debug"));
+        checkEquals("Cauldron world environment copied", false,
+            path(target, "world-environment-settings.custom.enabled"));
+        checkEquals("Cauldron world generator toggle copied", false, path(target, "worldgen-example-Generator"));
+        checkEquals("Cauldron dotted world-generator key remains literal", true,
+            target.get("worldgen-example.com.Generator"));
+        checkEquals("Cauldron dotted world-generator lookup resolves the migrated value", true,
+            LegacyServerConfigMigrator.getCauldronValue(target, "worldgen-example.com.Generator"));
+        checkEquals("Cauldron world setting copied", true,
+            path(target, "world-settings.world.entity-despawn-immediate"));
+        check("Cauldron reload is migrated to its typed HaswellCore setting",
+            !LegacyServerConfigMigrator.hasPath(target, "plugin-settings.allow-reload"));
+        check("unused remap-plugin-file is skipped",
+            !LegacyServerConfigMigrator.hasPath(target, "plugin-settings.default.remap-plugin-file"));
+
+        ConfigSection haswellConfig = new ConfigSection();
+        haswellConfig.set("cauldron.settings.dumpMaterials", false);
+        haswellConfig.set("cauldron.legacy.plugin-settings.default.debug", true);
+        checkEquals("Cauldron legacy map does not shadow existing HaswellCore cauldron settings", false,
+            haswellConfig.get("cauldron.settings.dumpMaterials"));
+        checkEquals("Cauldron legacy map remains isolated under its dedicated subsection", true,
+            haswellConfig.get("cauldron.legacy.plugin-settings.default.debug"));
+
+        Map<String, Object> cauldronWorlds = new LinkedHashMap<String, Object>();
+        put(cauldronWorlds, "default.entity-despawn-immediate", false);
+        Map<String, Object> cauldronWorld = new LinkedHashMap<String, Object>();
+        put(cauldronWorld, "entity-despawn-immediate", true);
+        cauldronWorlds.put("World.With.Dots", cauldronWorld);
+        checkEquals("Cauldron world lookup honors case-insensitive dotted world name", true,
+            LegacyServerConfigMigrator.getWorldValue(cauldronWorlds, "world.with.dots",
+                "entity-despawn-immediate", true));
+        checkEquals("Cauldron world lookup falls back to default", false,
+            LegacyServerConfigMigrator.getWorldValue(cauldronWorlds, "another-world",
+                "entity-despawn-immediate", true));
+    }
+
+    private static void testPluginReloadPrecedence() {
+        checkEquals("explicit new /reload false wins over legacy true", false,
+            LegacyServerConfigMigrator.resolvePluginReload(false, true, true));
+        checkEquals("explicit new /reload true wins over legacy false", true,
+            LegacyServerConfigMigrator.resolvePluginReload(true, true, false));
+        checkEquals("missing new /reload key falls back to legacy true", true,
+            LegacyServerConfigMigrator.resolvePluginReload(false, false, true));
+        checkEquals("missing new /reload key falls back to legacy false", false,
+            LegacyServerConfigMigrator.resolvePluginReload(true, false, false));
+        checkEquals("missing new and legacy /reload keys keep the default", false,
+            LegacyServerConfigMigrator.resolvePluginReload(false, false, null));
+    }
+
+    private static void testYamlLoaderPreservesDottedWorldNames() throws Exception {
+        File yaml = File.createTempFile("haswell-legacy-config-", ".yml");
+        try {
+            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(yaml), Charset.forName("UTF-8"));
+            try {
+                writer.write("world-settings:\n");
+                writer.write("  world.with.dots:\n");
+                writer.write("    entity-activation-range:\n");
+                writer.write("      monsters: 9\n");
+            } finally {
+                writer.close();
+            }
+
+            Map<String, Object> loaded = LegacyServerConfigMigrator.load(yaml);
+            Map<String, Object> worlds = map(path(loaded, "world-settings"));
+            checkEquals("YAML loader keeps dotted world name as one key", 9,
+                path(worlds.get("world.with.dots"), "entity-activation-range.monsters"));
+        } finally {
+            yaml.delete();
+        }
+    }
+
+    private static void testConfigMapperPreservesDottedDynamicMapKeys() throws Exception {
+        File yaml = File.createTempFile("haswell-map-roundtrip-", ".yml");
+        try {
+            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(yaml), Charset.forName("UTF-8"));
+            try {
+                writer.write("spigot:\n");
+                writer.write("  world-settings:\n");
+                writer.write("    world.with.dots:\n");
+                writer.write("      entity-activation-range:\n");
+                writer.write("        monsters: 9\n");
+                writer.write("cauldron:\n");
+                writer.write("  legacy:\n");
+                writer.write("    plugin-settings:\n");
+                writer.write("      Example.Plugin:\n");
+                writer.write("        debug: true\n");
+                writer.write("    worldgen-example.com.Generator: true\n");
+            } finally {
+                writer.close();
+            }
+
+            DottedMapYamlConfig config = new DottedMapYamlConfig();
+            config.init(yaml);
+            checkEquals("Config mapper reads dotted Spigot world key literally", 9,
+                LegacyServerConfigMigrator.getPath(
+                    map(map(config.spigot.get("world-settings")).get("world.with.dots")),
+                    "entity-activation-range.monsters"));
+            checkEquals("Config mapper reads dotted Cauldron plugin key literally", true,
+                LegacyServerConfigMigrator.getPath(
+                    map(map(config.cauldronLegacy.get("plugin-settings")).get("Example.Plugin")), "debug"));
+            checkEquals("Config mapper reads dotted world-generator key literally", true,
+                config.cauldronLegacy.get("worldgen-example.com.Generator"));
+
+            config.save();
+            DottedMapYamlConfig reloaded = new DottedMapYamlConfig();
+            reloaded.init(yaml);
+            checkEquals("Config mapper round-trips dotted Spigot world key", 9,
+                LegacyServerConfigMigrator.getPath(
+                    map(map(reloaded.spigot.get("world-settings")).get("world.with.dots")),
+                    "entity-activation-range.monsters"));
+            checkEquals("Config mapper round-trips dotted Cauldron plugin key", true,
+                LegacyServerConfigMigrator.getPath(
+                    map(map(reloaded.cauldronLegacy.get("plugin-settings")).get("Example.Plugin")), "debug"));
+            checkEquals("Config mapper round-trips dotted world-generator key", true,
+                reloaded.cauldronLegacy.get("worldgen-example.com.Generator"));
+        } finally {
+            yaml.delete();
+        }
+    }
+
+    public static final class DottedMapYamlConfig extends YamlConfig {
+        @Path("spigot")
+        public Map<String, Object> spigot = new LinkedHashMap<String, Object>();
+        @Path("cauldron.legacy")
+        public Map<String, Object> cauldronLegacy = new LinkedHashMap<String, Object>();
+    }
+
+    private static void put(Map<String, Object> values, String path, Object value) {
+        String[] parts = path.split("\\.");
+        Map<String, Object> current = values;
+        for (int i = 0; i < parts.length - 1; i++) {
+            Object child = current.get(parts[i]);
+            if (!(child instanceof Map)) {
+                child = new LinkedHashMap<String, Object>();
+                current.put(parts[i], child);
+            }
+            current = map(child);
+        }
+        current.put(parts[parts.length - 1], value);
+    }
+
+    private static Object path(Map<String, Object> values, String path) {
+        return LegacyServerConfigMigrator.getPath(values, path);
+    }
+
+    private static Object path(Object value, String path) {
+        return path(map(value), path);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        return value instanceof Map ? (Map<String, Object>) value : new LinkedHashMap<String, Object>();
+    }
+
+    private static void check(String name, boolean passed) {
+        if (passed) {
+            System.out.println("PASS " + name);
+        } else {
+            failures++;
+            System.err.println("FAIL " + name);
+        }
+    }
+
+    private static void checkEquals(String name, Object expected, Object actual) {
+        check(name, expected == null ? actual == null : expected.equals(actual));
+    }
+}

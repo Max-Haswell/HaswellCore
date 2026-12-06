@@ -11,16 +11,17 @@
 | `server.properties` | vanilla | ванильные настройки сервера |
 | `eula.txt` | vanilla | acceptance EULA |
 
-## Легаси-файлы (читаются, но большинство ключей мертво)
+## Легаси-файлы (сохраняются для совместимости и fallback)
 
 | файл | владелец | статус |
 |---|---|---|
-| `spigot.yml` | `org.spigotmc.SpigotConfig` | живые настройки Spigot-слоя (world-секции, таймауты, сообщения) |
-| `cauldron.yml` | `net.minecraftforge.cauldron.configuration.CauldronConfig` | почти весь мёртв: из живых ключей остался только `plugin-settings.allow-reload` (fallback для `/reload`) |
+| `spigot.yml` | `org.spigotmc.SpigotConfig` | активные глобальные и world-настройки мигрируют в `HaswellCore.yml` под `spigot.*`; пропущенные в новом разделе значения читаются отсюда |
+| `bukkit.yml` | Bukkit-слой | активные Bukkit-настройки мигрируют под `bukkit.*`; алиасы отдельно обрабатываются через `commands.yml`, а `settings.spawn-radius` — через `server.properties` |
+| `cauldron.yml` | `net.minecraftforge.cauldron.configuration.CauldronConfig` | активные настройки плагин-класслоадера, world environment, worldgen и despawn мигрируют под `cauldron.legacy.*`; `plugin-settings.allow-reload` связано с `plugin.settings.allowReload` |
 | `entities.yml` | `SushchestvoConfig` | **данные** маппинга id сущностей — не редактировать руками |
 | `tileentities.yml` | `TileEntityConfig` | **данные** маппинга id тайл-сущностей — не редактировать руками |
-| `bukkit.yml`, `commands.yml`, `help.yml` | Bukkit-слой | при первом запуске записываются дословно из jar (комментарии-описания сохраняются); русский вариант — флаг `haswellcore.language=ru` |
-| `permissions.yml` | — | ядро HaswellCore его **больше не создаёт** (ванильный CraftBukkit распечатывал пустой 0-байтовый файл при каждом первом запуске — это убрано). Если положить свой `permissions.yml` рядом с jar, ядро его прочитает и зарегистрирует кастомные разрешения; ключ `permissions-file` в `bukkit.yml` задаёт имя файла |
+| `commands.yml`, `help.yml` | Bukkit-слой | при первом запуске записываются из jar (комментарии-описания сохраняются); русский вариант — флаг `haswellcore.language=ru` |
+| `permissions.yml` | — | ядро HaswellCore его **больше не создаёт**. Если положить свой `permissions.yml` рядом с jar, ядро прочитает его и зарегистрирует кастомные разрешения; `bukkit.settings.permissions-file` задаёт имя файла |
 
 `entities.yml`/`tileentities.yml` — это не настройки, а таблицы переименования числовых id для
 старых миров: мир хранит id, актуальные на момент сохранения, и эти файлы связывают их с текущими
@@ -30,27 +31,42 @@
 
 Файл назывался `Haswell.yml` до переименования ядра в HaswellCore (релиз v18): при первом
 запуске старый файл **копируется** в `HaswellCore.yml`, сам `Haswell.yml` не удаляется и не
-читается (строка `[HaswellCore] Copied Haswell.yml to HaswellCore.yml...` переводится на
-русский вместе с консолью). Имена ключей внутри конфига (`haswell_*`) сохранены без
-изменений - их переименование сбросило бы настройки существующих серверов.
+читается. Имена ключей внутри конфига (`haswell_*`) сохранены без изменений.
 
-Ключи, которые уже переехали в `HaswellCore.yml` (группы `cauldron.settings.*`, `cauldron.optimization.*`,
-`cauldron.logging.*`, `haswellcore.*`, `timings.*`), читаются из нового файла. Последний живой ключ
-`cauldron.yml` — `plugin-settings.allow-reload` — продублирован в `HaswellCore.yml` как
-`plugin-settings.allowReload`; при `/reload` сначала проверяется `HaswellCore.yml`, значение
-`cauldron.yml` учитывается как fallback для существующих серверов.
+Активные значения из legacy-файлов копируются только в отсутствующие новые ключи:
 
-При старте `HaswellCore.yml` перезаписывается: неизвестные ключи (опечатки) игнорируются, но
-попадают в предупреждение `[HaswellCore] Unknown key(s) in HaswellCore.yml ...` — если такая строка
-появилась в логе, настройка не применяется; проверьте написание ключа.
+- `spigot.yml` → `spigot.settings.*`, `spigot.commands.*`, `spigot.messages.*` и
+  `spigot.world-settings.*`;
+- `bukkit.yml` → `bukkit.settings.*`, `bukkit.spawn-limits.*`, `bukkit.chunk-gc.period-in-ticks`,
+  `bukkit.chunk-gc.load-threshold`, `bukkit.ticks-per.*`, `bukkit.database.*`, `bukkit.worlds.*`
+  и `bukkit.world-settings.*`;
+- `cauldron.yml` → `cauldron.legacy.plugin-settings.*`, `cauldron.legacy.world-environment-settings.*`,
+  `cauldron.legacy.world-settings.*` и `cauldron.legacy.worldgen-*`. Старый ключ
+  `plugin-settings.allow-reload` остаётся в legacy-файле и переносится в уже существующее
+  `plugin.settings.allowReload`.
+
+После переноса новое значение имеет приоритет, включая `false`, `0`, пустые строки и списки.
+Если нового ключа нет, значение по-прежнему берётся из старого файла. Сам мигратор не удаляет
+legacy-файлы и скопированные исходные ключи и не записывает HaswellCore overrides обратно;
+стандартная логика Bukkit/Spigot по-прежнему может добавлять defaults и обновлять version-метаданные.
+`chunk-gc.enabled` и Cauldron `plugin-settings.default.remap-plugin-file` не переносятся, так как
+для них не найден активный runtime-потребитель. `aliases` и `settings.spawn-radius` остаются вне
+этой миграции и обрабатываются существующими отдельными путями (`commands.yml` и `server.properties`).
+
+`HaswellCore.yml` содержит также прежние группы HaswellCore (`cauldron.settings.*`,
+`cauldron.optimization.*`, `cauldron.logging.*`, `haswell.*`, `timings.*`). Перенесённые значения
+из `cauldron.yml` размещаются отдельно под `cauldron.legacy.*`, не перезаписывая настройки ядра.
+Для проверки опечаток
+в обычных полях выводится предупреждение `[HaswellCore] Unknown key(s) in HaswellCore.yml ...`.
+Мигрированные legacy-разделы сохраняют исходную вложенную структуру; динамические имена миров,
+типов и плагинов с точками остаются цельными ключами карты. Переносится только whitelist настроек,
+для которых найден действующий runtime-потребитель.
 
 Описания параметров пишутся на русском или английском по `haswellcore.language`
 (см. [localization.md](localization.md)) — русский включается **только явным флагом**.
-Заголовки и построчные описания настроек `cauldron.yml`, `entities.yml`,
-`tileentities.yml` и `spigot.yml` при `haswellcore.language=ru` пишутся тоже по-русски
-(пары EN→RU лежат в `haswellcore-lang/comments.properties`). Уже существующие на
-диске файлы ядро никогда не перезаписывает — язык применяется только при создании
-нового файла.
+Заголовки и построчные описания `cauldron.yml`, `entities.yml`, `tileentities.yml` и `spigot.yml`
+при `haswellcore.language=ru` тоже локализуются. Уже существующие на диске файлы ядро не удаляет;
+язык legacy-заголовков применяется при их обычной генерации или обновлении конфигурации.
 
 ## renamed-mods.properties — переименования modId без пересборки
 

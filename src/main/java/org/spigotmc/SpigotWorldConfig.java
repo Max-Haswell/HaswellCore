@@ -81,27 +81,37 @@ public class SpigotWorldConfig {
 
     private boolean getBoolean(String path, boolean def) {
         config.addDefault("world-settings.default." + path, def);
-        return config.getBoolean("world-settings." + worldName + "." + path, config.getBoolean("world-settings.default." + path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotWorldValue(worldName, path);
+        return migrated instanceof Boolean ? (Boolean) migrated
+            : config.getBoolean("world-settings." + worldName + "." + path, config.getBoolean("world-settings.default." + path));
     }
 
     private double getDouble(String path, double def) {
         config.addDefault("world-settings.default." + path, def);
-        return config.getDouble("world-settings." + worldName + "." + path, config.getDouble("world-settings.default." + path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotWorldValue(worldName, path);
+        return migrated instanceof Number ? ((Number) migrated).doubleValue()
+            : config.getDouble("world-settings." + worldName + "." + path, config.getDouble("world-settings.default." + path));
     }
 
     private int getInt(String path, int def) {
         config.addDefault("world-settings.default." + path, def);
-        return config.getInt("world-settings." + worldName + "." + path, config.getInt("world-settings.default." + path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotWorldValue(worldName, path);
+        return migrated instanceof Number ? ((Number) migrated).intValue()
+            : config.getInt("world-settings." + worldName + "." + path, config.getInt("world-settings.default." + path));
     }
 
     private <T> List getList(String path, T def) {
         config.addDefault("world-settings.default." + path, def);
-        return config.getList("world-settings." + worldName + "." + path, config.getList("world-settings.default." + path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotWorldValue(worldName, path);
+        return migrated instanceof List ? (List) migrated
+            : config.getList("world-settings." + worldName + "." + path, config.getList("world-settings.default." + path));
     }
 
     private String getString(String path, String def) {
         config.addDefault("world-settings.default." + path, def);
-        return config.getString("world-settings." + worldName + "." + path, config.getString("world-settings.default." + path));
+        Object migrated = HaswellCoreConfigs.configs.getMigratedSpigotWorldValue(worldName, path);
+        return migrated instanceof String ? (String) migrated
+            : config.getString("world-settings." + worldName + "." + path, config.getString("world-settings.default." + path));
     }
 
     private void chunksPerTick() {

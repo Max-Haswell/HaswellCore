@@ -1,5 +1,6 @@
 package net.minecraftforge.cauldron.configuration;
 
+import io.github.haswellcore.HaswellCoreConfigs;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.WorldServer;
 import org.bukkit.command.Command;
@@ -78,19 +79,22 @@ public abstract class ConfigBase {
     }
 
     public boolean isSet(String path) {
-        return config.isSet(path);
+        return getMigratedValue(path) != null || config.isSet(path);
     }
 
     public boolean isInt(String path) {
-        return config.isInt(path);
+        Object migrated = getMigratedValue(path);
+        return migrated instanceof Number || config.isInt(path);
     }
 
     public boolean isBoolean(String path) {
-        return config.isBoolean(path);
+        Object migrated = getMigratedValue(path);
+        return migrated instanceof Boolean || config.isBoolean(path);
     }
 
     public boolean getBoolean(String path) {
-        return config.getBoolean(path);
+        Object migrated = getMigratedValue(path);
+        return migrated instanceof Boolean ? (Boolean) migrated : config.getBoolean(path);
     }
 
     public boolean getBoolean(String path, boolean def) {
@@ -98,6 +102,10 @@ public abstract class ConfigBase {
     }
 
     public boolean getBoolean(String path, boolean def, boolean useDefault) {
+        Object migrated = getMigratedValue(path);
+        if (migrated instanceof Boolean) {
+            return (Boolean) migrated;
+        }
         if (useDefault) {
             config.addDefault(path, def);
         }
@@ -105,10 +113,15 @@ public abstract class ConfigBase {
     }
 
     public int getInt(String path) {
-        return config.getInt(path);
+        Object migrated = getMigratedValue(path);
+        return migrated instanceof Number ? ((Number) migrated).intValue() : config.getInt(path);
     }
 
     public int getInt(String path, int def) {
+        Object migrated = getMigratedValue(path);
+        if (migrated instanceof Number) {
+            return ((Number) migrated).intValue();
+        }
         config.addDefault(path, def);
         return config.getInt(path, config.getInt(path));
     }
@@ -123,10 +136,18 @@ public abstract class ConfigBase {
     }
 
     public String getString(String path, String def, boolean useDefault) {
+        Object migrated = getMigratedValue(path);
+        if (migrated instanceof String) {
+            return (String) migrated;
+        }
         if (useDefault) {
             config.addDefault(path, def);
         }
         return config.getString(path, def);
+    }
+
+    private Object getMigratedValue(String path) {
+        return this instanceof CauldronConfig ? HaswellCoreConfigs.configs.getMigratedCauldronValue(path) : null;
     }
 
     public String getFakePlayer(String className, String defaultName) {

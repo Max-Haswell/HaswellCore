@@ -8,7 +8,9 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class HaswellCoreConfigs extends YamlConfig {
     public static final HaswellCoreConfigs configs = new HaswellCoreConfigs();
@@ -51,6 +53,21 @@ public class HaswellCoreConfigs extends YamlConfig {
 
     @Comment("Allow plugins to be reloaded with /reload. WARNING - breaks with some mods. We *will not* support this!")
     public boolean plugin_settings_allowReload = false;
+
+    @Comment("Settings migrated from spigot.yml. Values in this section take priority; a missing value continues to fall back to spigot.yml.")
+    @Path("spigot")
+    public Map<String, Object> spigot = new LinkedHashMap<String, Object>();
+
+    @Comment("Settings migrated from bukkit.yml. Values in this section take priority; a missing value continues to fall back to bukkit.yml.")
+    @Path("bukkit")
+    public Map<String, Object> bukkit = new LinkedHashMap<String, Object>();
+
+    @Comment("Live settings migrated from cauldron.yml. Values under cauldron.legacy take priority; a missing value continues to fall back to cauldron.yml.")
+    @Path("cauldron.legacy")
+    public Map<String, Object> cauldronLegacy = new LinkedHashMap<String, Object>();
+
+    private transient boolean pluginAllowReloadKeyExplicit = false;
+    private transient LegacyServerConfigMigrator.BukkitOverrideSnapshot bukkitOverrideSnapshot;
 
     @Comments({"Seconds between updates of each player's ping in the tab list. 30 is vanilla.",
             "The updates are spread over the interval, so a longer one sends fewer packets per tick.",
@@ -186,7 +203,7 @@ public class HaswellCoreConfigs extends YamlConfig {
             "Forge sends 5, which was also its packet size; the two are separate settings here and",
             "the default is 20, draining a join queue in a quarter of the ticks. Raising it further",
             "keeps speeding up joining and teleporting.",
-            "Chunks still leave in bulk packets of at most 'max-bulk-chunks' (spigot.yml), so this",
+            "Chunks still leave in bulk packets of at most 'spigot.world-settings.default.max-bulk-chunks' in HaswellCore.yml (legacy source: spigot.yml), so this",
             "only changes how many of those a tick may send. Keep it at 50 or below, and lower it",
             "when many players can be streaming at once: every chunk in the budget is serialized on",
             "the server thread before it leaves."})
@@ -201,7 +218,7 @@ public class HaswellCoreConfigs extends YamlConfig {
             "2 gives back 45% of the CPU for 28% more bytes, which is why it is the default.",
             "At 0 a packet does not shrink, and one carrying more than 12 full chunks outgrows the",
             "2MB protocol frame and disconnects the player. A packet holds the smaller of",
-            "'max-bulk-chunks' (spigot.yml) and the setting above, so 0 is only safe while both are.",
+            "'spigot.world-settings.default.max-bulk-chunks' in HaswellCore.yml and the setting above, so 0 is only safe while both are.",
             "Only read when a network thread starts compressing, so a change needs a restart."})
     public int haswell_optimization_chunkCompressionLevel = 2;
 
@@ -324,6 +341,10 @@ public class HaswellCoreConfigs extends YamlConfig {
      */
     @Override
     public void update(ConfigSection section) {
+        pluginAllowReloadKeyExplicit = section != null && section.has("plugin.settings.allowReload");
+        if (!pluginAllowReloadKeyExplicit) {
+            plugin_settings_allowReload = false;
+        }
         if (section == null || !section.has("thermos")) {
             return;
         }
@@ -358,6 +379,120 @@ public class HaswellCoreConfigs extends YamlConfig {
         return true;
     }
 
+    /** Imports active Spigot settings and persists only the new HaswellCore section. */
+    public synchronized int migrateSpigotSettings(File legacyFile) {
+        Map<String, Object> legacy = loadLegacySettings(legacyFile, "spigot.yml");
+        if (legacy == null) {
+            return 0;
+        }
+        int copied = LegacyServerConfigMigrator.migrateSpigot(spigot, legacy);
+        saveIfMigrated(copied, "spigot.yml");
+        return copied;
+    }
+
+    /** Imports active Bukkit settings from the actual file selected by --bukkit-settings. */
+    public synchronized int migrateBukkitSettings(File legacyFile) {
+        Map<String, Object> legacy = loadLegacySettings(legacyFile, "bukkit.yml");
+        if (legacy == null) {
+            return 0;
+        }
+        int copied = LegacyServerConfigMigrator.migrateBukkit(bukkit, legacy);
+        saveIfMigrated(copied, "bukkit.yml");
+        return copied;
+    }
+
+    /** Applies the migrated Bukkit values to the live configuration and tracks them for safe saves. */
+    public void applyBukkitSettings(org.bukkit.configuration.file.YamlConfiguration configuration) {
+        bukkitOverrideSnapshot = LegacyServerConfigMigrator.applyBukkitOverrides(configuration, bukkit);
+    }
+
+    /** Saves normal Bukkit edits without persisting HaswellCore overrides into bukkit.yml. */
+    public void saveBukkitSettings(org.bukkit.configuration.file.YamlConfiguration configuration, File file)
+            throws java.io.IOException {
+        LegacyServerConfigMigrator.saveBukkitConfiguration(configuration, file, bukkitOverrideSnapshot);
+    }
+
+    /** Imports live Cauldron settings and maps the old /reload key to its typed HaswellCore setting. */
+    public synchronized int migrateCauldronSettings(File legacyFile) {
+        Map<String, Object> legacy = loadLegacySettings(legacyFile, "cauldron.yml");
+        if (legacy == null) {
+            return 0;
+        }
+
+        int copied = LegacyServerConfigMigrator.migrateCauldron(cauldronLegacy, legacy);
+        boolean changed = copied > 0;
+        Object oldReloadValue = LegacyServerConfigMigrator.getPath(legacy, "plugin-settings.allow-reload");
+        Boolean legacyReload = oldReloadValue instanceof Boolean ? (Boolean) oldReloadValue
+            : oldReloadValue instanceof String
+                ? org.apache.commons.lang.BooleanUtils.toBooleanObject((String) oldReloadValue)
+                : null;
+        boolean resolvedReload = LegacyServerConfigMigrator.resolvePluginReload(
+            plugin_settings_allowReload, pluginAllowReloadKeyExplicit, legacyReload);
+        if (resolvedReload != plugin_settings_allowReload) {
+            plugin_settings_allowReload = resolvedReload;
+            changed = true;
+            copied++;
+        }
+        if (legacyReload != null && !pluginAllowReloadKeyExplicit) {
+            pluginAllowReloadKeyExplicit = true;
+            changed = true;
+        }
+
+        if (changed) {
+            save();
+            if (copied > 0) {
+                System.out.println("[HaswellCore] Migrated " + copied + " live cauldron.yml setting(s) to HaswellCore.yml.");
+            }
+        }
+        // Saving adds the typed setting to a fresh config even if cauldron.yml had no value.
+        pluginAllowReloadKeyExplicit = true;
+        return copied;
+    }
+
+    /** Returns a migrated Spigot setting, or null when it is absent in HaswellCore.yml. */
+    public Object getMigratedSpigotValue(String path) {
+        return LegacyServerConfigMigrator.getPath(spigot, path);
+    }
+
+    /** World-specific Spigot value wins over the migrated default-world value. */
+    public Object getMigratedSpigotWorldValue(String worldName, String path) {
+        Map<String, Object> worldSettings = LegacyServerConfigMigrator.asMap(spigot.get("world-settings"));
+        return LegacyServerConfigMigrator.getWorldValue(worldSettings, worldName, path, false);
+    }
+
+    /** Returns an explicitly stored migrated Cauldron value, or null for legacy fallback. */
+    public Object getMigratedCauldronValue(String path) {
+        return LegacyServerConfigMigrator.getCauldronValue(cauldronLegacy, path);
+    }
+
+    /** World-specific Cauldron values take priority over the migrated default-world value. */
+    public Object getMigratedCauldronWorldValue(String worldName, String path) {
+        Map<String, Object> worlds = LegacyServerConfigMigrator.asMap(cauldronLegacy.get("world-settings"));
+        return LegacyServerConfigMigrator.getWorldValue(worlds, worldName, path, true);
+    }
+
+    /** An explicit new value, including false, wins; otherwise retain the legacy Cauldron fallback. */
+    public boolean isPluginReloadAllowed(boolean legacyValue) {
+        return LegacyServerConfigMigrator.resolvePluginReload(
+            plugin_settings_allowReload, pluginAllowReloadKeyExplicit, legacyValue);
+    }
+
+    private Map<String, Object> loadLegacySettings(File file, String label) {
+        try {
+            return LegacyServerConfigMigrator.load(file);
+        } catch (Exception e) {
+            System.out.println("[HaswellCore] Could not read " + label + " for migration: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private void saveIfMigrated(int copied, String source) {
+        if (copied > 0) {
+            save();
+            System.out.println("[HaswellCore] Migrated " + copied + " live setting(s) from " + source + " to HaswellCore.yml.");
+        }
+    }
+
     public void save() {
         try {
             super.save();
@@ -373,7 +508,7 @@ public class HaswellCoreConfigs extends YamlConfig {
     @Override
     public void reload() {
         try {
-            super.reload();
+            super.load();
         } catch (InvalidConfigurationException e) {
             e.printStackTrace();
         }

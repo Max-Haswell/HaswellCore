@@ -283,7 +283,7 @@ public final class CraftServer implements Server {
 
     private void saveConfig() {
         try {
-            configuration.save(getConfigFile());
+            HaswellCoreConfigs.configs.saveBukkitSettings(configuration, getConfigFile());
         } catch (IOException ex) {
             Logger.getLogger(CraftServer.class.getName()).log(Level.SEVERE, "Could not save " + getConfigFile(), ex);
         }
@@ -766,6 +766,8 @@ public final class CraftServer implements Server {
     @Override
     public void reload() {
         configuration = YamlConfiguration.loadConfiguration(getConfigFile());
+        HaswellCoreConfigs.configs.migrateBukkitSettings(getConfigFile());
+        HaswellCoreConfigs.configs.applyBukkitSettings(configuration);
         commandsConfiguration = YamlConfiguration.loadConfiguration(getCommandsConfigFile());
         net.minecraft.server.dedicated.PropertyManager config = new net.minecraft.server.dedicated.PropertyManager(MinecraftServer.options);
 

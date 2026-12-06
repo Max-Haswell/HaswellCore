@@ -14,7 +14,7 @@
      @Override
      public boolean execute(CommandSender sender, String currentAlias, String[] args) {
 +        // Cauldron start - disable reload as it causes many issues with mods
-+      if(io.github.haswellcore.HaswellCoreConfigs.configs.plugin_settings_allowReload || MinecraftServer.getServer().cauldronConfig.reloadPlugins.getValue()) // HaswellCore.yml first, legacy cauldron.yml value still honoured
++      if(io.github.haswellcore.HaswellCoreConfigs.configs.isPluginReloadAllowed(MinecraftServer.getServer().cauldronConfig.reloadPlugins.getValue())) // HaswellCore.yml wins after migration; cauldron.yml is the fallback
 +      {
          if (!testPermission(sender)) return true;
  
