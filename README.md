@@ -56,14 +56,18 @@ CraftBukkit и Forge для Minecraft 1.7.10, умеющая загружать 
 | Мод / плагин | Версия | Совместимость | Стабильность |
 |---|---|---|---|
 | [UniMixins](https://github.com/LegacyModdingMC/UniMixins) (`+unimixins-all`) | 0.3.2 | ✅ | ✅ |
-| [GTNHLib](https://github.com/GTNewHorizons/GTNHLib) | 0.12.14 | ✅ | ✅ |
-| [Hodgepodge](https://github.com/GTNewHorizons/Hodgepodge) | 2.8.19 | ✅ | ✅ |
+| [GTNHLib](https://github.com/GTNewHorizons/GTNHLib) | 0.12.15 | ✅ | ✅ |
+| [Hodgepodge](https://github.com/GTNewHorizons/Hodgepodge) | 2.8.20-GTNH | ✅ | ✅ |
 | [NotEnoughItems (NEI)](https://github.com/GTNewHorizons/NotEnoughItems) | 2.9.27-GTNH | ✅ | ✅ |
 | [CodeChickenCore](https://github.com/GTNewHorizons/CodeChickenCore) | 1.5.2-GTNH | ✅ | ✅ |
 | [Waila](https://github.com/GTNewHorizons/waila) | 1.20.4-GTNH | ✅ | ✅ |
 | [CraftTweaker](https://github.com/GTNewHorizons/CraftTweaker) | 3.5.0-GTNH | ✅ | ✅ |
 | [Immersive Engineering](https://github.com/Max-Haswell/Immersive-Engineering) | 0.7.53 | ✅ | ✅ |
-| [Industrial Craft 2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.831-experimental | ✅ | ✅ |
+| [Industrial Craft 2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.882-experimental | ✅ | ✅ |
+| [NuclearCraft](https://github.com/Max-Haswell/Nuclear-Craft/releases/tag/v1.9.13) | 1.9.13 | ✅ | ✅ |
+| [Railcraft](https://github.com/GTNewHorizons/Railcraft) | 9.18.2-GTNH | ✅ | ✅ |
+| [UniDict](https://github.com/WanionCane/UniDict) | 2.9.48 | ✅ | ✅ |
+| [WanionLib](https://github.com/GTNewHorizons/WanionLib) | 1.11.0-GTNH | ✅ | ✅ |
 
 
 ## Требования к сборке

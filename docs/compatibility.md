@@ -13,14 +13,18 @@
 | Мод / плагин | Версия | Совместимость | Стабильность |
 |---|---|---|---|
 | [UniMixins](https://github.com/LegacyModdingMC/UniMixins) (`+unimixins-all`) | 0.3.2 | ✅ | ✅ |
-| [GTNHLib](https://github.com/GTNewHorizons/GTNHLib) | 0.12.14 | ✅ | ✅ |
-| [Hodgepodge](https://github.com/GTNewHorizons/Hodgepodge) | 2.8.19 | ✅ | ✅ |
+| [GTNHLib](https://github.com/GTNewHorizons/GTNHLib) | 0.12.15 | ✅ | ✅ |
+| [Hodgepodge](https://github.com/GTNewHorizons/Hodgepodge) | 2.8.20-GTNH | ✅ | ✅ |
 | [NotEnoughItems (NEI)](https://github.com/GTNewHorizons/NotEnoughItems) | 2.9.27-GTNH | ✅ | ✅ |
 | [CodeChickenCore](https://github.com/GTNewHorizons/CodeChickenCore) | 1.5.2-GTNH | ✅ | ✅ |
 | [Waila](https://github.com/GTNewHorizons/waila) | 1.20.4-GTNH | ✅ | ✅ |
 | [CraftTweaker](https://github.com/GTNewHorizons/CraftTweaker) | 3.5.0-GTNH | ✅ | ✅ |
 | [Immersive Engineering](https://github.com/Max-Haswell/Immersive-Engineering) | 0.7.53 | ✅ | ✅ |
-| [Industrial Craft 2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.831-experimental | ✅ | ✅ |
+| [Industrial Craft 2](https://github.com/IndustrialCraftMC/IndustrialCraft2) | 2.2.882-experimental | ✅ | ✅ |
+| [NuclearCraft](https://github.com/Max-Haswell/Nuclear-Craft/releases/tag/v1.9.13) | 1.9.13 | ✅ | ✅ |
+| [Railcraft](https://github.com/GTNewHorizons/Railcraft) | 9.18.2-GTNH | ✅ | ✅ |
+| [UniDict](https://github.com/WanionCane/UniDict) | 2.9.48 | ✅ | ✅ |
+| [WanionLib](https://github.com/GTNewHorizons/WanionLib) | 1.11.0-GTNH | ✅ | ✅ |
 <!-- release:end -->
 
 ✅ — проверено на выделенном сервере с ядром HaswellCore: мод загружается и
@@ -33,6 +37,24 @@ Immersive Engineering v0.7.53 и Industrial Craft 2 v2.2.831-experimental про
 на HaswellCore v101: сервер дошёл до Done, игрок подключился, мир сохранился при
 штатной остановке. В существующем мире были сообщения о переходе версий модов;
 перед дальнейшей работой на таком сохранении нужна резервная копия.
+
+В `latest-11.log` проверен HaswellCore v102 на Windows Server 2025 (Java 1.8.0_504,
+Forge 10.13.4.1614): FML загрузил 26 модов, сервер дошёл до `Done`, игрок подключился,
+а сервер позднее штатно сохранил мир и остановился. UniDict запустил интеграции с IC2,
+Immersive Engineering, NuclearCraft и Railcraft; Railcraft также зарегистрировал
+команды, NuclearCraft-предметы выдавались в ходе проверки. По этому логу обновлены
+версии GTNHLib до 0.12.15, Hodgepodge до 2.8.20-GTNH и IC2 до 2.2.882-experimental.
+Для остальных ранее перечисленных модов `latest-11.log` не выводит новую версию, поэтому
+их значения оставлены без изменений. Точные версии NuclearCraft, WanionLib, UniDict и
+Railcraft в таблицу добавлены по версиям, указанным в запросе; лог подтверждает работу
+сервера и интеграций, но не печатает все эти версии.
+
+В логе есть нефатальные сообщения: первый вариант клиента был отклонён FML с
+`NuclearCraft{1.9f}`, последующая попытка клиента подключилась; также отмечены
+неизвестные классы рецептов NuclearCraft/IC2; UniDict сообщил, что не нашёл
+`nc.config.NCConfig` и пропустил настройки конфига NuclearCraft. Они не помешали
+загрузке, игре и штатной остановке сервера; это не подтверждает проверку каждой рецептуры.
+
 GTNH-стек (UniMixins + GTNHLib + Hodgepodge + NEI + CodeChickenCore) проверен
 вместе на HaswellCore v99: FML успешно загрузил 19 модов, игрок подключился, мир
 сохранился при остановке сервера. Владелец также подтвердил стабильную работу Waila
