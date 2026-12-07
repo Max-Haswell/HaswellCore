@@ -6,8 +6,9 @@ import io.github.haswellcore.util.HaswellCoreLang;
  * synthetic console lines go through {@link HaswellCoreLang#translateConsoleLine} and the
  * output must match exactly. Covers the head-split path (log4j2's short
  * "[HH:mm:ss] [LEVEL] " format with and without ANSI colour escapes around the level),
- * the bootstrap single-bracket path, FML source-decoration stripping and unknown-line
- * pass-through. Exits non-zero on the first mismatch, so a localization regression can
+ * the bootstrap single-bracket path, FML source-decoration stripping, unknown-line
+ * pass-through, Minecraft achievement localization and legacy color-code rendering. Exits
+ * non-zero on the first mismatch, so a localization regression can
  * never ship silently again (v19 shipped with every coloured log4j2 line untranslated).
  *
  * Compile and run:
@@ -69,7 +70,27 @@ public class ConsoleLangSelfTest {
             "[HaswellCore] example:library:1.0 is missing from /server/libraries/example/library/1.0/example-library-1.0.jar and will not be available. Extract HaswellCore-libraries.zip for this release next to the server jar.",
             "[HaswellCore] example:library:1.0 отсутствует в /server/libraries/example/library/1.0/example-library-1.0.jar и будет недоступна. Распакуйте HaswellCore-libraries.zip этой версии рядом с jar сервера.");
 
-        // 11. English flag: recognized lines stay English (identity for these inputs).
+        // 11-14. Minecraft achievement notices ignore formatting codes for matching,
+        // translate the announcement and use the local title table when available.
+        check("colored vanilla achievement translated",
+            "[23:48:06 INFO]: §4[§6Игрок§4]§7KARTOXA_LAND has just earned the achievement [Getting Wood]",
+            "[23:48:06 INFO]: §4[§6Игрок§4]§7KARTOXA_LAND получил достижение [Дерево!]");
+        check("custom achievement title translated",
+            "[23:47:49 INFO]: §4[§6Игрок§4]§7KARTOXA_LAND has just earned the achievement [Heavy Stone?]",
+            "[23:47:49 INFO]: §4[§6Игрок§4]§7KARTOXA_LAND получил достижение [Тяжёлый камень?]");
+        check("second custom achievement title translated",
+            "[23:48:31 INFO]: §4[§6Игрок§4]§7KARTOXA_LAND has just earned the achievement [Different Black Magnesia]",
+            "[23:48:31 INFO]: §4[§6Игрок§4]§7KARTOXA_LAND получил достижение [Другая чёрная магнезия]");
+        check("unlisted achievement title falls back safely",
+            "[23:49:00 INFO]: KARTOXA_LAND has just earned the achievement [Unknown Mod Achievement]",
+            "[23:49:00 INFO]: KARTOXA_LAND получил достижение [Unknown Mod Achievement]");
+
+        // 15. Legacy Minecraft colors become ANSI sequences for the console.
+        checkExact("Minecraft color codes render as ANSI",
+            HaswellCoreLang.renderMinecraftFormattingCodes("§6gold§r"),
+            esc + "[0;33mgold" + esc + "[0m");
+
+        // 16. English flag: recognized lines stay English (identity for these inputs).
         System.setProperty("haswellcore.language", "en");
         check("english is identity",
             "[11:23:31] [INFO] Preparing level \"world\"",
@@ -79,17 +100,19 @@ public class ConsoleLangSelfTest {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 11 cases passed");
+        System.out.println("ConsoleLangSelfTest: all 16 cases passed");
     }
 
     private static void check(String name, String input, String expected) {
-        String actual = HaswellCoreLang.translateConsoleLine(input);
+        checkExact(name, HaswellCoreLang.translateConsoleLine(input), expected);
+    }
+
+    private static void checkExact(String name, String actual, String expected) {
         if (expected.equals(actual)) {
             System.out.println("PASS " + name);
         } else {
             failures++;
             System.out.println("FAIL " + name);
-            System.out.println("  input:    " + show(input));
             System.out.println("  expected: " + show(expected));
             System.out.println("  actual:   " + show(actual));
         }

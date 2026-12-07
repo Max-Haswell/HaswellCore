@@ -30,8 +30,8 @@ import java.util.regex.Pattern;
  * {@code inject.properties}; the pre-rename {@code haswell.language} key is still
  * honoured); when unset the console and the config comments stay
  * English - Russian is an explicit opt-in, never inherited from the JVM locale.
- * Console rules only rewrite messages they recognise, everything else passes
- * through byte-for-byte.</p>
+ * Console rules only rewrite messages they recognise; the console stream separately turns
+ * Minecraft section-sign formatting codes into ANSI, while file logs retain the originals.</p>
  */
 public final class HaswellCoreLang {
 
@@ -86,8 +86,18 @@ public final class HaswellCoreLang {
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
 
+    private static final Pattern MINECRAFT_FORMATTING_CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
+    private static final Pattern BRACKETED_ACHIEVEMENT = Pattern.compile(
+        "^\\[(.+?)\\](.+?) has just earned the achievement \\[(.+)\\]$");
+    private static final Pattern SIMPLE_ACHIEVEMENT = Pattern.compile(
+        "^(.+?) has just earned the achievement \\[(.+)\\]$");
+    private static final String MINECRAFT_COLOR_DIGITS = "0123456789abcdef";
+    private static final String[] MINECRAFT_COLOR_ANSI = {"30", "34", "32", "36", "31", "35", "33", "37",
+        "90", "94", "92", "96", "91", "95", "93", "97"};
+
     private static final Map<String, List<Rule>> RULES_BY_LANGUAGE = new LinkedHashMap<String, List<Rule>>();
     private static final Map<String, String> COMMENTS_RU = new LinkedHashMap<String, String>();
+    private static final Map<String, String> ACHIEVEMENT_TITLES_RU = new LinkedHashMap<String, String>();
     private static boolean loaded = false;
 
     private HaswellCoreLang() {
@@ -129,7 +139,8 @@ public final class HaswellCoreLang {
      */
     public static String translateConsoleLine(String line) {
         ensureLoaded();
-        List<Rule> rules = RULES_BY_LANGUAGE.get(language());
+        String language = language();
+        List<Rule> rules = RULES_BY_LANGUAGE.get(language);
         if (rules == null || rules.isEmpty()) {
             return line;
         }
@@ -148,6 +159,12 @@ public final class HaswellCoreLang {
             message = separator >= 0 ? line.substring(separator + 3) : line;
         }
         message = stripSourceDecoration(message);
+        if ("ru".equals(language)) {
+            String achievement = translateAchievementAnnouncement(MINECRAFT_FORMATTING_CODE.matcher(message).replaceAll(""));
+            if (achievement != null) {
+                return head + achievement;
+            }
+        }
         for (Rule rule : rules) {
             String translated = rule.apply(message);
             if (translated != null) {
@@ -157,6 +174,75 @@ public final class HaswellCoreLang {
         // Unrecognised lines keep their text but still lose the decoration: the
         // console is meant to read as a clean message feed, the file keeps the detail.
         return head + message;
+    }
+
+    private static String translateAchievementAnnouncement(String message) {
+        Matcher bracketed = BRACKETED_ACHIEVEMENT.matcher(message);
+        if (bracketed.matches()) {
+            String title = translateAchievementTitle(bracketed.group(3));
+            return "§4[§6" + bracketed.group(1) + "§4]§7" + bracketed.group(2)
+                + " получил достижение [" + title + "]";
+        }
+        Matcher simple = SIMPLE_ACHIEVEMENT.matcher(message);
+        if (simple.matches()) {
+            return simple.group(1) + " получил достижение ["
+                + translateAchievementTitle(simple.group(2)) + "]";
+        }
+        return null;
+    }
+
+    private static String translateAchievementTitle(String english) {
+        String russian = ACHIEVEMENT_TITLES_RU.get(english);
+        return russian == null ? english : russian;
+    }
+
+    /**
+     * Converts Minecraft's legacy section-sign formatting codes to ANSI for the live console.
+     * File appenders keep the original Minecraft codes because this is only called by the
+     * stdout/stderr wrapper.
+     */
+    public static String renderMinecraftFormattingCodes(String text) {
+        if (text == null || text.indexOf('§') < 0) {
+            return text;
+        }
+        StringBuilder rendered = new StringBuilder(text.length() + 32);
+        boolean ansiStyleActive = false;
+        for (int i = 0; i < text.length(); i++) {
+            char current = text.charAt(i);
+            if (current == '§' && i + 1 < text.length()) {
+                char code = Character.toLowerCase(text.charAt(i + 1));
+                int colorIndex = MINECRAFT_COLOR_DIGITS.indexOf(code);
+                if (colorIndex >= 0) {
+                    rendered.append("\u001B[0;").append(MINECRAFT_COLOR_ANSI[colorIndex]).append('m');
+                    ansiStyleActive = true;
+                    i++;
+                    continue;
+                }
+                String ansiStyle = null;
+                switch (code) {
+                    case 'k': // Obfuscated text has no useful terminal equivalent.
+                        i++;
+                        continue;
+                    case 'l': ansiStyle = "1"; break;
+                    case 'm': ansiStyle = "9"; break;
+                    case 'n': ansiStyle = "4"; break;
+                    case 'o': ansiStyle = "3"; break;
+                    case 'r': ansiStyle = "0"; break;
+                    default: break;
+                }
+                if (ansiStyle != null) {
+                    rendered.append("\u001B[").append(ansiStyle).append('m');
+                    ansiStyleActive = code != 'r';
+                    i++;
+                    continue;
+                }
+            }
+            rendered.append(current);
+        }
+        if (ansiStyleActive) {
+            rendered.append("\u001B[0m");
+        }
+        return rendered.toString();
     }
 
     private static String stripSourceDecoration(String message) {
@@ -189,6 +275,11 @@ public final class HaswellCoreLang {
             }
         }
         File externalDir = new File(langDir);
+        Properties achievementTitles = loadJar("achievement-titles-ru.properties");
+        achievementTitles.putAll(loadExternal(externalDir, "achievement-titles-ru.properties"));
+        for (String key : achievementTitles.stringPropertyNames()) {
+            ACHIEVEMENT_TITLES_RU.put(key, achievementTitles.getProperty(key));
+        }
         for (String language : new String[]{"en", "ru"}) {
             String file = "ru".equals(language) ? "ru_RU.properties" : "en_US.properties";
             Properties jar = loadJar(file);

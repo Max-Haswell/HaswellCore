@@ -11,10 +11,10 @@ import java.nio.charset.Charset;
  *
  * <p>Installed by the bootstrap before log4j2 configures its console appenders, so
  * every log line (FML, Forge, Bukkit, HaswellCore bootstrap) flows through it. Bytes are
- * buffered until a newline, decoded with the stream's own charset, translated and
- * re-encoded - which keeps the console code page handling of Java 8 intact and makes
- * the pass-through case (unknown line, or {@code haswellcore.language=en} with identity
- * rules) byte-identical to the original output.</p>
+ * buffered until a newline, decoded with the stream's own charset, translated, converted
+ * from Minecraft section-sign formatting to ANSI, and re-encoded - which keeps the console
+ * code page handling of Java 8 intact. Unknown text passes through unchanged; only recognized
+ * formatting codes are rendered for the terminal (the file appenders keep the originals).</p>
  */
 public class HaswellCoreConsoleStream extends PrintStream {
 
@@ -136,6 +136,7 @@ public class HaswellCoreConsoleStream extends PrintStream {
             translated = text;
         }
         try {
+            translated = HaswellCoreLang.renderMinecraftFormattingCodes(translated);
             byte[] bytes = (translated + terminator).getBytes(charset);
             for (int off = 0; off < bytes.length; off += BASE_WRITE_CHUNK) {
                 int len = Math.min(BASE_WRITE_CHUNK, bytes.length - off);
