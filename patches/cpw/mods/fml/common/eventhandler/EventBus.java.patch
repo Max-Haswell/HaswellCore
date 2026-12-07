@@ -33,7 +33,7 @@
      public void unregister(Object object)
      {
          ArrayList<IEventListener> list = listeners.remove(object);
-@@ -131,19 +150,44 @@
+@@ -131,19 +150,52 @@
  
      public boolean post(Event event)
      {
@@ -42,34 +42,45 @@
 -        try
 -        {
 -            for (; index < listeners.length; index++)
+-            {
+-                listeners[index].invoke(event);
+-            }
+-        }
+-        catch (Throwable throwable)
+-        {
+-            exceptionHandler.handleException(this, event, listeners, index, throwable);
+-            Throwables.propagate(throwable);
 +        if (MinecraftServer.serverStarted && Timings.isTimingsEnabled()) { //Only use timings after the startup and if Timings is Enabled.
 +            Timing eventTiming = HaswellCoreTimings.getEventTiming(event);
 +            eventTiming.startTiming();
 +            IEventListener[] listeners = event.getListenerList().getListeners(busID);
 +            int index = 0;
 +            try
-             {
--                listeners[index].invoke(event);
++            {
 +                for (; index < listeners.length; index++)
 +                {
-+                    Timing listenerTimings = HaswellCoreTimings.getListenerTiming(listeners[index],eventTiming); //HaswellCore
++                    Timing listenerTimings = HaswellCoreTimings.getListenerTiming(listeners[index], eventTiming); //HaswellCore
 +                    listenerTimings.startTiming();
-+                    listeners[index].invoke(event);
-+                    listenerTimings.stopTiming();
++                    try
++                    {
++                        listeners[index].invoke(event);
++                    }
++                    finally
++                    {
++                        listenerTimings.stopTiming();
++                    }
 +                }
-             }
++            }
 +            catch (Throwable throwable)
 +            {
-+                eventTiming.stopTiming();
 +                exceptionHandler.handleException(this, event, listeners, index, throwable);
 +                Throwables.propagate(throwable);
 +            }
-+            eventTiming.stopTiming();
-         }
--        catch (Throwable throwable)
--        {
--            exceptionHandler.handleException(this, event, listeners, index, throwable);
--            Throwables.propagate(throwable);
++            finally
++            {
++                eventTiming.stopTiming();
++            }
++        }
 +        else { //Original code.
 +            IEventListener[] listeners = event.getListenerList().getListeners(busID);
 +            int index = 0;
@@ -88,7 +99,8 @@
          }
          return (event.isCancelable() ? event.isCanceled() : false);
      }
-@@ -158,4 +202,35 @@
+@@ -157,5 +209,36 @@
+         {
              FMLLog.log(Level.ERROR, "%d: %s", x, listeners[x]);
          }
 +        // HaswellCore start - UltramineCore #091: the failing listener gets its owning mod
@@ -101,7 +113,7 @@
 +            FMLLog.log(Level.ERROR, "Failing listener #%d belongs to mod %s (%s)", index, haswell_failingOwner.getModId(), haswell_failingOwner.getName());
 +        }
 +        // HaswellCore end
-     }
++    }
 +
 +    private ModContainer haswell_ownerOf(IEventListener[] firedListeners, int failingIndex)
 +    {
@@ -122,5 +134,5 @@
 +
 +    public ConcurrentHashMap<Object, ArrayList<IEventListener>> getListeners() {
 +        return listeners;
-+    }
+     }
  }

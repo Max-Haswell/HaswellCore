@@ -124,6 +124,21 @@ dependencies {
     "libraries"("org.openjdk.nashorn:nashorn-core:15.4")
     "libraries"("it.unimi.dsi:fastutil:8.5.18")
 
+    // Forge 1.7.10 declares these Scala artifacts server-required in jsons/1.7.10-rel.json.
+    // They are part of the runtime contract even though HaswellCore itself has no Scala source:
+    // FML reflects over third-party mod methods, whose Scala-generated signatures use scala.*.
+    // Keep the runtime pinned to Forge's Scala 2.11.1 line (the missing Seq in crash reports is
+    // supplied by scala-library).
+    "libraries"("org.scala-lang:scala-actors-migration_2.11:1.1.0")
+    "libraries"("org.scala-lang:scala-compiler:2.11.1")
+    "libraries"("org.scala-lang.plugins:scala-continuations-library_2.11:1.0.2")
+    "libraries"("org.scala-lang.plugins:scala-continuations-plugin_2.11.1:1.0.2")
+    "libraries"("org.scala-lang:scala-library:2.11.1")
+    "libraries"("org.scala-lang:scala-parser-combinators_2.11:1.0.1")
+    "libraries"("org.scala-lang:scala-reflect:2.11.1")
+    "libraries"("org.scala-lang:scala-swing_2.11:1.0.1")
+    "libraries"("org.scala-lang:scala-xml_2.11:1.0.2")
+
     // Other libs
     "libraries"("commons-io:commons-io:2.18.0")
     "libraries"("io.github.cruciblemc:launchwrapper:1.13@jar")

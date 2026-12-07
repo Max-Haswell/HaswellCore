@@ -1,14 +1,16 @@
 --- ../src-base/minecraft/org/bukkit/command/SimpleCommandMap.java
 +++ ../src-work/minecraft/org/bukkit/command/SimpleCommandMap.java
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,9 @@
  import java.util.Map;
++import java.util.IdentityHashMap;
  import java.util.regex.Pattern;
  
 +import io.github.haswellcore.command.CommandRegistrationFilter;
  import org.apache.commons.lang.Validate;
  import org.bukkit.Server;
++import org.bukkit.plugin.Plugin;
  import org.bukkit.command.defaults.*;
-@@ -35,7 +36,7 @@
+@@ -35,7 +38,7 @@
          register("bukkit", new VersionCommand("version"));
          register("bukkit", new ReloadCommand("reload"));
          register("bukkit", new PluginsCommand("plugins"));
@@ -17,7 +19,7 @@
      }
  
      public void setFallbackCommands() {
-@@ -100,6 +101,7 @@
+@@ -100,6 +103,7 @@
       * {@inheritDoc}
       */
      public boolean register(String label, String fallbackPrefix, Command command) {
@@ -25,7 +27,7 @@
          label = label.toLowerCase().trim();
          fallbackPrefix = fallbackPrefix.toLowerCase().trim();
          boolean registered = register(label, command, false, fallbackPrefix);
-@@ -135,6 +137,11 @@
+@@ -135,6 +139,11 @@
       */
      private synchronized boolean register(String label, Command command, boolean isAlias, String fallbackPrefix) {
          knownCommands.put(fallbackPrefix + ":" + label, command);
@@ -37,7 +39,7 @@
          if ((command instanceof VanillaCommand || isAlias) && knownCommands.containsKey(label)) {
              // Request is for an alias/fallback command and it conflicts with
              // a existing command or previous alias ignore it
-@@ -167,17 +174,25 @@
+@@ -167,14 +176,22 @@
          if (args.length == 0) {
              return false;
          }
@@ -61,6 +63,33 @@
              // Note: we don't return the result of target.execute as thats success / failure, we return handled (true) or not handled (false)
              target.execute(sender, sentCommandLabel, Arrays_copyOfRange(args, 1, args.length));
 +            } // target.timings.stopTiming(); // Spigot // Paper
-         } catch (CommandException ex) {
-             throw ex;
-         } catch (Throwable ex) {
+@@ -257,3 +274,29 @@
+     public Collection<Command> getCommands() {
+         return Collections.unmodifiableCollection(knownCommands.values());
+     }
++
++    /**
++     * Removes the labels and aliases for commands owned by a plugin, then unregisters each
++     * command once so its active aliases and command-map reference are reset.
++     */
++    public synchronized void unregisterCommands(Plugin plugin) {
++        if (plugin == null) {
++            return;
++        }
++
++        IdentityHashMap<Command, Boolean> removed = new IdentityHashMap<Command, Boolean>();
++        Iterator<Map.Entry<String, Command>> iterator = knownCommands.entrySet().iterator();
++        while (iterator.hasNext()) {
++            Map.Entry<String, Command> entry = iterator.next();
++            Command command = entry.getValue();
++            if (command instanceof PluginIdentifiableCommand
++                    && ((PluginIdentifiableCommand) command).getPlugin() == plugin) {
++                iterator.remove();
++                removed.put(command, Boolean.TRUE);
++            }
++        }
++
++        for (Command command : removed.keySet()) {
++            command.unregister(this);
++        }
++    }

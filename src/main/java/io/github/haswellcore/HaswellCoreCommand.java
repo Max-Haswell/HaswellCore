@@ -163,8 +163,11 @@ public class HaswellCoreCommand extends Command {
 
     @Override
     public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-        if (!testPermission(sender) && !testPermission(sender, "haswell")) // legacy pre-rename node
+        // Check both nodes silently so a legacy-granted sender never sees a false denial.
+        if (!testPermissionSilent(sender) && !sender.hasPermission("haswell")) {
+            sendPermissionDenied(sender);
             return true;
+        }
         if (args.length == 0) {
             sender.sendMessage(ChatColor.BLUE + "[HaswellCore] " + ChatColor.GRAY + "Please specify action");
             sender.sendMessage(usageMessage);
@@ -218,7 +221,15 @@ public class HaswellCoreCommand extends Command {
      * older releases keep working after the rename.
      */
     private boolean haswellPermission(CommandSender sender, String suffix) {
-        return testPermission(sender, "haswellcore." + suffix) || testPermission(sender, "haswell." + suffix);
+        if (sender.hasPermission("haswellcore." + suffix) || sender.hasPermission("haswell." + suffix)) {
+            return true;
+        }
+        sendPermissionDenied(sender);
+        return false;
+    }
+
+    private void sendPermissionDenied(CommandSender sender) {
+        sender.sendMessage(ChatColor.BLUE + "[HaswellCore] " + ChatColor.DARK_RED + "I'm sorry, but you do not have permission to perform this command. Please contact the server administrators if you believe that this is an error.");
     }
 
     private void findChunks(CommandSender sender, String[] args) {
@@ -256,17 +267,16 @@ public class HaswellCoreCommand extends Command {
         if (testPermissionSilent(target, permission)) {
             return true;
         }
-        target.sendMessage(ChatColor.BLUE + "[HaswellCore] " + ChatColor.DARK_RED + "I'm sorry, but you do not have permission to perform this command. Please contact the server administrators if you believe that this is an error.");
+        sendPermissionDenied(target);
         return false;
     }
 
     public boolean testPermissionSilent(CommandSender target, String permission) {
-        if (!super.testPermissionSilent(target)) {
-            return false;
-        }
-        for (String p : permission.split(";"))
-            if (target.hasPermission(p))
+        for (String p : permission.split(";")) {
+            if (target.hasPermission(p)) {
                 return true;
+            }
+        }
         return false;
     }
 

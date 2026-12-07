@@ -1,267 +1,710 @@
 package io.github.haswellcore.util;
 
-import java.util.*;
+import java.util.AbstractList;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.ConcurrentModificationException;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.ListIterator;
+import java.util.Objects;
+import java.util.RandomAccess;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
-public class HashedArrayList<TileEntity> extends ArrayList<TileEntity> {
+/**
+ * An insertion-ordered list that rejects elements already present according to {@link Object#equals(Object)}.
+ * The backing set and list are updated together so every supported mutation path, including iterators and
+ * sublists, preserves the uniqueness invariant.
+ */
+public class HashedArrayList<E> extends ArrayList<E> {
 
-    private final Set<TileEntity> hashed = Collections.synchronizedSet(new LinkedHashSet<TileEntity>());
+    private final Set<E> hashed = new HashSet<E>();
 
     public HashedArrayList() {
         super();
     }
 
-    @Override
-    public boolean add(TileEntity arg0) {
-        boolean flag = hashed.add(arg0);
+    public HashedArrayList(int initialCapacity) {
+        super(initialCapacity);
+    }
 
-        if (flag)
-            super.add(arg0);
-
-        return flag;
+    public HashedArrayList(Collection<? extends E> values) {
+        super();
+        addAll(values);
     }
 
     @Override
-    public void add(int arg0, TileEntity arg1) {
-        boolean flag = hashed.add(arg1);
-
-        if (flag)
-            super.add(arg0, arg1);
+    public synchronized boolean add(E element) {
+        if (!hashed.add(element)) {
+            return false;
+        }
+        try {
+            super.add(element);
+        } catch (RuntimeException | Error failure) {
+            hashed.remove(element);
+            throw failure;
+        }
+        return true;
     }
 
     @Override
-    public boolean addAll(Collection arg0) {
-        boolean flag = hashed.addAll(arg0);
-
-        if (flag)
-            super.addAll(arg0);
-
-        return flag;
+    public synchronized void add(int index, E element) {
+        checkPositionIndex(index);
+        if (!hashed.add(element)) {
+            return;
+        }
+        try {
+            super.add(index, element);
+        } catch (RuntimeException | Error failure) {
+            hashed.remove(element);
+            throw failure;
+        }
     }
 
     @Override
-    public boolean addAll(int arg0, Collection arg1) {
-        boolean flag = hashed.addAll(arg1);
-
-        if (flag)
-            super.addAll(arg0, arg1);
-
-        return flag;
+    public synchronized boolean addAll(Collection<? extends E> values) {
+        Objects.requireNonNull(values, "values");
+        return addAll(size(), values);
     }
 
     @Override
-    public void clear() {
-        this.hashed.clear();
+    public synchronized boolean addAll(int index, Collection<? extends E> values) {
+        checkPositionIndex(index);
+        Objects.requireNonNull(values, "values");
+
+        // Snapshot first so addAll(this) and addAll(subList(...)) do not invalidate their own iterator.
+        Collection<? extends E> snapshot = new ArrayList<E>(values);
+        boolean changed = false;
+        int insertAt = index;
+        for (E element : snapshot) {
+            if (hashed.add(element)) {
+                try {
+                    super.add(insertAt++, element);
+                } catch (RuntimeException | Error failure) {
+                    hashed.remove(element);
+                    throw failure;
+                }
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    @Override
+    public synchronized void clear() {
         super.clear();
+        hashed.clear();
     }
 
     @Override
-    public boolean contains(Object arg0) {
-        return hashed.contains(arg0);
+    public synchronized boolean contains(Object value) {
+        return hashed.contains(value);
     }
 
     @Override
-    public boolean containsAll(Collection arg0) {
-        return hashed.containsAll(arg0);
+    public synchronized boolean containsAll(Collection<?> values) {
+        Objects.requireNonNull(values, "values");
+        for (Object value : values) {
+            if (!hashed.contains(value)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
-    public TileEntity get(int arg0) {
-        return super.get(arg0);
+    public synchronized E get(int index) {
+        return super.get(index);
     }
 
     @Override
-    public int indexOf(Object arg0) {
-        return super.indexOf(arg0);
+    public synchronized int indexOf(Object value) {
+        return super.indexOf(value);
     }
 
     @Override
-    public boolean isEmpty() {
+    public synchronized boolean isEmpty() {
         return super.isEmpty();
     }
 
     @Override
-    public Iterator<TileEntity> iterator() {
-        return new HashedArrayIterator(super.iterator(), this.hashed);
+    public synchronized Iterator<E> iterator() {
+        return new HashedIterator(super.iterator());
     }
 
     @Override
-    public int lastIndexOf(Object arg0) {
-        if (this.hashed.contains(arg0)) {
-            return super.lastIndexOf(arg0);
-        } else {
-            return -1;
+    public synchronized int lastIndexOf(Object value) {
+        return super.lastIndexOf(value);
+    }
+
+    @Override
+    public synchronized ListIterator<E> listIterator() {
+        return listIterator(0);
+    }
+
+    @Override
+    public synchronized ListIterator<E> listIterator(int index) {
+        return new HashedListIterator(super.listIterator(index));
+    }
+
+    @Override
+    public synchronized boolean remove(Object value) {
+        int index = super.indexOf(value);
+        if (index < 0) {
+            return false;
         }
+        remove(index);
+        return true;
     }
 
     @Override
-    public ListIterator listIterator() {
-        return this.listIterator();
+    public synchronized E remove(int index) {
+        E removed = super.remove(index);
+        hashed.remove(removed);
+        return removed;
     }
 
     @Override
-    public ListIterator listIterator(int arg0) {
-        return super.listIterator(arg0);
-    }
-
-    @Override
-    public boolean remove(Object arg0) {
-        boolean flag = this.hashed.remove(arg0);
-        if (flag)
-            super.remove(arg0);
-        return flag;
-    }
-
-    @Override
-    public TileEntity remove(int arg0) {
-        TileEntity te = super.remove(arg0);
-
-        if (te != null)
-            hashed.remove(te);
-
-        return te;
-    }
-
-    @Override
-    public boolean removeAll(Collection arg0) {
-        boolean flag = this.hashed.removeAll(arg0);
-
-        if (flag) {
-            super.clear();
-            super.addAll(this.hashed);
+    public synchronized boolean removeAll(Collection<?> values) {
+        Objects.requireNonNull(values, "values");
+        Set<?> membership = new HashSet<Object>(values);
+        boolean changed = false;
+        Iterator<E> iterator = iterator();
+        while (iterator.hasNext()) {
+            if (membership.contains(iterator.next())) {
+                iterator.remove();
+                changed = true;
+            }
         }
-
-        return flag;
+        return changed;
     }
 
     @Override
-    public boolean retainAll(Collection arg0) {
-        boolean flag = this.hashed.retainAll(arg0);
-
-        if (flag)
-            super.retainAll(arg0);
-
-        return flag;
+    public synchronized boolean retainAll(Collection<?> values) {
+        Objects.requireNonNull(values, "values");
+        Set<?> membership = new HashSet<Object>(values);
+        boolean changed = false;
+        Iterator<E> iterator = iterator();
+        while (iterator.hasNext()) {
+            if (!membership.contains(iterator.next())) {
+                iterator.remove();
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     @Override
-    public TileEntity set(int arg0, TileEntity arg1) {
-        TileEntity te = super.set(arg0, arg1);
-
-        if (te != null)
-            this.hashed.remove(arg1);
-
-        return te;
+    public synchronized E set(int index, E element) {
+        E previous = super.get(index);
+        if (Objects.equals(previous, element)) {
+            if (previous != element) {
+                super.set(index, element);
+                hashed.remove(previous);
+                hashed.add(element);
+            }
+            return previous;
+        }
+        if (hashed.contains(element)) {
+            // A set-backed list cannot replace an item with another item already present.
+            return previous;
+        }
+        super.set(index, element);
+        hashed.remove(previous);
+        hashed.add(element);
+        return previous;
     }
 
     @Override
-    public int size() {
+    public synchronized int size() {
         return super.size();
     }
 
     @Override
-    public List<TileEntity> subList(int arg0, int arg1) {
-        return super.subList(arg0, arg1);
+    public synchronized List<E> subList(int fromIndex, int toIndex) {
+        checkRange(fromIndex, toIndex);
+        return new HashedSubList(fromIndex, toIndex - fromIndex);
     }
 
     @Override
-    public Object[] toArray() {
+    public synchronized Object[] toArray() {
         return super.toArray();
     }
 
     @Override
-    public Object[] toArray(Object[] arg0) {
-        return super.toArray(arg0);
+    public synchronized <T> T[] toArray(T[] array) {
+        return super.toArray(array);
     }
 
-    class HashedArrayIterator<TileEntity> implements Iterator<TileEntity> {
-        Iterator<TileEntity> aritr;
-        Set<TileEntity> teset;
-        private TileEntity last = null;
+    @Override
+    protected synchronized void removeRange(int fromIndex, int toIndex) {
+        checkRange(fromIndex, toIndex);
+        if (fromIndex == toIndex) {
+            return;
+        }
+        for (int index = fromIndex; index < toIndex; index++) {
+            hashed.remove(super.get(index));
+        }
+        super.removeRange(fromIndex, toIndex);
+    }
 
-        public HashedArrayIterator(Iterator aritr, Set<TileEntity> teset) {
-            this.aritr = aritr;
-            this.teset = teset;
+    @Override
+    public synchronized boolean removeIf(Predicate<? super E> filter) {
+        Objects.requireNonNull(filter, "filter");
+        boolean changed = false;
+        Iterator<E> iterator = iterator();
+        while (iterator.hasNext()) {
+            if (filter.test(iterator.next())) {
+                iterator.remove();
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    @Override
+    public synchronized void replaceAll(UnaryOperator<E> operator) {
+        Objects.requireNonNull(operator, "operator");
+        ListIterator<E> iterator = listIterator();
+        while (iterator.hasNext()) {
+            iterator.set(operator.apply(iterator.next()));
+        }
+    }
+
+    @Override
+    public synchronized void sort(java.util.Comparator<? super E> comparator) {
+        // Sorting changes only order; membership in the backing set is unchanged.
+        super.sort(comparator);
+    }
+
+    @Override
+    public synchronized Object clone() {
+        return new HashedArrayList<E>(this);
+    }
+
+    private void checkPositionIndex(int index) {
+        if (index < 0 || index > super.size()) {
+            throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + super.size());
+        }
+    }
+
+    private void checkRange(int fromIndex, int toIndex) {
+        if (fromIndex < 0 || toIndex > super.size() || fromIndex > toIndex) {
+            throw new IndexOutOfBoundsException("Range: " + fromIndex + ".." + toIndex + ", Size: " + super.size());
+        }
+    }
+
+    private final class HashedIterator implements Iterator<E> {
+        private final Iterator<E> delegate;
+        private E last;
+        private boolean canRemove;
+
+        private HashedIterator(Iterator<E> delegate) {
+            this.delegate = delegate;
         }
 
         @Override
         public boolean hasNext() {
-            return aritr.hasNext();
+            synchronized (HashedArrayList.this) {
+                return delegate.hasNext();
+            }
         }
 
         @Override
-        public TileEntity next() {
-            last = aritr.next();
-            return last;
+        public E next() {
+            synchronized (HashedArrayList.this) {
+                last = delegate.next();
+                canRemove = true;
+                return last;
+            }
         }
 
         @Override
         public void remove() {
-            aritr.remove();
-            teset.remove(last);
+            synchronized (HashedArrayList.this) {
+                if (!canRemove) {
+                    throw new IllegalStateException();
+                }
+                delegate.remove();
+                hashed.remove(last);
+                last = null;
+                canRemove = false;
+            }
         }
     }
 
-    class HashedArrayListIterator<TileEntity> implements ListIterator<TileEntity> {
-        ListIterator<TileEntity> aritr;
-        HashSet<TileEntity> teset;
-        private TileEntity lastRet = null;
+    private final class HashedListIterator implements ListIterator<E> {
+        private final ListIterator<E> delegate;
+        private E last;
+        private boolean canModify;
 
-        public HashedArrayListIterator(ListIterator<TileEntity> aritr, HashSet<TileEntity> teset) {
-            this.aritr = aritr;
+        private HashedListIterator(ListIterator<E> delegate) {
+            this.delegate = delegate;
         }
 
         @Override
-        public void add(TileEntity arg0) {
-            boolean flag = teset.add(arg0);
-            if (flag)
-                this.aritr.add(arg0);
+        public void add(E element) {
+            synchronized (HashedArrayList.this) {
+                canModify = false;
+                if (!hashed.add(element)) {
+                    return;
+                }
+                try {
+                    delegate.add(element);
+                } catch (RuntimeException | Error failure) {
+                    hashed.remove(element);
+                    throw failure;
+                }
+            }
         }
 
         @Override
         public boolean hasNext() {
-            return aritr.hasNext();
+            synchronized (HashedArrayList.this) {
+                return delegate.hasNext();
+            }
         }
 
         @Override
         public boolean hasPrevious() {
-            return aritr.hasPrevious();
+            synchronized (HashedArrayList.this) {
+                return delegate.hasPrevious();
+            }
         }
 
         @Override
-        public TileEntity next() {
-            lastRet = aritr.next();
-            return lastRet;
+        public E next() {
+            synchronized (HashedArrayList.this) {
+                last = delegate.next();
+                canModify = true;
+                return last;
+            }
         }
 
         @Override
         public int nextIndex() {
-            return aritr.nextIndex();
+            synchronized (HashedArrayList.this) {
+                return delegate.nextIndex();
+            }
         }
 
         @Override
-        public TileEntity previous() {
-            lastRet = aritr.previous();
-            return lastRet;
+        public E previous() {
+            synchronized (HashedArrayList.this) {
+                last = delegate.previous();
+                canModify = true;
+                return last;
+            }
         }
 
         @Override
         public int previousIndex() {
-            return aritr.previousIndex();
+            synchronized (HashedArrayList.this) {
+                return delegate.previousIndex();
+            }
         }
 
         @Override
         public void remove() {
-            aritr.remove();
-            teset.remove(lastRet);
-
+            synchronized (HashedArrayList.this) {
+                if (!canModify) {
+                    throw new IllegalStateException();
+                }
+                delegate.remove();
+                hashed.remove(last);
+                last = null;
+                canModify = false;
+            }
         }
 
         @Override
-        public void set(TileEntity arg0) {
-            aritr.set(arg0);
-            teset.remove(lastRet);
-            teset.add(arg0);
+        public void set(E element) {
+            synchronized (HashedArrayList.this) {
+                if (!canModify) {
+                    throw new IllegalStateException();
+                }
+                if (!Objects.equals(last, element) && hashed.contains(element)) {
+                    return;
+                }
+                delegate.set(element);
+                if (last != element) {
+                    hashed.remove(last);
+                    hashed.add(element);
+                    last = element;
+                }
+            }
+        }
+    }
 
+    private final class HashedSubList extends AbstractList<E> implements RandomAccess {
+        private final int offset;
+        private int length;
+        private int expectedModCount;
+
+        private HashedSubList(int offset, int length) {
+            this.offset = offset;
+            this.length = length;
+            this.expectedModCount = HashedArrayList.this.modCount;
+        }
+
+        @Override
+        public E get(int index) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkElementIndex(index);
+                return HashedArrayList.this.get(offset + index);
+            }
+        }
+
+        @Override
+        public int size() {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                return length;
+            }
+        }
+
+        @Override
+        public ListIterator<E> listIterator() {
+            return listIterator(0);
+        }
+
+        @Override
+        public ListIterator<E> listIterator(int index) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkPositionIndex(index);
+                return new HashedSubListIterator(this, index);
+            }
+        }
+
+        @Override
+        public E set(int index, E element) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkElementIndex(index);
+                return HashedArrayList.this.set(offset + index, element);
+            }
+        }
+
+        @Override
+        public void add(int index, E element) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkPositionIndex(index);
+                int oldSize = HashedArrayList.this.size();
+                HashedArrayList.this.add(offset + index, element);
+                if (HashedArrayList.this.size() != oldSize) {
+                    length++;
+                    updateAfterStructuralChange();
+                }
+            }
+        }
+
+        @Override
+        public boolean addAll(int index, Collection<? extends E> values) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkPositionIndex(index);
+                int oldSize = HashedArrayList.this.size();
+                boolean changed = HashedArrayList.this.addAll(offset + index, values);
+                if (changed) {
+                    length += HashedArrayList.this.size() - oldSize;
+                    updateAfterStructuralChange();
+                }
+                return changed;
+            }
+        }
+
+        @Override
+        public E remove(int index) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkElementIndex(index);
+                E removed = HashedArrayList.this.remove(offset + index);
+                length--;
+                updateAfterStructuralChange();
+                return removed;
+            }
+        }
+
+        @Override
+        protected void removeRange(int fromIndex, int toIndex) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkRange(fromIndex, toIndex);
+                if (fromIndex == toIndex) {
+                    return;
+                }
+                HashedArrayList.this.removeRange(offset + fromIndex, offset + toIndex);
+                length -= toIndex - fromIndex;
+                updateAfterStructuralChange();
+            }
+        }
+
+        @Override
+        public List<E> subList(int fromIndex, int toIndex) {
+            synchronized (HashedArrayList.this) {
+                checkForComodification();
+                checkRange(fromIndex, toIndex);
+                return new HashedSubList(offset + fromIndex, toIndex - fromIndex);
+            }
+        }
+
+        private void updateAfterStructuralChange() {
+            expectedModCount = HashedArrayList.this.modCount;
+            modCount++;
+        }
+
+        private void checkForComodification() {
+            if (expectedModCount != HashedArrayList.this.modCount) {
+                throw new ConcurrentModificationException();
+            }
+        }
+
+        private void checkElementIndex(int index) {
+            if (index < 0 || index >= length) {
+                throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + length);
+            }
+        }
+
+        private void checkPositionIndex(int index) {
+            if (index < 0 || index > length) {
+                throw new IndexOutOfBoundsException("Index: " + index + ", Size: " + length);
+            }
+        }
+
+        private void checkRange(int fromIndex, int toIndex) {
+            if (fromIndex < 0 || toIndex > length || fromIndex > toIndex) {
+                throw new IndexOutOfBoundsException("Range: " + fromIndex + ".." + toIndex + ", Size: " + length);
+            }
+        }
+    }
+
+    private final class HashedSubListIterator implements ListIterator<E> {
+        private final HashedSubList list;
+        private final ListIterator<E> delegate;
+        private int cursor;
+        private int lastIndex = -1;
+        private E last;
+        private boolean canModify;
+
+        private HashedSubListIterator(HashedSubList list, int index) {
+            this.list = list;
+            this.cursor = index;
+            this.delegate = HashedArrayList.this.listIterator(list.offset + index);
+        }
+
+        @Override
+        public void add(E element) {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                int oldSize = HashedArrayList.this.size();
+                delegate.add(element);
+                int added = HashedArrayList.this.size() - oldSize;
+                if (added > 0) {
+                    list.length += added;
+                    cursor += added;
+                    list.updateAfterStructuralChange();
+                }
+                last = null;
+                lastIndex = -1;
+                canModify = false;
+            }
+        }
+
+        @Override
+        public boolean hasNext() {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                return cursor < list.length;
+            }
+        }
+
+        @Override
+        public boolean hasPrevious() {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                return cursor > 0;
+            }
+        }
+
+        @Override
+        public E next() {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                if (cursor >= list.length) {
+                    throw new java.util.NoSuchElementException();
+                }
+                last = delegate.next();
+                lastIndex = cursor++;
+                canModify = true;
+                return last;
+            }
+        }
+
+        @Override
+        public int nextIndex() {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                return cursor;
+            }
+        }
+
+        @Override
+        public E previous() {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                if (cursor <= 0) {
+                    throw new java.util.NoSuchElementException();
+                }
+                last = delegate.previous();
+                lastIndex = --cursor;
+                canModify = true;
+                return last;
+            }
+        }
+
+        @Override
+        public int previousIndex() {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                return cursor - 1;
+            }
+        }
+
+        @Override
+        public void remove() {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                if (!canModify) {
+                    throw new IllegalStateException();
+                }
+                delegate.remove();
+                list.length--;
+                if (lastIndex < cursor) {
+                    cursor--;
+                }
+                list.updateAfterStructuralChange();
+                last = null;
+                lastIndex = -1;
+                canModify = false;
+            }
+        }
+
+        @Override
+        public void set(E element) {
+            synchronized (HashedArrayList.this) {
+                list.checkForComodification();
+                if (!canModify) {
+                    throw new IllegalStateException();
+                }
+                delegate.set(element);
+                last = HashedArrayList.this.get(list.offset + lastIndex);
+            }
         }
     }
 }

@@ -61,7 +61,7 @@
      private static final String __OBFID = "CL_00000339";
  
      public void updateEntity()
-@@ -60,20 +96,42 @@
+@@ -60,20 +96,37 @@
              Iterator iterator = list.iterator();
              EntityPlayer entityplayer;
  
@@ -88,12 +88,7 @@
              if (this.levels >= 4 && this.primaryEffect != this.secondaryEffect && this.secondaryEffect > 0)
              {
                  iterator = list.iterator();
-+                org.bukkit.potion.PotionEffect secondaryEffect;
-+                if (this.secondaryEffect == 10) {
-+                    secondaryEffect = new org.bukkit.potion.PotionEffect(PotionEffectType.getById(10), 180, b0, true); // PaperSpigot
-+                } else {
-+                    secondaryEffect = new org.bukkit.potion.PotionEffect(PotionEffectType.getById(this.getPrimaryEffect()), 180, b0, true); // PaperSpigot
-+                }
++                org.bukkit.potion.PotionEffect secondaryEffect = new org.bukkit.potion.PotionEffect(PotionEffectType.getById(this.secondaryEffect), 180, 0, true); // HaswellCore: use the actual secondary effect at level I
  
                  while (iterator.hasNext())
                  {
@@ -109,7 +104,7 @@
                  }
              }
          }
-@@ -343,7 +401,7 @@
+@@ -343,7 +396,7 @@
  
      public int getInventoryStackLimit()
      {

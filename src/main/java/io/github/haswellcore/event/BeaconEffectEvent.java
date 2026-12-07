@@ -36,7 +36,7 @@ public class BeaconEffectEvent extends BlockEvent implements Cancellable {
 
     @Override
     public void setCancelled(boolean cancelled) {
-        this.cancelled = true;
+        this.cancelled = cancelled;
     }
 
     @Override

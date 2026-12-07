@@ -1,22 +1,31 @@
 --- ../src-base/minecraft/org/bukkit/plugin/SimplePluginManager.java
 +++ ../src-work/minecraft/org/bukkit/plugin/SimplePluginManager.java
-@@ -40,6 +40,7 @@
+@@ -8,5 +8,7 @@
+ import java.util.Collection;
++import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.HashSet;
++import java.util.IdentityHashMap;
+ import java.util.Iterator;
+ import java.util.LinkedHashMap;
+@@ -40,6 +42,8 @@
  public final class SimplePluginManager implements PluginManager {
      private final Server server;
      private final Map<Pattern, PluginLoader> fileAssociations = new HashMap<Pattern, PluginLoader>();
 +    private final Set<PluginLoader> loaders = new HashSet<>(); // HaswellCore - used to look up plugins by class name
++    private final Set<Plugin> injectedModPlugins = Collections.newSetFromMap(new IdentityHashMap<Plugin, Boolean>());
      private final List<Plugin> plugins = new ArrayList<Plugin>();
      private final Map<String, Plugin> lookupNames = new HashMap<String, Plugin>();
      private static File updateDirectory = null;
-@@ -86,6 +87,7 @@
+@@ -86,6 +90,7 @@
          }
  
          Pattern[] patterns = instance.getPluginFileFilters();
-+        loaders.add(instance); // HaswellCore
  
          synchronized (this) {
++            loaders.add(instance); // HaswellCore
              for (Pattern pattern : patterns) {
-@@ -132,7 +134,9 @@
+@@ -132,7 +137,9 @@
              try {
                  description = loader.getPluginDescription(file);
                  String name = description.getName();
@@ -27,7 +36,7 @@
                      server.getLogger().log(Level.SEVERE, "Could not load '" + file.getPath() + "' in folder '" + directory.getPath() + "': Restricted Name");
                      continue;
                  } else if (description.rawName.indexOf(' ') != -1) {
-@@ -188,6 +192,9 @@
+@@ -188,6 +195,9 @@
              }
          }
  
@@ -37,7 +46,22 @@
          while (!plugins.isEmpty()) {
              boolean missingDependency = true;
              Iterator<String> pluginIterator = plugins.keySet().iterator();
-@@ -489,6 +496,7 @@
+@@ -455,12 +465,14 @@
+     public void clearPlugins() {
+         synchronized (this) {
+             disablePlugins();
+             plugins.clear();
+             lookupNames.clear();
++            injectedModPlugins.clear();
+             HandlerList.unregisterAll();
+             fileAssociations.clear();
++            loaders.clear();
+             permissions.clear();
+             defaultPerms.get(true).clear();
+             defaultPerms.get(false).clear();
+         }
+     }
+@@ -489,6 +501,7 @@
      }
  
      private void fireEvent(Event event) {
@@ -45,7 +69,7 @@
          HandlerList handlers = event.getHandlers();
          RegisteredListener[] listeners = handlers.getRegisteredListeners();
  
-@@ -555,10 +563,11 @@
+@@ -555,10 +568,11 @@
              throw new IllegalPluginAccessException("Plugin attempted to register " + event + " while not enabled");
          }
  
@@ -60,7 +84,7 @@
          }
      }
  
-@@ -716,7 +725,7 @@
+@@ -716,7 +730,7 @@
      }
  
      public boolean useTimings() {
@@ -69,7 +93,7 @@
      }
  
      /**
-@@ -725,6 +734,52 @@
+@@ -725,6 +739,73 @@
       * @param use True if per event timing code should be used
       */
      public void useTimings(boolean use) {
@@ -80,45 +104,66 @@
 +
 +    //HaswellCore start
 +
-+    //Add a way to inject a mod plugin into the loaded plugins list.
-+    //HaswellCore (HC-06): reject a duplicate name instead of double-registering - a mod
-+    //re-registering after a failed reload can no longer end up with two registry entries
-+    //or a lost lookupNames mapping. Re-registering the same instance is a no-op.
++    // Mod-defined plugins use this path instead of a PluginLoader. Track them by identity so
++    // uninjecting a regular (file-loaded) plugin can never disable or remove it.
 +    public synchronized Plugin injectModPlugin(Plugin plugin) {
-+        if (plugin != null && plugin.getDescription() != null) {
-+            String name = plugin.getDescription().getName();
-+            Plugin existing = lookupNames.get(name);
-+            if (existing != null && existing != plugin) {
-+                throw new IllegalArgumentException("A different plugin named '" + name + "' is already registered");
++        if (plugin == null) {
++            throw new IllegalArgumentException("plugin must not be null");
++        }
++        if (plugin.getDescription() == null) {
++            throw new IllegalArgumentException("plugin must have a description");
++        }
++
++        String name = plugin.getDescription().getName();
++        for (Plugin existing : plugins) {
++            if (existing == plugin) {
++                return plugin; // idempotent for this exact instance
 +            }
-+            if (existing != plugin) {
-+                plugins.add(plugin);
-+                lookupNames.put(name, plugin);
++            if (existing.getDescription() != null && name.equalsIgnoreCase(existing.getDescription().getName())) {
++                throw new IllegalArgumentException("A plugin named '" + existing.getDescription().getName() + "' is already registered");
 +            }
 +        }
++
++        String lookupName = name.replace(' ', '_');
++        Plugin existing = lookupNames.get(lookupName);
++        if (existing != null && existing != plugin) {
++            throw new IllegalArgumentException("A plugin named '" + name + "' is already registered");
++        }
++        plugins.add(plugin);
++        lookupNames.put(lookupName, plugin);
++        injectedModPlugins.add(plugin);
 +        return plugin;
 +    }
 +
-+    //HaswellCore (HC-06): the reverse of injectModPlugin - full Bukkit-style cleanup
-+    //(loader disable -> PluginDisableEvent + onDisable, scheduler tasks, services,
-+    //event listeners, plugin channels) and removal from the registry, so a removed mod
-+    //plugin neither runs nor leaks. Plugins that were not injected are left untouched.
++    // HaswellCore (HC-06): disable first, then remove all plugin-owned commands and registry
++    // entries even if a lifecycle callback fails.
 +    public synchronized void uninjectModPlugin(Plugin plugin) {
-+        if (plugin == null || !plugins.contains(plugin)) {
++        if (plugin == null || !injectedModPlugins.contains(plugin)) {
 +            return;
 +        }
-+        disablePlugin(plugin);
-+        plugins.remove(plugin);
-+        if (plugin.getDescription() != null) {
-+            String name = plugin.getDescription().getName();
-+            if (plugin.equals(lookupNames.get(name))) {
-+                lookupNames.remove(name);
++        try {
++            disablePlugin(plugin);
++        } finally {
++            try {
++                commandMap.unregisterCommands(plugin);
++            } finally {
++                for (Iterator<Plugin> iterator = plugins.iterator(); iterator.hasNext();) {
++                    if (iterator.next() == plugin) {
++                        iterator.remove();
++                    }
++                }
++                for (Iterator<Map.Entry<String, Plugin>> iterator = lookupNames.entrySet().iterator(); iterator.hasNext();) {
++                    if (iterator.next().getValue() == plugin) {
++                        iterator.remove();
++                    }
++                }
++                injectedModPlugins.remove(plugin);
 +            }
 +        }
 +    }
 +
-+    public Set<PluginLoader> getLoaders() {
-+        return loaders;
++    public synchronized Set<PluginLoader> getLoaders() {
++        return Collections.unmodifiableSet(new HashSet<PluginLoader>(loaders));
 +    }
 +
 +    //HaswellCore end
