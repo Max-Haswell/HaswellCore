@@ -21,6 +21,9 @@ jobs:
     - name: Check patch files
       run: python3 scripts/check-patches.py patches
 
+    - name: Test release change table renderer
+      run: python3 -m unittest discover -s scripts -p 'test_generate_release_changelog.py'
+
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
@@ -49,13 +52,9 @@ jobs:
     - name: Compute changelog
       id: changelog
       run: |
-        # "Внесённые изменения" (owner request, same format as the main release): one
-        # markdown line per commit since the newest numbered HaswellCore / legacy release tag, the
-        # short hash linked to the full commit page on github.com. Capped at 60
-        # entries with a compare link for the overflow; falls back to the 15 most
-        # recent commits when no release tag exists yet.
+        # Both stable and staging releases use the same numbered (# / type / description)
+        # table renderer, including detailed commit bodies and links to the full commits.
         base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-        fmt="- %s ([%h](${base_url}/commit/%H))"
         max_commits=60
         prev=$({ git ls-remote --tags origin 'refs/tags/HaswellCore-v*'; git ls-remote --tags origin 'refs/tags/haswellcore-v*'; git ls-remote --tags origin 'refs/tags/haswell-v*'; } \
           | sed -nE 's#.*refs/tags/(HaswellCore|haswellcore|haswell)-v([0-9]+)$#\2#p' | sort -n | tail -n 1 | sed -E 's/^0*([0-9])/\1/')
@@ -71,14 +70,18 @@ jobs:
             fi
           fi
           git fetch --quiet origin "refs/tags/${prevTag}:refs/tags/${prevTag}" 2>/dev/null || true
-          total=$(git log --oneline --no-decorate "${prevTag}..HEAD" 2>/dev/null | wc -l | tr -d '[:space:]')
-          changelog=$(git log --no-decorate --pretty=format:"$fmt" "${prevTag}..HEAD" 2>/dev/null | head -n "$max_commits")
-          if [ "${total:-0}" -gt "$max_commits" ]; then
-            changelog="${changelog}"$'\n'"- … и ещё $((total - max_commits)) коммитов: ${base_url}/compare/${prevTag}...HEAD"
+          if git rev-parse --verify "${prevTag}^{commit}" >/dev/null 2>&1; then
+            changelog=$(python3 scripts/generate-release-changelog.py \
+              --base-url "$base_url" \
+              --revision-range "${prevTag}..HEAD" \
+              --compare-base "$prevTag" \
+              --max-commits "$max_commits")
           fi
         fi
         if [ -z "$changelog" ]; then
-          changelog=$(git log --no-decorate --pretty=format:"$fmt" -15)
+          changelog=$(python3 scripts/generate-release-changelog.py \
+            --base-url "$base_url" \
+            --fallback-limit 15)
         fi
         {
           echo "changelog<<CHANGELOG_EOF"
@@ -101,15 +104,13 @@ jobs:
         # Without this the action tags the release at the default branch head, which detaches
         # the tag from the commit that was actually built (same fix as branch-build.yml).
         target_commitish: ${{ github.sha }}
-        # Body layout (owner request, same as the main release): the one-line build intro,
-        # then the per-commit changelog with clickable hashes. No technical header: GitHub
-        # itself shows the tag (staging-<sha>), the title carries the dev number and the
-        # assets are listed on the release page.
+        # Use the same numbered change table as stable releases; GitHub shows the staging
+        # tag, title, target commit and assets on the release page.
         body: |
           Автоматическая dev-сборка (pre-release).
 
           ## Внесённые изменения
-          Изменения ядра с последнего релиза, по коммитам - номер кликабелен и ведёт к полному описанию коммита:
+          Нумерованная сводка с типом и описанием; описание включает детали из тела коммита и ссылку на него:
 
           ${{ steps.changelog.outputs.changelog }}
 

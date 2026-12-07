@@ -40,6 +40,9 @@ jobs:
     - name: Test config reference generator
       run: python3 -m unittest discover -s scripts -p 'test_generate_config_reference.py'
 
+    - name: Test release change table renderer
+      run: python3 -m unittest discover -s scripts -p 'test_generate_release_changelog.py'
+
     - name: Compute build version
       id: version
       run: |
@@ -574,8 +577,8 @@ jobs:
         # and fetch just that one tag so the log range resolves; fall back to recent commits.
         prev=$({ git ls-remote --tags origin 'refs/tags/HaswellCore-v*'; git ls-remote --tags origin 'refs/tags/haswellcore-v*'; git ls-remote --tags origin 'refs/tags/haswell-v*'; } \
           | sed -nE 's#.*refs/tags/(HaswellCore|haswellcore|haswell)-v([0-9]+)$#\2#p' | sort -n | awk -v n="$n" '$1 < n' | sort -n | tail -n 1 | sed -E 's/^0*([0-9])/\1/')
-        # "Внесённые изменения": group commits by feat/fix/docs/ci prefixes (unprefixed
-        # legacy commits go under "Прочее"); keep each short hash linked to the full commit.
+        # Render a numbered Markdown table (# / type / description). Descriptions include
+        # the commit subject, useful body text when present, and a link to the full commit.
         # The renderer caps the list at 60 and adds a compare link for overflow.
         base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
         max_commits=60
@@ -628,14 +631,13 @@ jobs:
         target_commitish: ${{ github.sha }}
         name: HaswellCore v${{ needs.build.outputs.version }}
         prerelease: false
-        # Body layout (owner request): the one-line intro, per-commit changelog, compact
-        # compatibility table, Russian-console instructions and offline-launch instructions.
-        # No technical header: GitHub itself shows the tag, target commit and assets.
+        # Body layout: numbered change table, compact compatibility table, Russian-console
+        # instructions and offline-launch instructions. GitHub shows tag, target and assets.
         body: |
           Автоматическая сборка ядра HaswellCore.
 
           ## Внесённые изменения
-          Коммиты сгруппированы по префиксу (`feat`/`fix`/`docs`/`ci`); старые коммиты без префикса — в «Прочее». Хеш каждого изменения ведёт к полному коммиту:
+          Нумерованная сводка с типом и описанием; описание включает детали из тела коммита и ссылку на него:
 
           ${{ steps.meta.outputs.changelog }}
 

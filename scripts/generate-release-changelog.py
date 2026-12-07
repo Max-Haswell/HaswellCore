@@ -1,75 +1,111 @@
 #!/usr/bin/env python3
-"""Render the branch-build release notes, grouped by conventional commit prefix."""
+"""Render release commits as a numbered Russian change table."""
 
 import argparse
 import re
 import subprocess
 import sys
 
-PREFIX = re.compile(r"^(feat|fix|docs|ci)(?:\([^)]*\))?:\s*", re.IGNORECASE)
-CATEGORY_ORDER = ("feat", "fix", "docs", "ci", "other")
-CATEGORY_LABELS = {
-    "feat": "Новые возможности",
-    "fix": "Исправления",
-    "docs": "Документация",
-    "ci": "Сборка и CI",
-    "other": "Прочее",
+PREFIX = re.compile(
+    r"^(feat|fix|docs|ci|perf|refactor|test|build|chore|revert)(?:\([^)]*\))?!?:\s*",
+    re.IGNORECASE,
+)
+TRAILER = re.compile(r"^(?:Co-authored-by|Signed-off-by):\s*", re.IGNORECASE)
+CHANGE_TYPES = {
+    "feat": "Добавлено",
+    "fix": "Исправлено",
+    "revert": "Отменено",
 }
+DEFAULT_CHANGE_TYPE = "Изменено"
 
 
 def read_commits(revision_range, fallback_limit):
-    command = ["git", "log", "--no-decorate", "--format=%H%x09%s"]
+    command = [
+        "git",
+        "log",
+        "-z",
+        "--no-decorate",
+        "--format=%H%x1f%s%x1f%b",
+    ]
     if revision_range:
         command.append(revision_range)
     else:
         command.extend(("-n", str(fallback_limit)))
+
     output = subprocess.check_output(command, text=True)
     commits = []
-    for line in output.splitlines():
-        full_hash, separator, subject = line.partition("\t")
-        if separator:
-            commits.append((full_hash, subject))
+    for record in output.split("\0"):
+        if not record:
+            continue
+        fields = record.split("\x1f", 2)
+        if len(fields) != 3:
+            continue
+        full_hash, subject, body = fields
+        commits.append((full_hash, subject, body.strip()))
     return commits
 
 
+def _description_text(subject, body):
+    match = PREFIX.match(subject)
+    if match:
+        category = match.group(1).lower()
+        display_subject = subject[match.end():].strip() or subject.strip()
+    else:
+        category = "other"
+        display_subject = subject.strip()
+
+    body_lines = [line.rstrip() for line in body.splitlines()]
+    while body_lines and not body_lines[-1].strip():
+        body_lines.pop()
+    body_lines = [line for line in body_lines if not TRAILER.match(line.strip())]
+    while body_lines and not body_lines[-1].strip():
+        body_lines.pop()
+
+    escaped_subject = display_subject.replace("|", "\\|")
+    description = f"**{escaped_subject}**"
+    if body_lines:
+        details = "<br>".join(line.strip().replace("|", r"\|") for line in body_lines)
+        if details:
+            description += f" — {details}"
+    return category, description
+
+
 def render(commits, base_url, max_commits, compare_base):
-    total = len(commits)
+    base_url = base_url.rstrip("/")
     visible = commits[:max_commits]
-    groups = {category: [] for category in CATEGORY_ORDER}
+    rows = [
+        "| # | Тип | Описание изменения |",
+        "|---:|---|---|",
+    ]
 
-    for full_hash, subject in visible:
-        match = PREFIX.match(subject)
-        if match:
-            category = match.group(1).lower()
-            display_subject = subject[match.end():].strip() or subject
+    if not visible:
+        rows.append("| — | — | Нет изменений с предыдущего релиза. |")
+        return "\n".join(rows)
+
+    for number, commit in enumerate(visible, 1):
+        if len(commit) == 2:
+            full_hash, subject = commit
+            body = ""
         else:
-            category = "other"
-            display_subject = subject
+            full_hash, subject, body = commit
+        category, description = _description_text(subject, body)
+        change_type = CHANGE_TYPES.get(category, DEFAULT_CHANGE_TYPE)
         short_hash = full_hash[:7]
-        groups[category].append(
-            f"- {display_subject} ([{short_hash}]({base_url}/commit/{full_hash}))"
-        )
+        description += f"<br>[{short_hash}]({base_url}/commit/{full_hash})"
+        rows.append(f"| {number} | {change_type} | {description} |")
 
-    sections = []
-    for category in CATEGORY_ORDER:
-        if groups[category]:
-            sections.append(
-                f"### {CATEGORY_LABELS[category]}\n" + "\n".join(groups[category])
-            )
-
-    if not sections:
-        sections.append("- Нет изменений с предыдущего релиза.")
-
-    overflow = total - len(visible)
+    overflow = len(commits) - len(visible)
     if overflow:
         if compare_base:
-            sections.append(
-                f"_Непоказанных коммитов: {overflow}. "
-                f"[Сравнение]({base_url}/compare/{compare_base}...HEAD)._"
+            detail = (
+                f"Скрыто коммитов: {overflow}. "
+                f"[Полное сравнение]({base_url}/compare/{compare_base}...HEAD)."
             )
         else:
-            sections.append(f"_Непоказанных коммитов: {overflow}._")
-    return "\n\n".join(sections)
+            detail = f"Скрыто коммитов: {overflow}."
+        rows.append(f"| … | Изменено | {detail} |")
+
+    return "\n".join(rows)
 
 
 def main():
@@ -89,7 +125,7 @@ def main():
         print(f"git log failed with exit code {exc.returncode}", file=sys.stderr)
         return exc.returncode or 1
 
-    print(render(commits, args.base_url.rstrip("/"), args.max_commits, args.compare_base))
+    print(render(commits, args.base_url, args.max_commits, args.compare_base))
     return 0
 
 
