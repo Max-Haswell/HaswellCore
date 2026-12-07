@@ -37,7 +37,22 @@ jobs:
       run: ./gradlew cleanCache clean setupHaswellCore --refresh-dependencies
 
     - name: Build HaswellCore distribution packages
-      run: ./gradlew buildPackages
+      run: |
+        ./gradlew buildPackages packageLibraries
+        libzip=build/distributions/HaswellCore-libraries.zip
+        if [ -f build/distributions/libraries.zip ]; then
+          mv -f build/distributions/libraries.zip "$libzip"
+        else
+          echo "::error::packageLibraries did not produce build/distributions/libraries.zip"
+          ls -la build/distributions || true
+          exit 1
+        fi
+        jars_in_zip=$(unzip -l "$libzip" | grep -c '\.jar$' || true)
+        md5s_in_zip=$(unzip -l "$libzip" | grep -c '\.jar\.md5$' || true)
+        if [ "$jars_in_zip" -eq 0 ] || [ "$md5s_in_zip" -lt "$jars_in_zip" ]; then
+          echo "::error::staging libraries archive is incomplete: $jars_in_zip jars vs $md5s_in_zip .md5 files"
+          exit 1
+        fi
 
     - name: Get commit count
       id: commit_count

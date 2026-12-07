@@ -9,7 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Attaches the libraries that are downloaded like any other but kept off the jar's
+ * Attaches the libraries that are verified like any other but kept off the jar's
  * {@code Class-Path}, on the JVMs whose Java version can load them.
  *
  * <p>A library too new for the running JVM is not inert on the {@code Class-Path}. Nashorn is the
@@ -50,8 +50,7 @@ public final class DeferredLibraries {
             Path jar = LibraryManager.resolveJar(LibraryManager.LIBRARY_ROOT, coordinate);
             if (!Files.isRegularFile(jar)) {
                 System.out.println("[HaswellCore] " + coordinate + " is missing from " + jar
-                  + " and will not be available. Start the server without"
-                  + " -Dhaswellcore.skipLibraryVerification to have it downloaded again.");
+                  + " and will not be available. Extract HaswellCore-libraries.zip for this release next to the server jar.");
                 continue;
             }
             URL url;

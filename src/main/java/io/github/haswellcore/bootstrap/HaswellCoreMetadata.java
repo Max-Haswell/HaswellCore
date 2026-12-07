@@ -71,10 +71,9 @@ public class HaswellCoreMetadata {
     }
 
     /**
-     * Drops the deferred libraries this JVM is too old to load from the download-and-verify list,
-     * so a Java 8 server does not spend bandwidth on a jar it can never use. Should the server
-     * later move to a newer JVM, the jar is simply missing then, gets fetched on the first start
-     * and the usual "a restart is required" cycle applies.
+     * Drops deferred libraries this JVM is too old to load from the integrity-check list,
+     * so a Java 8 server does not need to load a jar it can never use. The distribution archive
+     * still contains the deferred libraries for a later JVM that supports them.
      */
     private static String[] filterUnsupportedByJvm(String[] libraries, String[] deferred) {
         int javaMajor = currentJavaMajorVersion();

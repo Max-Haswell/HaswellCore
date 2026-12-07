@@ -19,7 +19,7 @@ v5.4.5-1 lts). Ничто не мешает использовать и друг
 * GravitLauncher v5.4.5 или новее (LaunchServer + `ServerWrapper.jar` из релизных артефактов).
   Внимание: лаунчер 5.6.0+ требует Java 17+ для itself; ServerWrapper работает на Java 8+.
   Версия 5.7.13 для игроков не подходит — она потянет за собой Java 17 у клиентов.
-* Релизный jar HaswellCore (`HaswellCore-1.7.10-<версия>.jar`) с папкой `libraries/`.
+* Релизный jar HaswellCore и `HaswellCore-libraries.zip` из того же релиза; архив должен быть распакован рядом с jar, чтобы появилась папка `libraries/`.
 * `online-mode=true` в `server.properties` — AuthLib от GravitLauncher проверяет сессии игроков
   по auth-серверу лаунчера, поэтому проверка сессий должна оставаться включённой.
 
@@ -52,9 +52,10 @@ v5.4.5-1 lts). Ничто не мешает использовать и друг
    java -cp ServerWrapper.jar:HaswellCore-1.7.10-<версия>.jar pro.gravit.launcher.server.ServerWrapper
    ```
 
-3. Запустите сервер. При самом первом запуске HaswellCore скачает свои `libraries/` и завершится с
-   сообщением `HaswellCore installed! A restart is required to be able to boot.` — запустите ещё раз
-   (LaunchServer сам перезапускает управляемые процессы).
+3. До запуска скачайте `HaswellCore-libraries.zip` из того же релиза, что и jar ядра, и распакуйте
+   рядом с ним. При запуске HaswellCore не скачивает библиотеки из Maven; если не хватает JAR или
+   `.md5`-сайдкара, запуск остановится с инструкцией восстановить архив. После этого LaunchServer
+   сможет запустить сервер обычным образом.
 
 ## Авторизация игроков (AuthLib)
 
@@ -83,13 +84,14 @@ java -jar ServerWrapper.jar installAuthlib authlib.jar
 `com/mojang/authlib`. В установке HaswellCore это `libraries/net/minecraft/server/1.7.10/server-1.7.10.jar`
 (ванильный серверный jar несёт authlib внутри себя).
 
-HaswellCore сверяет библиотеки с записанными MD5-контрольными суммами и при следующем запуске
-скачает файл заново, молча отменяя патч лаунчера. Начиная с HaswellCore v51 настраивать ничего не
-нужно: если сервер запускается через ServerWrapper (его jar в classpath), HaswellCore сам обнаруживает
-лаунчер и по умолчанию включает `haswellcore.libraryIntegrity=warn`, один раз сообщив об этом в логе.
+HaswellCore сверяет библиотеки с записанными MD5-контрольными суммами. Автоматическая загрузка и
+замена файлов отключены: при `strict` несовпадение суммы остановит запуск, а патч лаунчера не будет
+молча отменён. Начиная с HaswellCore v51, если сервер запускается через ServerWrapper (его jar в
+classpath), HaswellCore сам обнаруживает лаунчер и по умолчанию включает
+`haswellcore.libraryIntegrity=warn`, один раз сообщив об этом в логе.
 
-Свойство по-прежнему переопределяет автоопределение — например, чтобы принудительно вернуть `strict`,
-либо в стартовом скрипте:
+Свойство по-прежнему переопределяет автоопределение — например, чтобы `strict` отклонял локально
+изменённый jar, либо в стартовом скрипте:
 
 ```
 java -Dhaswellcore.libraryIntegrity=strict -cp ServerWrapper.jar:HaswellCore-1.7.10-<версия>.jar pro.gravit.launcher.server.ServerWrapper
@@ -105,11 +107,11 @@ haswellcore.libraryIntegrity=warn
 (`libraries/net/minecraft/server/1.7.10/server-1.7.10.jar.md5`) — HaswellCore пропускает проверку любой
 библиотеки, у которой в файле суммы стоит `skip`.
 
-С `warn` (режим, включаемый автоматически под ServerWrapper) HaswellCore по-прежнему скачивает
-*отсутствующие* библиотеки, а *изменённые* оставляет, молча обновляя запись контрольной суммы под
-фактический файл: расхождение больше не повторяется, консоль остаётся чистой, патчи лаунчера переживают
-перезапуски. Вне ServerWrapper по умолчанию остаётся `strict`: любое расхождение контрольной суммы
-считается повреждением, и файл скачивается заново.
+С `warn` (режим, включаемый автоматически под ServerWrapper) существующая *изменённая* библиотека
+остаётся на месте, а запись контрольной суммы обновляется под фактический файл — так патчи лаунчера
+переживают перезапуски. Отсутствующий JAR или `.md5` останавливает запуск в обоих режимах; восстановите
+их из `HaswellCore-libraries.zip` того же релиза. Вне ServerWrapper по умолчанию остаётся `strict`:
+несовпадение суммы тоже останавливает запуск, библиотека не заменяется из репозитория.
 
 ## Откуда брать authlib.jar и почему одного authlib мало для входа
 
@@ -242,9 +244,9 @@ JANSI на Windows, который переводит консоль в режи
 
 ## Устранение неполадок
 
-* `We appear to be missing one or more essential library files.` — папка `libraries/` неполная или
-  кто-то отключил установку библиотек. Уберите переопределения `-Dhaswellcore.skipLibraryVerification` /
-  `-Dhaswellcore.skipFixClasspath` и запустите снова.
+* Бутстрап сообщает об отсутствующих JAR/`.md5` или несовпавшей сумме — распакуйте рядом с jar
+  `HaswellCore-libraries.zip` того же релиза. HaswellCore не скачивает библиотеки автоматически.
+  `-Dhaswellcore.skipLibraryVerification` только пропускает проверку и не устанавливает файлы.
 * Игроков выкидывает с `Failed to verify username!` при `online-mode=true` — замена AuthLib не
   действует: проверьте порядок classpath (вариант A) либо что `haswellcore.libraryIntegrity=warn`
   выставлен и патч пережил перезапуск (вариант B). Начните со строки `Boot diagnostics` в логе
@@ -255,8 +257,8 @@ JANSI на Windows, который переводит консоль в режи
   jar на ванильный `launchwrapper` и запустите с `haswellcore.rfb.enabled=false`; если ошибка
   исчезла, виновник (или переменная, которую надо отлаживать) — RFB или вытекающий из него
   classpath.
-* Сервер завершается сразу после `HaswellCore installed! A restart is required...` — это нормально
-  при первом запуске после скачивания библиотек; запустите ещё раз.
+* Сервер завершается до строки `Done` и сообщает о проблемах с библиотеками — архив не распакован
+  или повреждены JAR/контрольные суммы. Восстановите `libraries/` из архива того же релиза и запустите снова.
 * Мод сообщает `NoSuchMethodError`/`NoClassDefFoundError` в `com.google.gson` — `ServerWrapper.jar`
   это shaded-jar со своим (нереелоцированным) gson 2.10.1, и он стоит перед jar HaswellCore в
   classpath, поэтому игровой код может взять gson из обёртки, а не из библиотек HaswellCore.

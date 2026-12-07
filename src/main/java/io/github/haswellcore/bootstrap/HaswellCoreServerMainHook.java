@@ -26,14 +26,6 @@ import java.util.stream.Collectors;
 // DO NOT TRY TO LOAD ANY MINECRAFT CLASS FROM HERE, THIS CLASS IS LOADED BEFORE EVERYTHING ON THE SERVER ENTRYPOINT
 // Also avoid using streams here
 public class HaswellCoreServerMainHook {
-    private static final String[] REPOS = new String[]{
-      "https://github.com/juanmuscaria/maven/raw/master/",
-      "https://github.com/juanmuscaria/maven/raw/master/ThermosLibs/",
-      "https://maven.minecraftforge.net/",
-      "https://libraries.minecraft.net/",
-      "https://repo.maven.apache.org/maven2/",
-      "https://nexus.gtnewhorizons.com/repository/public/"
-    };
     private static final Path LIBRARY_ROOT = LibraryManager.LIBRARY_ROOT;
     public static final PrintStream originalOut = System.out;
     public static final PrintStream originalErr = System.err;
@@ -185,14 +177,14 @@ public class HaswellCoreServerMainHook {
             fixClasspathProperty();
         }
 
-        if (!verifyLibraries()) {
-            setupLibraries();
-            System.out.println("[HaswellCore] HaswellCore installed! A restart is required to be able to boot.");
-            System.exit(0);
-        } else {
-            System.out.println("[HaswellCore] Everything in check, booting the server");
-            logBootstrapDiagnostics();
+        List<String> libraryProblems = verifyLibraries();
+        if (!libraryProblems.isEmpty()) {
+            reportLibraryProblems(libraryProblems);
+            throw new IllegalStateException("Required server libraries are missing or invalid; see the HaswellCore messages above");
         }
+
+        System.out.println("[HaswellCore] Everything in check, booting the server");
+        logBootstrapDiagnostics();
     }
 
     /**
@@ -323,42 +315,27 @@ public class HaswellCoreServerMainHook {
         return "unknown";
     }
 
-    private static boolean verifyLibraries() throws IOException, NoSuchAlgorithmException {
+    private static List<String> verifyLibraries() throws IOException, NoSuchAlgorithmException {
         if (Boolean.parseBoolean(System.getProperty("haswellcore.skipLibraryVerification"))) {
             System.out.println("[HaswellCore] Skipping library integrity verification");
-            return true;
+            return Collections.emptyList();
         }
-        if (!Files.isDirectory(LIBRARY_ROOT)) {
-            return false;
-        }
-        return LibraryManager.checkIntegrity(LIBRARY_ROOT, HaswellCoreMetadata.NEEDED_LIBRARIES);
-    }
-
-    private static void setupLibraries() throws InterruptedException {
-        System.out.println("[HaswellCore] Setting up server libraries, it may take a few minutes");
         if (Files.exists(LIBRARY_ROOT) && !Files.isDirectory(LIBRARY_ROOT)) {
             throw new IllegalStateException(String.format("Library root '%s' is a file, aborting startup!", LIBRARY_ROOT.toAbsolutePath()));
         }
+        return LibraryManager.findIntegrityProblems(LIBRARY_ROOT, HaswellCoreMetadata.NEEDED_LIBRARIES);
+    }
 
-        String[] userDefinedRepos = System.getProperty("haswellcore.libraryRepos", "").split(" ");
-
-        List<String> list = new ArrayList<>();
-        for (String[] strings : Arrays.asList(REPOS, userDefinedRepos)) {
-            for (String s : strings) {
-                if (!s.isEmpty()) {
-                    list.add(s);
-                }
-            }
+    private static void reportLibraryProblems(List<String> problems) {
+        System.out.println("[HaswellCore] Server libraries are missing or failed checksum verification. Automatic downloads are disabled.");
+        final int maxProblemsToPrint = 20;
+        for (int i = 0; i < Math.min(problems.size(), maxProblemsToPrint); i++) {
+            System.out.println("[HaswellCore] Library issue: " + problems.get(i));
         }
-        try {
-            LibraryManager.downloadMavenLibraries(LIBRARY_ROOT, list.toArray(new String[0]), HaswellCoreMetadata.NEEDED_LIBRARIES);
-        } catch (RuntimeException downloadFailure) {
-            // Point the admin at the offline escape hatch instead of leaving a bare
-            // download stack trace: every release also ships a libraries archive that
-            // can be extracted next to the jar for exactly this situation.
-            System.out.println("[HaswellCore] Could not download the server libraries. Check the internet connection, or download the HaswellCore libraries archive for this version and extract it next to the server jar - it contains the whole 'libraries' folder.");
-            throw downloadFailure;
+        if (problems.size() > maxProblemsToPrint) {
+            System.out.println("[HaswellCore] Additional library issues not shown: " + (problems.size() - maxProblemsToPrint));
         }
+        System.out.println("[HaswellCore] Download the matching HaswellCore-libraries.zip and extract it beside the server jar; it must create a libraries folder there.");
     }
 
     private static void fixClasspathProperty() {

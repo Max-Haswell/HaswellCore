@@ -91,9 +91,9 @@ jobs:
 
     - name: Build HaswellCore distribution packages
       run: |
-        # packageLibraries produces the offline libraries archive (libraries.zip): every
-        # runtime library plus its .md5 checksum, so a server with no working download
-        # source can be set up by extracting it next to the jar - like the original
+        # packageLibraries produces the required offline archive (libraries.zip): every
+        # runtime library plus its .md5 checksum. The server no longer downloads runtime
+        # libraries, so this archive must be shipped beside the jar - like the original
         # Tiger/GravitLauncher distributions shipped core + libraries separately.
         # The generated config reference is a checked-in doc; fail if its source annotations
         # or Russian comment translations changed without regenerating it.
@@ -213,10 +213,8 @@ jobs:
             missing=1
           fi
         done
-        # The offline archive must pair every jar with its .md5 sidecar, otherwise an
-        # extracted libraries/ folder fails checkIntegrity and the "offline" server
-        # tries to re-download everything - on the very machine that has no download
-        # source, which is the whole point of the archive.
+        # The offline archive must pair every jar with its .md5 sidecar; the runtime
+        # validates these files and fails fast instead of downloading or replacing them.
         if [ -f build/distributions/libraries.zip ]; then
           jars_in_zip=$(unzip -l build/distributions/libraries.zip | grep -c '\.jar$' || true)
           md5s_in_zip=$(unzip -l build/distributions/libraries.zip | grep -c '\.jar\.md5$' || true)
@@ -313,47 +311,97 @@ jobs:
         javac -encoding UTF-8 -cp "$classpath" -d "$testdir" scripts/LegacyServerConfigMigrationSelfTest.java
         java -cp "$classpath:$testdir" LegacyServerConfigMigrationSelfTest
 
+    - name: Offline library integrity self-test
+      run: |
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        if [ -z "$jar" ]; then
+          echo "::error::library integrity self-test: server jar not found in build/distributions"
+          exit 1
+        fi
+        testdir=/tmp/library-integrity-self-test
+        mkdir -p "$testdir"
+        javac -encoding UTF-8 -cp "$jar" -d "$testdir" scripts/LibraryIntegritySelfTest.java
+        java -cp "$jar:$testdir" LibraryIntegritySelfTest
+
+    - name: Missing libraries fail-fast self-test
+      timeout-minutes: 2
+      run: |
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        if [ -z "$jar" ]; then
+          echo "::error::missing libraries self-test: server jar not found in build/distributions"
+          exit 1
+        fi
+        rm -rf /tmp/missing-libraries && mkdir -p /tmp/missing-libraries && cd /tmp/missing-libraries
+        cp "$jar" ./server.jar
+        echo "eula=true" > eula.txt
+        set +e
+        timeout -k 5 45 java -Xmx1G -jar server.jar nogui > missing-libraries.log 2>&1
+        status=$?
+        set -e
+        cat missing-libraries.log
+        if [ "$status" -eq 0 ]; then
+          echo "::error::server started or completed successfully without its required libraries"
+          exit 1
+        fi
+        if ! grep -Fq 'Server libraries are missing or failed checksum verification. Automatic downloads are disabled.' missing-libraries.log; then
+          echo "::error::bootstrap did not report the missing archive and disabled runtime downloads"
+          exit 1
+        fi
+        if grep -Eq 'files downloaded|The following errors happened while trying to download|Could not download the server libraries' missing-libraries.log; then
+          echo "::error::runtime tried to download libraries despite the offline-only policy"
+          exit 1
+        fi
+        echo "OFFLINE POLICY OK: a missing libraries/ folder fails fast with archive instructions and no download attempt"
+
     - name: Boot smoke test
       timeout-minutes: 15
       run: |
-        # Start the shipped jar headless in a scratch dir: the first run materializes the
-        # runtime libraries next to the jar, the second one must reach the Done banner.
-        # A green gate here means the bootstrap (manifest, classpath, FML) actually boots.
+        # Extract the release archive beside the jar before launch. The first boot must
+        # validate it and reach Done without contacting Maven; this also covers the exact
+        # offline installation path users are expected to follow.
         jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
-        if [ -z "$jar" ]; then
-          echo "::error::smoke test: renamed server jar not found in build/distributions"
+        libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        if [ -z "$jar" ] || [ ! -f "$libs_zip" ]; then
+          echo "::error::smoke test: server jar or HaswellCore-libraries.zip is missing from build/distributions"
           ls -la "$GITHUB_WORKSPACE/build/distributions" || true
           exit 1
         fi
         rm -rf /tmp/smoke && mkdir -p /tmp/smoke && cd /tmp/smoke
         cp "$jar" ./server.jar
+        unzip -q "$libs_zip" -d .
         echo "eula=true" > eula.txt
-        timeout -k 15 300 java -Xmx1G -jar server.jar nogui > boot-1.log 2>&1 || true
-        timeout -k 15 300 java -Xmx1G -jar server.jar nogui > boot-2.log 2>&1 || true
-        echo "--- tail of second boot log ---"
-        tail -40 boot-2.log
-        # Keep the full boot logs as a workflow artifact: runner logs are not reliably
+        timeout -k 15 300 java -Xmx1G -jar server.jar nogui > boot.log 2>&1 || true
+        echo "--- tail of offline boot log ---"
+        tail -40 boot.log
+        # Keep the full boot log as a workflow artifact: runner logs are not reliably
         # reachable from outside the run, artifacts are.
         mkdir -p "$GITHUB_WORKSPACE/smoke-logs"
-        cp boot-1.log boot-2.log "$GITHUB_WORKSPACE/smoke-logs/" 2>/dev/null || true
-        if grep -qE 'Done \(' boot-2.log; then
+        cp boot.log "$GITHUB_WORKSPACE/smoke-logs/" 2>/dev/null || true
+        if ! grep -Fq '[HaswellCore] Everything in check, booting the server' boot.log; then
+          echo "::error::smoke test failed: the extracted archive did not pass bootstrap verification"
+          exit 1
+        fi
+        if grep -Eq 'files downloaded|The following errors happened while trying to download|Could not download the server libraries' boot.log; then
+          echo "::error::smoke test failed: runtime library downloads are still being attempted"
+          exit 1
+        fi
+        if grep -qE 'Done \(' boot.log; then
           # The boot banner must carry the HaswellCore name and the CI-assigned version;
           # this gates both the branding and the releaseTag wiring in one grep.
-          if ! grep -q "This server is running HaswellCore version 1.7.10-haswellcore-v${{ steps.version.outputs.v }}" boot-2.log; then
-            banner=$(grep -m1 'This server is running' boot-2.log || true)
+          if ! grep -q "This server is running HaswellCore version 1.7.10-haswellcore-v${{ steps.version.outputs.v }}" boot.log; then
+            banner=$(grep -m1 'This server is running' boot.log || true)
             echo "::error::smoke test: boot banner missing or wrong: ${banner:-(line not found)}"
             exit 1
           fi
-          echo "SMOKE OK: server reached the Done banner"
+          echo "SMOKE OK: the archive was validated and the server reached the Done banner without runtime downloads"
         else
           # Runner logs are not always reachable from the outside, so carry the interesting
-          # bits of the boot logs as annotations, which are readable through the API.
+          # bits of the boot log as annotations, which are readable through the API.
           pack() { tr '\n' '|' | cut -c1-3000; }
           echo "::error::smoke test failed: server never printed the Done banner"
           echo "::error::java: $(java -version 2>&1 | head -n 1 | pack)"
-          echo "::error::boot-2 tail: $(tail -35 boot-2.log | pack)"
-          echo "::error::boot-2 head: $(head -15 boot-2.log | pack)"
-          echo "::error::boot-1 tail: $(tail -25 boot-1.log | pack)"
+          echo "::error::boot tail: $(tail -35 boot.log | pack)"
+          echo "::error::boot head: $(head -15 boot.log | pack)"
           echo "::error::scratch dir: $(ls -la /tmp/smoke | pack)"
           echo "::error::libraries size: $(du -sh /tmp/smoke/libraries 2>/dev/null | pack)"
           exit 1
@@ -381,8 +429,8 @@ jobs:
         rm -rf /tmp/smoke-ru && mkdir -p /tmp/smoke-ru && cd /tmp/smoke-ru
         cp "$jar" ./server.jar
         echo "eula=true" > eula.txt
-        # Reuse the libraries the English smoke test already downloaded, so this boot does
-        # not depend on the download hosts being up.
+        # Reuse the libraries extracted from HaswellCore-libraries.zip in the English
+        # smoke test; this boot also stays fully offline.
         cp -r /tmp/smoke/libraries ./libraries 2>/dev/null || true
         (
           wait_for_output() {

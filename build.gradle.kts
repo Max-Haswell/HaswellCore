@@ -302,11 +302,9 @@ tasks.register<Zip>("packageLibraries") {
         }
     }
 
-    // MD5 sidecars: LibraryManager only trusts a library whose <jar>.md5 matches, and an
-    // unverified file gets re-downloaded on the next start - which is exactly what an offline
-    // install cannot do. The runtime writes the same lowercase-hex checksum next to every jar
-    // it downloads, so mirroring that here makes an extracted archive indistinguishable from
-    // a downloaded one: verifyLibraries() passes and the server boots without touching the net.
+    // MD5 sidecars: the bootstrap requires a matching <jar>.md5 and fails fast when either
+    // file is absent or a strict checksum does not match. Include the lowercase-hex checksum
+    // beside every JAR so the extracted archive passes the same runtime validation offline.
     val checksumRoot = layout.buildDirectory.dir("tmp/packageLibrariesChecksums")
     doFirst {
         val digest = MessageDigest.getInstance("MD5")
@@ -325,7 +323,7 @@ tasks.register<Zip>("packageLibraries") {
     from(checksumRoot)
 
     group = "haswellcore"
-    description = "Package all necessary libraries to run HaswellCore, in case the server cannot download them at runtime"
+    description = "Package all necessary libraries and checksums for an offline HaswellCore installation"
 }
 
 publishing {
@@ -391,9 +389,9 @@ fun generateMavenLibs(): String =
         "${id.group}:${id.name}:${id.version}"
     }
 
-// Deferred libraries are downloaded and verified like the rest, only the Class-Path skips them -
+// Deferred libraries are packaged and validated like the rest, only the Class-Path skips them -
 // unless the running JVM is too old to load them at all, in which case HaswellCoreMetadata leaves them
-// out of the download list too and a JVM swap fetches them on the first start.
+// out of its validation list. The archive still contains them for a later JVM that can attach them.
 fun generateDeferredLibs(): String =
     configurations["libraries"].resolvedConfiguration.resolvedArtifacts
         .filter { isDeferred(it.moduleVersion.id) }

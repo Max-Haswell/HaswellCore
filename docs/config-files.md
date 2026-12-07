@@ -89,9 +89,9 @@ StarayaNova=Novaya
 | ключ | значения | смысл |
 |---|---|---|
 | `haswellcore.language` | `ru` / `en` | язык консоли и комментариев `HaswellCore.yml` |
-| `haswellcore.libraryIntegrity` | `strict` (default) / `warn` | поведение при изменённых библиотеках (патчи лаунчера) |
+| `haswellcore.libraryIntegrity` | `strict` (default) / `warn` | `strict` останавливает запуск при несовпадении контрольной суммы; `warn` оставляет изменённую библиотеку и обновляет `.md5` (например, после патча ServerWrapper). Библиотеки не скачиваются автоматически. |
 | `haswellcore.console.langdir` | путь | папка внешних словарей (default `haswellcore-lang/`) |
-| `haswellcore.skipLibraryVerification` | `true` | пропустить проверку целостности библиотек |
+| `haswellcore.skipLibraryVerification` | `true` | пропустить проверку целостности библиотек (не устанавливает отсутствующие файлы) |
 | `haswellcore.skipFixClasspath` | `true` | не чинить `java.class.path` из манифеста |
 | `haswellcore.rfb.enabled` | `true` (default) / `false` | цепочка запуска RFB; см. [gravitlauncher.ru.md](gravitlauncher.ru.md) |
 

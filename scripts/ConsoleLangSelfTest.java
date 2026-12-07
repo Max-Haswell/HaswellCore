@@ -55,7 +55,21 @@ public class ConsoleLangSelfTest {
             "[11:23:31] [" + esc + "[33mWARN" + esc + "[39m] Some line from a mod nobody translated",
             "[11:23:31] [" + esc + "[33mWARN" + esc + "[39m] Some line from a mod nobody translated");
 
-        // 7. English flag: recognized lines stay English (identity for these inputs).
+        // 7. Missing/corrupt runtime libraries must point at the archive, not a network fallback.
+        check("offline library validation message",
+            "[HaswellCore] Server libraries are missing or failed checksum verification. Automatic downloads are disabled.",
+            "[HaswellCore] Библиотеки сервера отсутствуют или не прошли проверку контрольных сумм. Автоматическое скачивание отключено.");
+        check("offline library problem detail",
+            "[HaswellCore] Library issue: missing JAR: example:library:1.0",
+            "[HaswellCore] Проблема с библиотекой: missing JAR: example:library:1.0");
+        check("offline archive instruction",
+            "[HaswellCore] Download the matching HaswellCore-libraries.zip and extract it beside the server jar; it must create a libraries folder there.",
+            "[HaswellCore] Скачайте архив HaswellCore-libraries.zip той же версии и распакуйте рядом с jar сервера; внутри должна появиться папка libraries.");
+        check("deferred library archive instruction",
+            "[HaswellCore] example:library:1.0 is missing from /server/libraries/example/library/1.0/example-library-1.0.jar and will not be available. Extract HaswellCore-libraries.zip for this release next to the server jar.",
+            "[HaswellCore] example:library:1.0 отсутствует в /server/libraries/example/library/1.0/example-library-1.0.jar и будет недоступна. Распакуйте HaswellCore-libraries.zip этой версии рядом с jar сервера.");
+
+        // 11. English flag: recognized lines stay English (identity for these inputs).
         System.setProperty("haswellcore.language", "en");
         check("english is identity",
             "[11:23:31] [INFO] Preparing level \"world\"",
@@ -65,7 +79,7 @@ public class ConsoleLangSelfTest {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 7 cases passed");
+        System.out.println("ConsoleLangSelfTest: all 11 cases passed");
     }
 
     private static void check(String name, String input, String expected) {
