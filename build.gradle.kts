@@ -362,6 +362,29 @@ tasks.register<Zip>("packageLibraries") {
     description = "Package all necessary libraries and checksums for an offline HaswellCore installation"
 }
 
+// The public libraries ZIP contains GravitLauncher AuthLib, so standalone-server smoke tests
+// need the upstream server library as a test-only baseline. This copy is never a release asset.
+tasks.register("exportVanillaServerLibraryForCiSmoke") {
+    val vanillaServer = configurations["libraries"].resolvedConfiguration.resolvedArtifacts
+        .singleOrNull { art ->
+            val id = art.moduleVersion.id
+            id.group == "net.minecraft" && id.name == "server" && id.version == "1.7.10"
+        }?.file
+        ?: throw GradleException(
+            "Cannot find the upstream net.minecraft:server:1.7.10 library for CI smoke tests"
+        )
+    val destination = layout.buildDirectory.file("tmp/ci-smoke/vanilla-server-1.7.10.jar")
+    inputs.file(vanillaServer)
+    outputs.file(destination)
+    doLast {
+        val target = destination.get().asFile
+        target.parentFile.mkdirs()
+        vanillaServer.copyTo(target, overwrite = true)
+    }
+    group = "verification"
+    description = "Export the unpatched Minecraft server library for standalone CI smoke tests"
+}
+
 publishing {
     publications {
         create<MavenPublication>("haswellcore") {

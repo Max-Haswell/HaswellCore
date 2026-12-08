@@ -63,7 +63,8 @@ v5.4.5-1 lts). Ничто не мешает использовать и друг
 `libraries/net/minecraft/server/1.7.10/server-1.7.10.jar`. Для новой установки достаточно распаковать
 архив из шага 3: повторно запускать `ServerWrapper installAuthlib` не нужно. Архив общий для всех
 установок HaswellCore; этот серверный JAR собран для GravitLauncher и содержит ссылки на классы
-`pro.gravit.*`, поэтому запуск без GravitLauncher отдельно не гарантируется.
+`pro.gravit.*`. Запуск этого архива без ServerWrapper не поддерживается и сейчас завершается
+`NoClassDefFoundError: pro/gravit/utils/helper/LogHelper` при создании сервера.
 
 Чтобы заходили непремийные игроки (аккаунты GravitLauncher), сервер должен использовать замену
 `com.mojang.authlib` от лаунчера. Если нужно вручную заменить AuthLib (например, в старой установке),

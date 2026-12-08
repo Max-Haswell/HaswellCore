@@ -100,8 +100,8 @@ jobs:
         # Tiger/GravitLauncher distributions shipped core + libraries separately.
         # The generated config reference is a checked-in doc; fail if its source annotations
         # or Russian comment translations changed without regenerating it.
-        ./gradlew checkConfigReference buildPackages packageLibraries -PhaswellcoreReleaseTag=haswellcore-v${{ steps.version.outputs.v }} > packages.log 2>&1 || {
-          echo "::error::buildPackages failed; last lines of the Gradle output: $(tail -60 packages.log | tr '\n' '|' | cut -c1-6000)"
+        ./gradlew checkConfigReference buildPackages packageLibraries exportVanillaServerLibraryForCiSmoke -PhaswellcoreReleaseTag=haswellcore-v${{ steps.version.outputs.v }} > packages.log 2>&1 || {
+          echo "::error::distribution packaging or CI smoke-jar export failed; last lines of the Gradle output: $(tail -60 packages.log | tr '\n' '|' | cut -c1-6000)"
           exit 1
         }
         # Gradle output is redirected above to keep the normal build log readable. Surface
@@ -359,12 +359,53 @@ jobs:
         fi
         echo "OFFLINE POLICY OK: a missing libraries/ folder fails fast with archive instructions and no download attempt"
 
-    - name: Boot smoke test
+    - name: Confirm Gravit archive requires ServerWrapper
+      timeout-minutes: 2
+      run: |
+        # The shared release archive intentionally carries GravitLauncher AuthLib. Without
+        # ServerWrapper's pro.gravit classes, a plain java -jar launch is unsupported; pin the
+        # observed failure so the release warning and the CI test policy stay in sync.
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        if [ -z "$jar" ] || [ ! -f "$libs_zip" ]; then
+          echo "::error::Gravit compatibility check: release jar or libraries archive is missing"
+          exit 1
+        fi
+        rm -rf /tmp/gravit-no-wrapper && mkdir -p /tmp/gravit-no-wrapper && cd /tmp/gravit-no-wrapper
+        cp "$jar" ./server.jar
+        unzip -q "$libs_zip" -d .
+        echo "eula=true" > eula.txt
+        set +e
+        timeout -k 5 45 java -Xmx1G -jar server.jar nogui > no-wrapper.log 2>&1
+        status=$?
+        set -e
+        tail -25 no-wrapper.log
+        mkdir -p "$GITHUB_WORKSPACE/smoke-logs"
+        cp no-wrapper.log "$GITHUB_WORKSPACE/smoke-logs/" 2>/dev/null || true
+        if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+          echo "::error::Gravit compatibility check: plain launch hung instead of failing during AuthLib initialization"
+          exit 1
+        fi
+        if grep -qE 'Done \(' no-wrapper.log; then
+          echo "::error::Gravit compatibility check: plain launch unexpectedly reached the Done banner"
+          exit 1
+        fi
+        if ! grep -Fq 'NoClassDefFoundError: pro/gravit/utils/helper/LogHelper' no-wrapper.log; then
+          echo "::error::Gravit compatibility check: launch failed for an unexpected reason"
+          pack() { tr '\n' '|' | cut -c1-3000; }
+          echo "::error::no-wrapper log tail: $(tail -25 no-wrapper.log | pack)"
+          exit 1
+        fi
+        echo "EXPECTED LIMITATION CONFIRMED: the shared Gravit-patched archive needs ServerWrapper and cannot boot standalone."
+
+    - name: Boot smoke test (vanilla AuthLib baseline)
       timeout-minutes: 15
       run: |
-        # Extract the release archive beside the jar before launch. The first boot must
-        # validate it and reach Done without contacting Maven; this also covers the exact
-        # offline installation path users are expected to follow.
+        # The release archive is checked byte-for-byte in the preceding Gravit verifier and
+        # its standalone failure is pinned above. This separate baseline restores only the
+        # upstream server JAR in the temporary test folder so generic HaswellCore boot checks
+        # can still exercise the non-Gravit core path; it does NOT validate standalone use of
+        # the published Gravit-patched archive.
         jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
         libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
         if [ -z "$jar" ] || [ ! -f "$libs_zip" ]; then
@@ -375,6 +416,25 @@ jobs:
         rm -rf /tmp/smoke && mkdir -p /tmp/smoke && cd /tmp/smoke
         cp "$jar" ./server.jar
         unzip -q "$libs_zip" -d .
+        vanilla_server="$GITHUB_WORKSPACE/build/tmp/ci-smoke/vanilla-server-1.7.10.jar"
+        server_library="libraries/net/minecraft/server/1.7.10/server-1.7.10.jar"
+        if [ ! -f "$vanilla_server" ] || [ ! -f "$server_library" ]; then
+          echo "::error::vanilla baseline: original server library export or archive entry is missing"
+          exit 1
+        fi
+        if cmp -s "$vanilla_server" "$GITHUB_WORKSPACE/build-support/gravit-authlib/server-1.7.10.jar"; then
+          echo "::error::vanilla baseline: exported upstream server JAR unexpectedly matches the Gravit-patched source"
+          exit 1
+        fi
+        cp "$vanilla_server" "$server_library"
+        python3 - "$server_library" "$server_library.md5" <<'PY'
+        import hashlib
+        from pathlib import Path
+        import sys
+
+        jar = Path(sys.argv[1])
+        Path(sys.argv[2]).write_text(hashlib.md5(jar.read_bytes()).hexdigest(), encoding="ascii")
+        PY
         echo "eula=true" > eula.txt
         timeout -k 15 300 java -Xmx1G -jar server.jar nogui > boot.log 2>&1 || true
         echo "--- tail of offline boot log ---"
@@ -384,11 +444,11 @@ jobs:
         mkdir -p "$GITHUB_WORKSPACE/smoke-logs"
         cp boot.log "$GITHUB_WORKSPACE/smoke-logs/" 2>/dev/null || true
         if ! grep -Fq '[HaswellCore] Everything in check, booting the server' boot.log; then
-          echo "::error::smoke test failed: the extracted archive did not pass bootstrap verification"
+          echo "::error::vanilla baseline smoke failed: the extracted libraries did not pass bootstrap verification"
           exit 1
         fi
         if grep -Eq 'files downloaded|The following errors happened while trying to download|Could not download the server libraries' boot.log; then
-          echo "::error::smoke test failed: runtime library downloads are still being attempted"
+          echo "::error::vanilla baseline smoke failed: runtime library downloads are still being attempted"
           exit 1
         fi
         if grep -qE 'Done \(' boot.log; then
@@ -396,15 +456,15 @@ jobs:
           # this gates both the branding and the releaseTag wiring in one grep.
           if ! grep -q "This server is running HaswellCore version 1.7.10-haswellcore-v${{ steps.version.outputs.v }}" boot.log; then
             banner=$(grep -m1 'This server is running' boot.log || true)
-            echo "::error::smoke test: boot banner missing or wrong: ${banner:-(line not found)}"
+            echo "::error::vanilla baseline smoke: boot banner missing or wrong: ${banner:-(line not found)}"
             exit 1
           fi
-          echo "SMOKE OK: the archive was validated and the server reached the Done banner without runtime downloads"
+          echo "SMOKE OK (vanilla AuthLib baseline): the server reached Done without runtime downloads; the published Gravit archive is checked separately"
         else
           # Runner logs are not always reachable from the outside, so carry the interesting
           # bits of the boot log as annotations, which are readable through the API.
           pack() { tr '\n' '|' | cut -c1-3000; }
-          echo "::error::smoke test failed: server never printed the Done banner"
+          echo "::error::vanilla baseline smoke failed: server never printed the Done banner"
           echo "::error::java: $(java -version 2>&1 | head -n 1 | pack)"
           echo "::error::boot tail: $(tail -35 boot.log | pack)"
           echo "::error::boot head: $(head -15 boot.log | pack)"
@@ -417,8 +477,9 @@ jobs:
       timeout-minutes: 15
       run: |
         # v19 shipped with every log4j2-rendered console line still in English while only
-        # the bootstrap "[HaswellCore]" lines were Russian. This third boot runs the shipped
-        # jar with -Dhaswellcore.language=ru and asserts that real log4j2 lines (net.
+        # the bootstrap "[HaswellCore]" lines were Russian. This third boot reuses the vanilla
+        # AuthLib baseline from the previous smoke test with -Dhaswellcore.language=ru and
+        # asserts that real log4j2 lines (net.
         # minecraft's "Preparing level") and the Done banner come out translated - the
         # end-to-end gate for the whole console-localization pipeline (console wrapper ->
         # bundled catalog -> rules). After Done it invokes /haswellcore and /timings, checking
@@ -527,6 +588,14 @@ jobs:
         if-no-files-found: error
         retention-days: 1
 
+    - name: Upload vanilla server library for Windows smoke baseline
+      uses: actions/upload-artifact@v4
+      with:
+        name: vanilla-server-smoke-input
+        path: build/tmp/ci-smoke/vanilla-server-1.7.10.jar
+        if-no-files-found: error
+        retention-days: 1
+
   windows-smoke:
     needs: build
     runs-on: windows-latest
@@ -548,6 +617,12 @@ jobs:
         name: branch-distribution
         path: windows-smoke-input
 
+    - name: Download vanilla server library for standalone baseline
+      uses: actions/download-artifact@v4
+      with:
+        name: vanilla-server-smoke-input
+        path: windows-smoke-input/ci-vanilla
+
     - name: Validate Windows smoke inputs and script syntax
       shell: pwsh
       run: |
@@ -556,6 +631,7 @@ jobs:
         $required = @(
           (Join-Path $inputDir "HaswellCore-1.7.10-v$version.jar"),
           (Join-Path $inputDir 'HaswellCore-libraries.zip'),
+          (Join-Path $inputDir 'ci-vanilla/server-1.7.10.jar'),
           (Join-Path $env:GITHUB_WORKSPACE 'scripts/windows-smoke-test.ps1'),
           (Join-Path $env:GITHUB_WORKSPACE 'scripts/start.bat'),
           (Join-Path $env:JAVA_HOME 'bin/java.exe')
@@ -718,6 +794,9 @@ jobs:
           рядом с jar сервера: внутри папка `libraries` со всеми библиотеками и их контрольными
           суммами (.md5). Сервер найдёт их на месте и не будет обращаться к репозиториям.
           Свой `server-icon.png` рядом с jar всегда имеет приоритет над встроенной иконкой по умолчанию.
+
+          ## AuthLib GravitLauncher
+          Общий `HaswellCore-libraries.zip` содержит AuthLib, пропатченный для GravitLauncher; при запуске через ServerWrapper повторный `installAuthlib` не нужен. Без ServerWrapper обычный запуск не поддерживается и сейчас завершается `NoClassDefFoundError: pro/gravit/utils/helper/LogHelper`.
         files: |
           build/distributions/*
           java9args.txt

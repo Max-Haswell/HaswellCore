@@ -136,6 +136,9 @@ jobs:
           ${{ steps.changelog.outputs.changelog }}
 
           Это самая свежая доступная сборка.
+
+          ## AuthLib GravitLauncher
+          Общий `HaswellCore-libraries.zip` содержит AuthLib, пропатченный для GravitLauncher; при запуске через ServerWrapper повторный `installAuthlib` не нужен. Без ServerWrapper обычный запуск не поддерживается и сейчас завершается `NoClassDefFoundError: pro/gravit/utils/helper/LogHelper`.
         files: |
           build/distributions/*
           java9args.txt

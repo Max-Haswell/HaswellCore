@@ -60,7 +60,9 @@ The release `HaswellCore-libraries.zip` already includes the GravitLauncher-patc
 `libraries/net/minecraft/server/1.7.10/server-1.7.10.jar`. For a fresh install, extracting the archive
 from step 3 is enough; you do not need to run `ServerWrapper installAuthlib` again. The archive is
 shared by all HaswellCore installations, and this server jar is patched for GravitLauncher and
-references `pro.gravit.*` classes, so running it without GravitLauncher is not guaranteed to work.
+references `pro.gravit.*` classes. Starting this archive without ServerWrapper is unsupported and
+currently fails during server initialization with
+`NoClassDefFoundError: pro/gravit/utils/helper/LogHelper`.
 
 For non-premium (GravitLauncher account) players to join, the server must use GravitLauncher's
 replacement for `com.mojang.authlib`. If you need to replace AuthLib manually (for example, on an older

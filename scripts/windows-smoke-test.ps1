@@ -21,11 +21,12 @@ $inputDirectory = Join-Path $repoRoot 'windows-smoke-input'
 $serverJarName = "HaswellCore-1.7.10-v$Version.jar"
 $serverJar = Join-Path $inputDirectory $serverJarName
 $libraryArchive = Join-Path $inputDirectory 'HaswellCore-libraries.zip'
+$vanillaServerJar = Join-Path $inputDirectory 'ci-vanilla\server-1.7.10.jar'
 $startScript = Join-Path $PSScriptRoot 'start.bat'
 $smokeRoot = Join-Path $env:RUNNER_TEMP 'HaswellCore smoke тест with spaces'
 $logRoot = Join-Path $repoRoot 'windows-smoke-logs'
 
-$requiredPaths = @($serverJar, $libraryArchive, $startScript)
+$requiredPaths = @($serverJar, $libraryArchive, $vanillaServerJar, $startScript)
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 $preflight = @("version=$Version", "workspace=$repoRoot")
 foreach ($requiredPath in $requiredPaths) {
@@ -92,6 +93,20 @@ foreach ($run in $runs) {
         Copy-Item -LiteralPath $serverJar -Destination (Join-Path $runDirectory $serverJarName)
         Copy-Item -LiteralPath $startScript -Destination (Join-Path $runDirectory 'start.bat')
         Expand-Archive -LiteralPath $libraryArchive -DestinationPath $runDirectory -Force
+        # This is a standalone HaswellCore baseline, not a test of the published Gravit-only
+        # server jar. Replace it in the temporary folder with the upstream artifact and refresh
+        # its checksum; the release archive's patched bytes and MD5 are verified in the Linux job.
+        $serverLibrary = Join-Path $runDirectory 'libraries\net\minecraft\server\1.7.10\server-1.7.10.jar'
+        if (-not (Test-Path -LiteralPath $serverLibrary -PathType Leaf)) {
+            throw 'The libraries archive is missing the server-1.7.10.jar entry.'
+        }
+        Copy-Item -LiteralPath $vanillaServerJar -Destination $serverLibrary -Force
+        $vanillaMd5 = (Get-FileHash -LiteralPath $serverLibrary -Algorithm MD5).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText(
+            "$serverLibrary.md5",
+            $vanillaMd5,
+            [System.Text.Encoding]::ASCII
+        )
         Set-Content -LiteralPath (Join-Path $runDirectory 'eula.txt') -Value 'eula=true' -Encoding ASCII
 
         $jansiJar = Get-ChildItem -LiteralPath (Join-Path $runDirectory 'libraries') -Recurse -File -Filter 'jansi-1.18.jar' | Select-Object -First 1
@@ -287,4 +302,4 @@ foreach ($run in $runs) {
 
 Remove-Item Env:\LANG_OPTS -ErrorAction SilentlyContinue
 Remove-Item Env:\JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
-Write-Host 'Windows smoke tests passed: cp1251, cp866, start.bat, JANSI packaging, and affinity behavior.'
+Write-Host 'Windows standalone baseline smoke tests passed: cp1251, cp866, start.bat, JANSI packaging, and affinity behavior. The published Gravit AuthLib archive is verified separately.'
