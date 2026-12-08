@@ -98,6 +98,9 @@ public class HaswellCoreConfigs extends YamlConfig {
     @Comment("Cache HaswellCoreProtection results for one tick (~50ms) per actor/block, so repeated probes of the same position within a tick cost one WorldGuard query. A region edit made mid-tick is visible at worst one tick later. Only matters when haswell_protection_enabled is true. Default false.")
     public boolean haswell_protection_cache = false;
 
+    @Comment("Disable PermissionsEx 1.23.x update checks before the plugin loads, avoiding its external BukkitDev request. HaswellCore writes the root updater: false setting to plugins/PermissionsEx/config.yml. Set false here and updater: true in that file to opt back in. Changes take effect on the next server startup. Default true.")
+    public boolean haswell_plugins_disablePermissionsExUpdater = true;
+
     @Comment("Instead of DIM##, use the world name prescribed by the mod! Be careful with this one, could create incompatibilities with existing setups!")
     public boolean cauldron_settings_useWorldRealNames = false;
 

@@ -91,10 +91,12 @@ Effort: S · Risk: нет.
 3.1 **Старые апдейтеры ядра и таймаут PermissionsEx**: запросы самого ядра к Bukkit updater удалены,
 а Forge update-check отключён. Стек с `PermissionsEx-1.23.13.jar` и
 `ru.tehkode.libs.net.gravitydevelopment.updater.Updater` относится к собственному асинхронному
-проверяющему обновления PermissionsEx, а не к HaswellCore. В PermissionsEx 1.23.x проверка включена
-по умолчанию (`updater: true`); чтобы отключить запросы к `dev.bukkit.org`, задайте корневой ключ
-`updater: false` в `plugins/PermissionsEx/config.yml` и перезапустите сервер. `SocketTimeoutException`
-означает таймаут внешнего сайта/сети и не может быть исправлен ядром.
+проверяющему обновления PermissionsEx. Теперь HaswellCore до вызова `onLoad` у плагина с именем
+`PermissionsEx` по умолчанию записывает `updater: false` в `plugins/PermissionsEx/config.yml`, чтобы
+плагин не запускал запрос к `dev.bukkit.org`; это управляется ключом
+`haswell.plugins.disablePermissionsExUpdater` в `HaswellCore.yml` (по умолчанию `true`). Если
+проверка нужна, установите этот ключ в `false` и `updater: true` в конфиге PermissionsEx; изменения
+вступят в силу после перезапуска сервера. Уже выключенное значение `updater: false` ядро не меняет.
 
 3.2 **`Metrics` (`org.spigotmc.Metrics`, id 6555)** в `HaswellCoreModContainer` шлёт статистику на
 мёртвый бэкенд. Удалить или заменить на bStats, если статистика нужна.

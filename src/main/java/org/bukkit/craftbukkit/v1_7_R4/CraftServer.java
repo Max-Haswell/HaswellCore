@@ -11,6 +11,7 @@ import com.mojang.authlib.GameProfile;
 import cpw.mods.fml.common.FMLLog;
 import io.github.haswellcore.HaswellCoreConfigs;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
+import io.github.haswellcore.util.PermissionsExUpdaterPolicy;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufOutputStream;
 import io.netty.buffer.Unpooled;
@@ -71,6 +72,7 @@ import org.bukkit.inventory.*;
 import org.bukkit.permissions.Permissible;
 import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.*;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.java.JavaPluginLoader;
 import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.plugin.messaging.StandardMessenger;
@@ -347,6 +349,7 @@ public final class CraftServer implements Server {
                 try {
                     String message = String.format("Loading %s", plugin.getDescription().getFullName());
                     plugin.getLogger().info(message);
+                    applyPermissionsExUpdaterPolicy(plugin);
                     plugin.onLoad();
                 } catch (Throwable ex) {
                     Logger.getLogger(CraftServer.class.getName()).log(Level.SEVERE, ex.getMessage() + " initializing " + plugin.getDescription().getFullName() + " (Is it up to date?)", ex);
@@ -354,6 +357,37 @@ public final class CraftServer implements Server {
             }
         } else {
             pluginFolder.mkdir();
+        }
+    }
+
+    // PEX 1.23.x starts its legacy BukkitDev updater in onEnable. Prepare its config before
+    // onLoad so the plugin never schedules the request when HaswellCore's opt-out is enabled.
+    private void applyPermissionsExUpdaterPolicy(Plugin plugin) {
+        boolean disableUpdater = HaswellCoreConfigs.configs.haswell_plugins_disablePermissionsExUpdater;
+        if (!(plugin instanceof JavaPlugin)
+                || !disableUpdater
+                || !PermissionsExUpdaterPolicy.isPermissionsEx(plugin.getDescription().getName())) {
+            return;
+        }
+
+        JavaPlugin javaPlugin = (JavaPlugin) plugin;
+        try {
+            File pluginConfigFile = new File(javaPlugin.getDataFolder(), "config.yml");
+            if (pluginConfigFile.isFile()) {
+                // Do not let Bukkit's forgiving loadConfiguration() turn a malformed user file
+                // into an empty config that we then save over.
+                YamlConfiguration validation = new YamlConfiguration();
+                validation.load(pluginConfigFile);
+            }
+            org.bukkit.configuration.file.FileConfiguration pluginConfig = javaPlugin.getConfig();
+            if (!PermissionsExUpdaterPolicy.shouldDisableUpdater(disableUpdater, pluginConfig.get("updater"))) {
+                return;
+            }
+            pluginConfig.set("updater", false);
+            javaPlugin.saveConfig();
+            logger.info("[HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
+        } catch (Throwable t) {
+            logger.log(Level.WARNING, "[HaswellCore] Could not prepare the PermissionsEx updater setting; its own updater may still run.", t);
         }
     }
 
