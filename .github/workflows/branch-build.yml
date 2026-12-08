@@ -631,7 +631,7 @@ jobs:
         $required = @(
           (Join-Path $inputDir "HaswellCore-1.7.10-v$version.jar"),
           (Join-Path $inputDir 'HaswellCore-libraries.zip'),
-          (Join-Path $inputDir 'ci-vanilla/server-1.7.10.jar'),
+          (Join-Path $inputDir 'ci-vanilla/vanilla-server-1.7.10.jar'),
           (Join-Path $env:GITHUB_WORKSPACE 'scripts/windows-smoke-test.ps1'),
           (Join-Path $env:GITHUB_WORKSPACE 'scripts/start.bat'),
           (Join-Path $env:JAVA_HOME 'bin/java.exe')
