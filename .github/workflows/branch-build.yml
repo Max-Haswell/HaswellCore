@@ -280,6 +280,24 @@ jobs:
         javac -encoding UTF-8 -cp "$jar" -d /tmp/selftest scripts/ConsoleLangSelfTest.java
         java -Dfile.encoding=UTF-8 -cp "$jar:/tmp/selftest" ConsoleLangSelfTest
 
+    - name: FakePlayerFactory Mixin compatibility self-test
+      run: |
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        if [ -z "$jar" ] || [ ! -f "$libs_zip" ]; then
+          echo "::error::FakePlayerFactory Mixin self-test: server jar or libraries archive is missing"
+          exit 1
+        fi
+        testdir=/tmp/fakeplayerfactory-mixin-selftest
+        rm -rf "$testdir" && mkdir -p "$testdir"
+        unzip -p "$libs_zip" 'libraries/net/minecraft/server/1.7.10/server-1.7.10.jar' > "$testdir/server-1.7.10.jar"
+        if [ ! -s "$testdir/server-1.7.10.jar" ]; then
+          echo "::error::FakePlayerFactory Mixin self-test: server library entry is missing"
+          exit 1
+        fi
+        javac -encoding UTF-8 -cp "$jar" -d "$testdir" scripts/FakePlayerFactoryMixinCompatibilitySelfTest.java
+        java -cp "$jar:$testdir/server-1.7.10.jar:$testdir" FakePlayerFactoryMixinCompatibilitySelfTest
+
     - name: Crash-report JVM argument redaction self-test
       run: |
         jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
