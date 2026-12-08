@@ -101,7 +101,13 @@ jobs:
         # The generated config reference is a checked-in doc; fail if its source annotations
         # or Russian comment translations changed without regenerating it.
         ./gradlew checkConfigReference buildPackages packageLibraries exportVanillaServerLibraryForCiSmoke -PhaswellcoreReleaseTag=haswellcore-v${{ steps.version.outputs.v }} > packages.log 2>&1 || {
-          echo "::error::distribution packaging or CI smoke-jar export failed; last lines of the Gradle output: $(tail -60 packages.log | tr '\n' '|' | cut -c1-6000)"
+          echo "::error::distribution packaging or CI smoke-jar export failed"
+          diagnostics=$( (grep -nE 'error:|^e: |FAILURE: Build failed|What went wrong:|Execution failed for task|Exception|Caused by:|Could not (find|resolve)' packages.log || true) | tail -40 | tr '\n' '|' | cut -c1-3000)
+          if [ -n "$diagnostics" ]; then
+            echo "::error::Gradle diagnostics: $diagnostics"
+          else
+            echo "::error::Gradle output tail: $(tail -25 packages.log | tr '\n' '|' | cut -c1-3000)"
+          fi
           exit 1
         }
         # Gradle output is redirected above to keep the normal build log readable. Surface
