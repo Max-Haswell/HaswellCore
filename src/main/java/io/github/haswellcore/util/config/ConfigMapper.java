@@ -35,7 +35,8 @@ public class ConfigMapper extends BaseConfigMapper {
 			}
 		}
 
-		Map<String, Object> returnMap = (Map<String, Object>) result.getValues(true);
+		@SuppressWarnings("unchecked")
+		Map<String, Object> returnMap = (Map) result.getValues(true);
 		Converter mapConverter = converter.getConverter(Map.class);
 		return (Map<String, Object>) mapConverter.toConfig(HashMap.class, returnMap, null);
 	}
