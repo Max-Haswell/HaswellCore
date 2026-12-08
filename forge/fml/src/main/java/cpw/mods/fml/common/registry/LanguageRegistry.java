@@ -78,6 +78,32 @@ public class LanguageRegistry
     }
 
     /**
+     * Returns an immutable snapshot of the localization entries registered for a language.
+     * HaswellCore uses the en_US/ru_RU pair to localize already-rendered item names in
+     * console-only command feedback, without changing the server's active language or the
+     * messages delivered to players and plugins.
+     */
+    public Map<String, String> getLocalizationTable(String lang)
+    {
+        Properties langPack = modLanguageData.get(lang);
+        if (langPack == null || langPack.isEmpty())
+        {
+            return Collections.emptyMap();
+        }
+
+        Map<String, String> snapshot = new HashMap<String, String>();
+        for (String key : langPack.stringPropertyNames())
+        {
+            String value = langPack.getProperty(key);
+            if (value != null)
+            {
+                snapshot.put(key, value);
+            }
+        }
+        return Collections.unmodifiableMap(snapshot);
+    }
+
+    /**
      * Deprecated for removal in 1.8. Use the assets lang system
      */
     @Deprecated

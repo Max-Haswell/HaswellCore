@@ -1,4 +1,11 @@
+import cpw.mods.fml.common.registry.LanguageRegistry;
 import io.github.haswellcore.util.HaswellCoreLang;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
 
 /**
  * Console-localization contract test, run by CI against the built server jar
@@ -7,7 +14,8 @@ import io.github.haswellcore.util.HaswellCoreLang;
  * output must match exactly. Covers the head-split path (log4j2's short
  * "[HH:mm:ss] [LEVEL] " format with and without ANSI colour escapes around the level),
  * the bootstrap single-bracket path, FML source-decoration stripping, unknown-line
- * pass-through, Minecraft achievement localization and legacy color-code rendering. Exits
+ * pass-through, achievement/quit/give localization, mod item-name lookup, and legacy
+ * color-code rendering. Exits
  * non-zero on the first mismatch, so a localization regression can
  * never ship silently again (v19 shipped with every coloured log4j2 line untranslated).
  *
@@ -18,9 +26,11 @@ import io.github.haswellcore.util.HaswellCoreLang;
 public class ConsoleLangSelfTest {
 
     private static int failures = 0;
+    private static Path localizationFixture;
 
     public static void main(String[] args) {
         System.setProperty("haswellcore.language", "ru");
+        prepareLocalizationFixtures();
 
         final String esc = "\u001B";
 
@@ -84,23 +94,101 @@ public class ConsoleLangSelfTest {
         check("unlisted achievement title falls back safely",
             "[23:49:00 INFO]: KARTOXA_LAND has just earned the achievement [Unknown Mod Achievement]",
             "[23:49:00 INFO]: KARTOXA_LAND получил достижение [Unknown Mod Achievement]");
+        check("vanilla Taking Inventory achievement title translated",
+            "[13:13:10] [INFO] Max_Haswell has just earned the achievement [Taking Inventory]",
+            "[13:13:10] [INFO] Max_Haswell получил достижение [Открыть инвентарь]");
 
-        // 15. Legacy Minecraft colors become ANSI sequences for the console.
+        // Standard quit notices are translated only in the console. Formatting on the
+        // Bukkit quit message is preserved, and no PlayerQuitEvent value is modified.
+        check("disconnect reason translated",
+            "[13:38:40] [INFO] Max_Haswell lost connection: Disconnected",
+            "[13:38:40] [INFO] Max_Haswell отключился от сервера");
+        check("colored player-left notice translated",
+            "[13:38:40] [INFO] §eMax_Haswell left the game.",
+            "[13:38:40] [INFO] §eMax_Haswell покинул игру.");
+
+        // /give feedback translates the verb and uses explicit overrides for arbitrary
+        // modded names when the mod does not ship a Russian language entry.
+        check("give message and Blaster name translated",
+            "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]",
+            "[13:14:21] [INFO] [Max_Haswell: Выдано [Бластер] * 1 игроку Max_Haswell]");
+        check("give message and Fusion Reactor Core name translated",
+            "[13:14:23] [INFO] [Max_Haswell: Given [Fusion Reactor Core] * 64 to Max_Haswell]",
+            "[13:14:23] [INFO] [Max_Haswell: Выдано [Ядро термоядерного реактора] * 64 игроку Max_Haswell]");
+        check("give message and Heavy Duty Workspace name translated",
+            "[13:14:24] [INFO] [Max_Haswell: Given [Heavy Duty Workspace] * 64 to Max_Haswell]",
+            "[13:14:24] [INFO] [Max_Haswell: Выдано [Рабочее место повышенной прочности] * 64 игроку Max_Haswell]");
+        check("mod-provided item translation used",
+            "[13:14:25] [INFO] [Max_Haswell: Given [Test Reactor] * 1 to Max_Haswell]",
+            "[13:14:25] [INFO] [Max_Haswell: Выдано [Тестовый реактор] * 1 игроку Max_Haswell]");
+        check("external item translation overrides the mod dictionary",
+            "[13:14:25] [INFO] [Max_Haswell: Given [Override Item] * 1 to Max_Haswell]",
+            "[13:14:25] [INFO] [Max_Haswell: Выдано [Внешний перевод] * 1 игроку Max_Haswell]");
+        check("unknown mod item title safely retained",
+            "[13:14:26] [INFO] [Max_Haswell: Given [Untranslated Widget] * 1 to Max_Haswell]",
+            "[13:14:26] [INFO] [Max_Haswell: Выдано [Untranslated Widget] * 1 игроку Max_Haswell]");
+
+        // Legacy Minecraft colors become ANSI sequences for the console.
         checkExact("Minecraft color codes render as ANSI",
             HaswellCoreLang.renderMinecraftFormattingCodes("§6gold§r"),
             esc + "[0;33mgold" + esc + "[0m");
 
-        // 16. English flag: recognized lines stay English (identity for these inputs).
+        // English and the unset default keep these messages unchanged.
         System.setProperty("haswellcore.language", "en");
         check("english is identity",
             "[11:23:31] [INFO] Preparing level \"world\"",
             "[11:23:31] [INFO] Preparing level \"world\"");
+        check("english give message is unchanged",
+            "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]",
+            "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]");
+        check("english quit message is unchanged",
+            "[13:38:40] [INFO] Max_Haswell left the game.",
+            "[13:38:40] [INFO] Max_Haswell left the game.");
+        System.clearProperty("haswellcore.language");
+        check("unset language remains English",
+            "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]",
+            "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]");
 
+        cleanupLocalizationFixtures();
         if (failures > 0) {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 16 cases passed");
+        System.out.println("ConsoleLangSelfTest: all 28 cases passed");
+    }
+
+    private static void prepareLocalizationFixtures() {
+        try {
+            localizationFixture = Files.createTempDirectory("haswellcore-console-lang-test");
+            String itemNames = "Override\\ Item=Внешний перевод\n";
+            Files.write(localizationFixture.resolve("item-names-ru.properties"),
+                itemNames.getBytes(StandardCharsets.UTF_8));
+            System.setProperty("haswellcore.console.langdir", localizationFixture.toString());
+
+            HashMap<String, String> english = new HashMap<String, String>();
+            english.put("item.testReactor.name", "Test Reactor");
+            english.put("item.override.name", "Override Item");
+            LanguageRegistry.instance().injectLanguage("en_US", english);
+            HashMap<String, String> russian = new HashMap<String, String>();
+            russian.put("item.testReactor.name", "Тестовый реактор");
+            russian.put("item.override.name", "Перевод из мода");
+            LanguageRegistry.instance().injectLanguage("ru_RU", russian);
+        } catch (IOException e) {
+            throw new RuntimeException("Could not prepare console localization fixtures", e);
+        }
+    }
+
+    private static void cleanupLocalizationFixtures() {
+        if (localizationFixture == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(localizationFixture.resolve("item-names-ru.properties"));
+            Files.deleteIfExists(localizationFixture);
+        } catch (IOException ignored) {
+            // Test fixtures are temporary and must not turn a successful self-test into a failure.
+        }
+        System.clearProperty("haswellcore.console.langdir");
     }
 
     private static void check(String name, String input, String expected) {

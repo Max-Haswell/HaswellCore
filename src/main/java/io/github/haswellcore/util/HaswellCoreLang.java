@@ -6,15 +6,21 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import cpw.mods.fml.common.registry.LanguageRegistry;
 
 /**
  * Localization support for HaswellCore console output and configuration comments.
@@ -22,7 +28,9 @@ import java.util.regex.Pattern;
  * <p>Two catalogs live under {@code assets/haswellcore/lang/} inside the server jar:
  * {@code ru_RU.properties} / {@code en_US.properties} (console line rules) and
  * {@code comments.properties} (English -> Russian descriptions for HaswellCore.yml
- * parameters). Every catalog can be overridden or extended from the directory
+ * parameters), plus {@code achievement-titles-ru.properties} and
+ * {@code item-names-ru.properties} for console-only name translations. Every catalog can be
+ * overridden or extended from the directory
  * {@code haswellcore-lang/} next to the server jar (or {@code -Dhaswellcore.console.langdir=...}),
  * so an admin can fix a translation without rebuilding the jar.</p>
  *
@@ -91,6 +99,10 @@ public final class HaswellCoreLang {
         "^\\[(.+?)\\](.+?) has just earned the achievement \\[(.+)\\]$");
     private static final Pattern SIMPLE_ACHIEVEMENT = Pattern.compile(
         "^(.+?) has just earned the achievement \\[(.+)\\]$");
+    private static final Pattern GIVE_SUCCESS = Pattern.compile(
+        "^\\[(.+?): Given \\[(.+)\\] \\* (\\d+) to (.+)\\]$");
+    private static final Pattern LEADING_MINECRAFT_FORMATTING_CODES = Pattern.compile(
+        "^(?:§[0-9a-fk-or])+", Pattern.CASE_INSENSITIVE);
     private static final String MINECRAFT_COLOR_DIGITS = "0123456789abcdef";
     private static final String[] MINECRAFT_COLOR_ANSI = {"30", "34", "32", "36", "31", "35", "33", "37",
         "90", "94", "92", "96", "91", "95", "93", "97"};
@@ -98,6 +110,10 @@ public final class HaswellCoreLang {
     private static final Map<String, List<Rule>> RULES_BY_LANGUAGE = new LinkedHashMap<String, List<Rule>>();
     private static final Map<String, String> COMMENTS_RU = new LinkedHashMap<String, String>();
     private static final Map<String, String> ACHIEVEMENT_TITLES_RU = new LinkedHashMap<String, String>();
+    private static final Map<String, String> ITEM_NAME_FALLBACKS_RU = new LinkedHashMap<String, String>();
+    private static final Map<String, String> ITEM_NAMES_RU = new LinkedHashMap<String, String>();
+    private static volatile Map<String, String> REGISTERED_ITEM_NAMES_RU = Collections.emptyMap();
+    private static volatile boolean registeredItemNamesLoaded = false;
     private static boolean loaded = false;
 
     private HaswellCoreLang() {
@@ -159,14 +175,25 @@ public final class HaswellCoreLang {
             message = separator >= 0 ? line.substring(separator + 3) : line;
         }
         message = stripSourceDecoration(message);
+        String unformattedMessage = MINECRAFT_FORMATTING_CODE.matcher(message).replaceAll("");
         if ("ru".equals(language)) {
-            String achievement = translateAchievementAnnouncement(MINECRAFT_FORMATTING_CODE.matcher(message).replaceAll(""));
+            String achievement = translateAchievementAnnouncement(unformattedMessage);
             if (achievement != null) {
                 return head + achievement;
+            }
+            String giveSuccess = translateGiveSuccess(unformattedMessage);
+            if (giveSuccess != null) {
+                return head + preserveLeadingFormattingCodes(message, giveSuccess);
             }
         }
         for (Rule rule : rules) {
             String translated = rule.apply(message);
+            if (translated == null && "ru".equals(language) && !message.equals(unformattedMessage)) {
+                translated = rule.apply(unformattedMessage);
+                if (translated != null) {
+                    translated = preserveLeadingFormattingCodes(message, translated);
+                }
+            }
             if (translated != null) {
                 return head + translated;
             }
@@ -194,6 +221,96 @@ public final class HaswellCoreLang {
     private static String translateAchievementTitle(String english) {
         String russian = ACHIEVEMENT_TITLES_RU.get(english);
         return russian == null ? english : russian;
+    }
+
+    /**
+     * Localizes the vanilla /give success line for the console only. Player chat and
+     * PlayerCommandPreprocess/command sender messages remain untouched.
+     */
+    private static String translateGiveSuccess(String message) {
+        Matcher matcher = GIVE_SUCCESS.matcher(message);
+        if (!matcher.matches()) {
+            return null;
+        }
+        return "[" + matcher.group(1) + ": Выдано [" + translateItemName(matcher.group(2))
+            + "] * " + matcher.group(3) + " игроку " + matcher.group(4) + "]";
+    }
+
+    private static String translateItemName(String english) {
+        String normalized = normalizeItemName(english);
+        String explicit = ITEM_NAMES_RU.get(normalized);
+        if (explicit != null && !explicit.trim().isEmpty()) {
+            return explicit;
+        }
+        String registered = getRegisteredItemNamesRu().get(normalized);
+        if (registered != null) {
+            return registered;
+        }
+        String fallback = ITEM_NAME_FALLBACKS_RU.get(normalized);
+        return fallback == null ? english : fallback;
+    }
+
+    /**
+     * Builds a reverse en_US -> ru_RU name map from translations registered by Forge mods.
+     * A name is translated only when its localization key ends in .name and the English
+     * display name maps to one unambiguous Russian value across the loaded mods.
+     */
+    private static Map<String, String> getRegisteredItemNamesRu() {
+        if (registeredItemNamesLoaded) {
+            return REGISTERED_ITEM_NAMES_RU;
+        }
+        synchronized (HaswellCoreLang.class) {
+            if (registeredItemNamesLoaded) {
+                return REGISTERED_ITEM_NAMES_RU;
+            }
+            try {
+                LanguageRegistry registry = LanguageRegistry.instance();
+                Map<String, String> russian = registry.getLocalizationTable("ru_RU");
+                Map<String, String> english = registry.getLocalizationTable("en_US");
+                if (russian.isEmpty() || english.isEmpty()) {
+                    return Collections.emptyMap();
+                }
+
+                SortedSet<String> keys = new TreeSet<String>(english.keySet());
+                Map<String, String> names = new HashMap<String, String>();
+                Set<String> ambiguous = new HashSet<String>();
+                for (String key : keys) {
+                    if (!key.endsWith(".name")) {
+                        continue;
+                    }
+                    String source = normalizeItemName(english.get(key));
+                    String translated = normalizeItemName(russian.get(key));
+                    if (source.isEmpty() || translated.isEmpty() || source.equals(translated)) {
+                        continue;
+                    }
+                    String previous = names.get(source);
+                    if (previous == null) {
+                        names.put(source, translated);
+                    } else if (!previous.equals(translated)) {
+                        ambiguous.add(source);
+                    }
+                }
+                for (String name : ambiguous) {
+                    names.remove(name);
+                }
+                REGISTERED_ITEM_NAMES_RU = Collections.unmodifiableMap(names);
+                registeredItemNamesLoaded = true;
+                return REGISTERED_ITEM_NAMES_RU;
+            } catch (Throwable ignored) {
+                // Localization is best-effort; a missing or not-yet-initialized FML registry
+                // must never break command output or server startup.
+                return Collections.emptyMap();
+            }
+        }
+    }
+
+    private static String normalizeItemName(String value) {
+        return value == null ? "" : MINECRAFT_FORMATTING_CODE.matcher(value).replaceAll("").trim();
+    }
+
+    private static String preserveLeadingFormattingCodes(String original, String translated) {
+        Matcher matcher = LEADING_MINECRAFT_FORMATTING_CODES.matcher(original);
+        return (matcher.find() ? matcher.group() : "") + translated;
     }
 
     /**
@@ -279,6 +396,14 @@ public final class HaswellCoreLang {
         achievementTitles.putAll(loadExternal(externalDir, "achievement-titles-ru.properties"));
         for (String key : achievementTitles.stringPropertyNames()) {
             ACHIEVEMENT_TITLES_RU.put(key, achievementTitles.getProperty(key));
+        }
+        Properties itemNameFallbacks = loadJar("item-names-ru.properties");
+        for (String key : itemNameFallbacks.stringPropertyNames()) {
+            ITEM_NAME_FALLBACKS_RU.put(normalizeItemName(key), itemNameFallbacks.getProperty(key));
+        }
+        Properties itemNameOverrides = loadExternal(externalDir, "item-names-ru.properties");
+        for (String key : itemNameOverrides.stringPropertyNames()) {
+            ITEM_NAMES_RU.put(normalizeItemName(key), itemNameOverrides.getProperty(key));
         }
         for (String language : new String[]{"en", "ru"}) {
             String file = "ru".equals(language) ? "ru_RU.properties" : "en_US.properties";

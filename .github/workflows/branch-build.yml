@@ -272,8 +272,8 @@ jobs:
     - name: Console localization self-test
       run: |
         # Pins the console-translation contract without booting the server: synthetic lines
-        # (clean head, single and multiple ANSI escapes around the level, FML-decorated,
-        # bootstrap-style, unknown, English) go straight through
+        # (ANSI/FML formatting, quit notices, achievement titles, /give feedback, mod item
+        # translations and English pass-through) go straight through
         # HaswellCoreLang.translateConsoleLine and must come out exactly as expected. The
         # multiple-ANSI shape is what broke v19 - every coloured log4j2 line shipped
         # untranslated - so this step is the standing regression gate for localization.
