@@ -1,4 +1,5 @@
 import io.github.haswellcore.LegacyServerConfigMigrator;
+import io.github.haswellcore.util.config.ConfigMode;
 import io.github.haswellcore.util.config.ConfigSection;
 import io.github.haswellcore.util.config.Path;
 import io.github.haswellcore.util.config.YamlConfig;
@@ -23,12 +24,13 @@ public final class LegacyServerConfigMigrationSelfTest {
         testPluginReloadPrecedence();
         testYamlLoaderPreservesDottedWorldNames();
         testConfigMapperPreservesDottedDynamicMapKeys();
+        testNestedConfigMapperRoundTrip();
 
         if (failures > 0) {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 6 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 7 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -281,6 +283,49 @@ public final class LegacyServerConfigMigrationSelfTest {
         } finally {
             yaml.delete();
         }
+    }
+
+    private static void testNestedConfigMapperRoundTrip() throws Exception {
+        MapperDerivedConfig source = new MapperDerivedConfig();
+        source.base_value = "inherited";
+        source.child_value = 27;
+        source.explicitValue = "annotated";
+
+        for (ConfigMode mode : new ConfigMode[]{ConfigMode.DEFAULT, ConfigMode.PATH_BY_UNDERSCORE, ConfigMode.FIELD_IS_KEY}) {
+            source.setConfigModeForTest(mode);
+            Map<String, Object> saved = source.saveToMap(MapperDerivedConfig.class);
+            String basePath = mode == ConfigMode.FIELD_IS_KEY ? "base_value" : "base.value";
+            String childPath = mode == ConfigMode.FIELD_IS_KEY ? "child_value" : "child.value";
+            checkEquals("nested mapper writes inherited field in " + mode, "inherited",
+                mode == ConfigMode.FIELD_IS_KEY ? saved.get(basePath) : path(saved, basePath));
+            checkEquals("nested mapper writes subclass field in " + mode, 27,
+                mode == ConfigMode.FIELD_IS_KEY ? saved.get(childPath) : path(saved, childPath));
+            checkEquals("nested mapper honors @Path in " + mode, "annotated", path(saved, "explicit.value"));
+
+            MapperDerivedConfig restored = new MapperDerivedConfig();
+            restored.setConfigModeForTest(mode);
+            restored.loadFromMap(saved, MapperDerivedConfig.class);
+            checkEquals("nested mapper reads inherited field in " + mode, "inherited", restored.base_value);
+            checkEquals("nested mapper reads subclass field in " + mode, 27, restored.child_value);
+            checkEquals("nested mapper reads @Path in " + mode, "annotated", restored.explicitValue);
+        }
+
+        check("mapper handles Object with no superclass", source.saveToMap(Object.class).isEmpty());
+        source.loadFromMap(Collections.emptyMap(), Object.class);
+    }
+
+    public static class MapperBaseConfig extends YamlConfig {
+        public String base_value = "base";
+
+        public void setConfigModeForTest(ConfigMode mode) {
+            CONFIG_MODE = mode;
+        }
+    }
+
+    public static final class MapperDerivedConfig extends MapperBaseConfig {
+        public int child_value = 1;
+        @Path("explicit.value")
+        public String explicitValue = "default";
     }
 
     public static final class DottedMapYamlConfig extends YamlConfig {

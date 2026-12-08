@@ -451,37 +451,41 @@ public final class HaswellCoreLang {
     }
 
     private static Properties loadJar(String file) {
-        Properties properties = new Properties();
+        Properties empty = new Properties();
         InputStream stream = HaswellCoreLang.class.getResourceAsStream(RESOURCE_DIR + file);
         if (stream == null) {
-            return properties;
+            return empty;
         }
         try {
-            properties.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
-        } catch (IOException e) {
+            Properties parsed = new Properties();
+            parsed.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            return parsed;
+        } catch (IOException | IllegalArgumentException e) {
             System.err.println("[HaswellCore] Could not read bundled localization catalog '" + file + "': " + e.getMessage());
         } finally {
             closeQuietly(stream);
         }
-        return properties;
+        return empty;
     }
 
     private static Properties loadExternal(File dir, String file) {
-        Properties properties = new Properties();
+        Properties empty = new Properties();
         File candidate = new File(dir, file);
         if (!candidate.isFile()) {
-            return properties;
+            return empty;
         }
         InputStream stream = null;
         try {
             stream = new java.io.FileInputStream(candidate);
-            properties.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
-        } catch (IOException e) {
+            Properties parsed = new Properties();
+            parsed.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            return parsed;
+        } catch (IOException | IllegalArgumentException e) {
             System.err.println("[HaswellCore] Could not read external localization catalog '" + candidate + "': " + e.getMessage());
         } finally {
             closeQuietly(stream);
         }
-        return properties;
+        return empty;
     }
 
     private static void closeQuietly(InputStream stream) {

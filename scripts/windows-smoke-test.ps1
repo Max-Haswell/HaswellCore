@@ -23,10 +23,11 @@ $serverJar = Join-Path $inputDirectory $serverJarName
 $libraryArchive = Join-Path $inputDirectory 'HaswellCore-libraries.zip'
 $vanillaServerJar = Join-Path $inputDirectory 'ci-vanilla\vanilla-server-1.7.10.jar'
 $startScript = Join-Path $PSScriptRoot 'start.bat'
+$backupScript = Join-Path $PSScriptRoot 'backup-world.bat'
 $smokeRoot = Join-Path $env:RUNNER_TEMP 'HaswellCore smoke тест with spaces'
 $logRoot = Join-Path $repoRoot 'windows-smoke-logs'
 
-$requiredPaths = @($serverJar, $libraryArchive, $vanillaServerJar, $startScript)
+$requiredPaths = @($serverJar, $libraryArchive, $vanillaServerJar, $startScript, $backupScript)
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 $preflight = @("version=$Version", "workspace=$repoRoot")
 foreach ($requiredPath in $requiredPaths) {
@@ -75,6 +76,59 @@ function Copy-IfPresent {
         Copy-Item -LiteralPath $Source -Destination $Destination -Force
     }
 }
+
+# Exercise the Windows backup script from a different working directory with a relative
+# SERVER_DIR. This catches path doubling after pushd (and covers spaces in the server path).
+$backupRoot = Join-Path $env:RUNNER_TEMP 'HaswellCore backup smoke test with spaces'
+if (Test-Path -LiteralPath $backupRoot) {
+    Remove-Item -LiteralPath $backupRoot -Recurse -Force
+}
+$relativeServer = 'server path with spaces'
+$backupServer = Join-Path $backupRoot $relativeServer
+$backupWorld = Join-Path $backupServer 'world'
+New-Item -ItemType Directory -Path (Join-Path $backupWorld 'DIM-1/region') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $backupWorld 'DIM1/region') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $backupWorld 'region') -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $backupWorld 'level.dat') -Value 'level' -NoNewline
+Set-Content -LiteralPath (Join-Path $backupWorld 'DIM-1/region/r.0.0.mca') -Value 'nether' -NoNewline
+Set-Content -LiteralPath (Join-Path $backupWorld 'DIM1/region/r.0.0.mca') -Value 'end' -NoNewline
+Set-Content -LiteralPath (Join-Path $backupWorld 'region/r.0.0.mca') -Value 'overworld' -NoNewline
+
+$backupStartInfo = New-Object System.Diagnostics.ProcessStartInfo
+$backupStartInfo.FileName = $env:ComSpec
+$backupStartInfo.Arguments = '/d /c ""{0}" "{1}" 7"' -f $backupScript, $relativeServer
+$backupStartInfo.WorkingDirectory = $backupRoot
+$backupStartInfo.UseShellExecute = $false
+$backupStartInfo.CreateNoWindow = $true
+$backupStartInfo.RedirectStandardOutput = $true
+$backupStartInfo.RedirectStandardError = $true
+$backupProcess = [System.Diagnostics.Process]::Start($backupStartInfo)
+$backupStdout = $backupProcess.StandardOutput.ReadToEnd()
+$backupStderr = $backupProcess.StandardError.ReadToEnd()
+$backupProcess.WaitForExit()
+if ($backupProcess.ExitCode -ne 0) {
+    throw "backup-world.bat failed for a relative server path (exit=$($backupProcess.ExitCode)): $backupStdout`n$backupStderr"
+}
+$backupArchives = @(Get-ChildItem -LiteralPath (Join-Path $backupServer 'backups') -Filter 'backup-*.tar.gz' -File)
+if ($backupArchives.Count -ne 1) {
+    throw "Expected one backup archive in '${backupServer}\backups', found $($backupArchives.Count)."
+}
+$backupMembers = @(& tar -tzf $backupArchives[0].FullName)
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not list backup archive '$($backupArchives[0].FullName)'."
+}
+foreach ($expectedMember in @(
+    'world/level.dat',
+    'world/DIM-1/region/r.0.0.mca',
+    'world/DIM1/region/r.0.0.mca',
+    'world/region/r.0.0.mca'
+)) {
+    $memberCount = @($backupMembers | Where-Object { $_.Trim() -eq $expectedMember }).Count
+    if ($memberCount -ne 1) {
+        throw "Expected '$expectedMember' exactly once in the Windows backup archive; found $memberCount."
+    }
+}
+Write-Output 'PASS Windows backup script relative-path smoke test'
 
 $runs = @(
     @{ Name = 'cp1251-default-affinity'; CodePage = 1251; Charset = 'windows-1251'; EnableAffinity = $false },

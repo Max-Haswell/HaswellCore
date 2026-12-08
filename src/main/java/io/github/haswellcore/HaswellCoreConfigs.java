@@ -13,6 +13,9 @@ import java.util.List;
 import java.util.Map;
 
 public class HaswellCoreConfigs extends YamlConfig {
+    private static final int DEFAULT_SERVER_TICK_RATE = 20;
+    private static final int DEFAULT_SERVER_TICK_TIME = 1000000000;
+
     public static final HaswellCoreConfigs configs = new HaswellCoreConfigs();
 
     @Comment("Dumps all materials with their corresponding id's")
@@ -326,6 +329,7 @@ public class HaswellCoreConfigs extends YamlConfig {
 
         try {
             init();
+            validateTickSettings();
             save(); //Update old configs.
         } catch (InvalidConfigurationException e) {
             e.printStackTrace();
@@ -504,7 +508,26 @@ public class HaswellCoreConfigs extends YamlConfig {
         }
     }
 
+    /**
+     * Restores the safe defaults if the configured rate would cause division by zero or a
+     * zero/negative tick interval. Returns true when the configuration was changed.
+     */
+    private boolean validateTickSettings() {
+        int tickRate = haswell_tickHandler_serverTickRate;
+        int tickTime = haswell_tickHandler_serverTickTime;
+        if (tickRate > 0 && tickTime > 0 && tickTime / tickRate > 0) {
+            return false;
+        }
+
+        System.err.println("[HaswellCore] Invalid server tick settings (rate=" + tickRate +
+                ", time=" + tickTime + "); restoring the defaults (20 TPS, 1000000000 ns).");
+        haswell_tickHandler_serverTickRate = DEFAULT_SERVER_TICK_RATE;
+        haswell_tickHandler_serverTickTime = DEFAULT_SERVER_TICK_TIME;
+        return true;
+    }
+
     public int getTickTime() {
+        validateTickSettings();
         return haswell_tickHandler_serverTickTime / haswell_tickHandler_serverTickRate;
     }
 
@@ -512,6 +535,9 @@ public class HaswellCoreConfigs extends YamlConfig {
     public void reload() {
         try {
             super.load();
+            if (validateTickSettings()) {
+                save();
+            }
         } catch (InvalidConfigurationException e) {
             e.printStackTrace();
         }

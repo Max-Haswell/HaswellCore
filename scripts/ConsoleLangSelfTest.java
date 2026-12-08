@@ -163,6 +163,11 @@ public class ConsoleLangSelfTest {
             String itemNames = "Override\\ Item=Внешний перевод\n";
             Files.write(localizationFixture.resolve("item-names-ru.properties"),
                 itemNames.getBytes(StandardCharsets.UTF_8));
+            // A broken external catalog must be ignored as one unit; its malformed Unicode
+            // escape must not prevent the bundled Russian messages from loading.
+            String malformedCatalog = "broken=" + '\\' + "u12G4\n";
+            Files.write(localizationFixture.resolve("ru_RU.properties"),
+                malformedCatalog.getBytes(StandardCharsets.UTF_8));
             System.setProperty("haswellcore.console.langdir", localizationFixture.toString());
 
             HashMap<String, String> english = new HashMap<String, String>();
@@ -184,6 +189,7 @@ public class ConsoleLangSelfTest {
         }
         try {
             Files.deleteIfExists(localizationFixture.resolve("item-names-ru.properties"));
+            Files.deleteIfExists(localizationFixture.resolve("ru_RU.properties"));
             Files.deleteIfExists(localizationFixture);
         } catch (IOException ignored) {
             // Test fixtures are temporary and must not turn a successful self-test into a failure.

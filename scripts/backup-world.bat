@@ -11,6 +11,7 @@ set "SERVER_DIR=%~1"
 if "%SERVER_DIR%"=="" set "SERVER_DIR=."
 set "KEEP=%~2"
 if "%KEEP%"=="" set "KEEP=7"
+for %%I in ("%SERVER_DIR%") do set "SERVER_DIR=%%~fI"
 
 if not exist "%SERVER_DIR%\world" (
     echo Мир не найден: %SERVER_DIR%\world 1>&2
@@ -26,9 +27,14 @@ if not defined STAMP (
 
 if not exist "%SERVER_DIR%\backups" mkdir "%SERVER_DIR%\backups"
 set "ARCHIVE=%SERVER_DIR%\backups\backup-%STAMP%.tar.gz"
+set "ARCHIVE_REL=backups/backup-%STAMP%.tar.gz"
 
 pushd "%SERVER_DIR%"
-tar -czf "%ARCHIVE%" world
+if errorlevel 1 (
+    echo Не удалось открыть каталог сервера: %SERVER_DIR% 1>&2
+    exit /b 1
+)
+tar -czf "%ARCHIVE_REL%" world
 if errorlevel 1 (
     echo tar не смог заархивировать мир 1>&2
     popd

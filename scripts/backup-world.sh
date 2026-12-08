@@ -4,7 +4,7 @@
 #   ./scripts/backup-world.sh [каталог-сервера] [сколько-хранить]
 #
 # По умолчанию каталог сервера — текущий, хранить 7 последних архивов.
-# Архивирует: world/, world/DIM-1 (Незер), world/DIM1 (Энд), world/level.dat*.
+# Архивирует каталог world/ целиком, включая DIM-1, DIM1 и level.dat*.
 #
 # ВАЖНО: для консистентности сервер должен быть остановлен. Если запущен -
 # сначала в консоли сервера: save-off / save-all / save-on, либо stop.
@@ -12,6 +12,10 @@ set -euo pipefail
 
 SERVER_DIR="${1:-.}"
 KEEP="${2:-7}"
+if ! SERVER_DIR="$(cd -- "$SERVER_DIR" 2>/dev/null && pwd -P)"; then
+    echo "Каталог сервера не найден: ${1:-.}" >&2
+    exit 1
+fi
 WORLD="$SERVER_DIR/world"
 
 if [ ! -d "$WORLD" ]; then
@@ -31,11 +35,7 @@ ARCHIVE="$BACKUPS/backup-$STAMP.tar.gz"
 mkdir -p "$BACKUPS"
 
 cd "$SERVER_DIR"
-PARTS=(world)
-[ -d world/DIM-1 ] && PARTS+=(world/DIM-1)
-[ -d world/DIM1 ] && PARTS+=(world/DIM1)
-
-tar -czf "$ARCHIVE" "${PARTS[@]}"
+tar -czf "$ARCHIVE" world
 echo "Готово: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 
 # Ротация: оставляем последние KEEP архивов (имена сортируются хронологически).

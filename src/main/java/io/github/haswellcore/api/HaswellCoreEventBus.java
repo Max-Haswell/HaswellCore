@@ -103,10 +103,12 @@ public class HaswellCoreEventBus {
     // -----------------------------------------------------------------------------------------------------------------
 
     private static void typesFor(final Class<?> clz, final Set<Class<?>> visited) {
-        if (clz.getSuperclass() == null) return;
-        typesFor(clz.getSuperclass(),visited);
-        Arrays.stream(clz.getInterfaces()).forEach(i->typesFor(i, visited));
-        visited.add(clz);
+        if (clz == null || !visited.add(clz)) {
+            return;
+        }
+
+        typesFor(clz.getSuperclass(), visited);
+        Arrays.stream(clz.getInterfaces()).forEach(i -> typesFor(i, visited));
     }
 
     private static Optional<Method> getDeclMethod(final Class<?> clz, final Method in) {

@@ -46,6 +46,9 @@ jobs:
     - name: Test Gravit AuthLib archive verifier
       run: python3 -m unittest discover -s scripts -p 'test_check_gravit_authlib_archive.py'
 
+    - name: Test startup and backup scripts
+      run: python3 -m unittest discover -s scripts -p 'test_backup_world.py'
+
     - name: Compute build version
       id: version
       run: |
@@ -285,6 +288,29 @@ jobs:
         rm -rf /tmp/selftest && mkdir -p /tmp/selftest
         javac -encoding UTF-8 -cp "$jar" -d /tmp/selftest scripts/ConsoleLangSelfTest.java
         java -Dfile.encoding=UTF-8 -cp "$jar:/tmp/selftest" ConsoleLangSelfTest
+
+    - name: Event bus interface listener self-test
+      run: |
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        if [ -z "$jar" ]; then
+          echo "::error::event bus self-test: server jar not found in build/distributions"
+          exit 1
+        fi
+        libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        if [ ! -f "$libs_zip" ]; then
+          echo "::error::event bus self-test: runtime libraries archive is missing"
+          exit 1
+        fi
+        testdir=/tmp/event-bus-interface-selftest
+        mkdir -p "$testdir"
+        unzip -p "$libs_zip" 'libraries/org/ow2/asm/asm/*/asm-*.jar' > "$testdir/asm.jar"
+        if [ ! -s "$testdir/asm.jar" ]; then
+          echo "::error::event bus self-test: ASM runtime jar was not found"
+          exit 1
+        fi
+        classpath="$jar:$testdir/asm.jar"
+        javac -encoding UTF-8 -cp "$classpath" -d "$testdir" scripts/EventBusInterfaceSelfTest.java
+        java -cp "$classpath:$testdir" EventBusInterfaceSelfTest
 
     - name: FakePlayerFactory Mixin compatibility self-test
       run: |

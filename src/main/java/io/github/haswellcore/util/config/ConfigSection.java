@@ -176,9 +176,17 @@ public class ConfigSection {
         return map;
     }
 
+    /** Converts nested maps into sections recursively so dotted paths can be traversed on load. */
     public static ConfigSection convertFromMap(Map config) {
         ConfigSection configSection = new ConfigSection();
-        configSection.map.putAll(config);
+        for (Object entryObject : config.entrySet()) {
+            Map.Entry entry = (Map.Entry) entryObject;
+            Object value = entry.getValue();
+            if (value instanceof Map) {
+                value = convertFromMap((Map) value);
+            }
+            configSection.map.put(entry.getKey(), value);
+        }
 
         return configSection;
     }
