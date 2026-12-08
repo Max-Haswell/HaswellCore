@@ -56,8 +56,15 @@ your log header.
 
 ## Player authentication (AuthLib)
 
+The release `HaswellCore-libraries.zip` already includes the GravitLauncher-patched AuthLib inside
+`libraries/net/minecraft/server/1.7.10/server-1.7.10.jar`. For a fresh install, extracting the archive
+from step 3 is enough; you do not need to run `ServerWrapper installAuthlib` again. The archive is
+shared by all HaswellCore installations, and this server jar is patched for GravitLauncher and
+references `pro.gravit.*` classes, so running it without GravitLauncher is not guaranteed to work.
+
 For non-premium (GravitLauncher account) players to join, the server must use GravitLauncher's
-replacement for `com.mojang.authlib`. There are two supported ways:
+replacement for `com.mojang.authlib`. If you need to replace AuthLib manually (for example, on an older
+installation), there are two ways:
 
 ### Option A — classpath-first AuthLib (recommended)
 
@@ -71,6 +78,9 @@ java -cp authlib-<version>.jar:ServerWrapper.jar:HaswellCore-1.7.10-<version>.ja
 Nothing on disk is modified, so HaswellCore's default strict library verification keeps working.
 
 ### Option B — `ServerWrapper installAuthlib`
+
+This command is not needed for a fresh install: the patch is already included in the official libraries
+archive. Use it for an older installation or when replacing AuthLib manually.
 
 ```
 java -jar ServerWrapper.jar installAuthlib authlib.jar

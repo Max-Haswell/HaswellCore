@@ -293,9 +293,20 @@ tasks.register<Zip>("packageLibraries") {
     // libraries/<group as path>/<name>/<version>/<name>-<version>.jar, relative to the server
     // directory. A flat archive resolves none of them, so the offline case this task exists to
     // cover ends with the server on an empty classpath, dying on the first class a library owns.
-    configurations["libraries"].resolvedConfiguration.resolvedArtifacts.forEach { art ->
+    // `ServerWrapper installAuthlib` patches AuthLib inside the upstream server library jar.
+    // Use the maintainer-provided patched artifact in the release archive so the Gravit session
+    // bridge survives a clean library extraction; verify its tracked sidecar before packaging.
+    val libraryArtifacts = configurations["libraries"].resolvedConfiguration.resolvedArtifacts
+    val patchedServerJar = project.file("build-support/gravit-authlib/server-1.7.10.jar")
+    val patchedServerMd5 = project.file("build-support/gravit-authlib/server-1.7.10.jar.md5")
+    inputs.files(patchedServerJar, patchedServerMd5)
+
+    libraryArtifacts.forEach { art ->
         val id = art.moduleVersion.id
-        from(art.file) {
+        val isPatchedServer =
+            id.group == "net.minecraft" && id.name == "server" && id.version == "1.7.10"
+        val source = if (isPatchedServer) patchedServerJar else art.file
+        from(source) {
             into("libraries/${id.group.replace('.', '/')}/${id.name}/${id.version}")
             // A published file name can carry a classifier; the Class-Path entry never does.
             rename { "${id.name}-${id.version}.jar" }
@@ -307,17 +318,42 @@ tasks.register<Zip>("packageLibraries") {
     // beside every JAR so the extracted archive passes the same runtime validation offline.
     val checksumRoot = layout.buildDirectory.dir("tmp/packageLibrariesChecksums")
     doFirst {
+        if (!patchedServerJar.isFile || !patchedServerMd5.isFile) {
+            throw GradleException(
+                "Missing GravitLauncher-patched server library or its MD5 sidecar in build-support/gravit-authlib"
+            )
+        }
+        val recordedPatchedMd5 = patchedServerMd5.readText().trim()
         val digest = MessageDigest.getInstance("MD5")
-        configurations["libraries"].resolvedConfiguration.resolvedArtifacts.forEach { art ->
+        var patchedServerFound = false
+        libraryArtifacts.forEach { art ->
             val id = art.moduleVersion.id
+            val isPatchedServer =
+                id.group == "net.minecraft" && id.name == "server" && id.version == "1.7.10"
+            val source = if (isPatchedServer) patchedServerJar else art.file
             // toList() first: joinToString is an Iterable extension, ByteArray has none.
-            val hash = digest.digest(art.file.readBytes()).toList().joinToString("") { "%02x".format(it) }
+            val hash = digest.digest(source.readBytes()).toList().joinToString("") { "%02x".format(it) }
+            if (isPatchedServer) {
+                patchedServerFound = true
+                if (!hash.equals(recordedPatchedMd5, ignoreCase = true)) {
+                    throw GradleException(
+                        "The GravitLauncher server JAR MD5 does not match its tracked sidecar: " +
+                            "expected $recordedPatchedMd5, got $hash"
+                    )
+                }
+            }
             val target = checksumRoot.get()
                 .dir("libraries/${id.group.replace('.', '/')}/${id.name}/${id.version}")
                 .file("${id.name}-${id.version}.jar.md5")
                 .asFile
             target.parentFile.mkdirs()
             target.writeText(hash)
+        }
+        if (!patchedServerFound) {
+            throw GradleException(
+                "The libraries configuration did not resolve net.minecraft:server:1.7.10; " +
+                    "cannot package the GravitLauncher AuthLib patch"
+            )
         }
     }
     from(checksumRoot)

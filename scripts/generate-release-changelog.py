@@ -17,6 +17,10 @@ CHANGE_TYPES = {
     "revert": "Отменено",
 }
 DEFAULT_CHANGE_TYPE = "Изменено"
+AUTO_TRANSLATED_SUBJECTS = {
+    # GitHub's web upload UI writes this fixed English subject for uploaded files.
+    "add files via upload": "Загружены файлы через интерфейс GitHub",
+}
 
 
 def read_commits(revision_range, fallback_limit):
@@ -53,6 +57,7 @@ def _description_text(subject, body):
     else:
         category = "other"
         display_subject = subject.strip()
+    display_subject = AUTO_TRANSLATED_SUBJECTS.get(display_subject.casefold(), display_subject)
 
     body_lines = [line.rstrip() for line in body.splitlines()]
     while body_lines and not body_lines[-1].strip():

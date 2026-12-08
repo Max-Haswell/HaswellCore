@@ -55,6 +55,17 @@ class ReleaseChangelogTests(unittest.TestCase):
 
         self.assertIn("| 1 | Изменено | **refresh release metadata**", output)
 
+    def test_translates_github_upload_commit_subject_to_russian(self):
+        output = CHANGELOG.render(
+            [("abcdef012345", "Add files via upload", "")],
+            "https://github.com/example/project",
+            60,
+            None,
+        )
+
+        self.assertIn("**Загружены файлы через интерфейс GitHub**", output)
+        self.assertNotIn("Add files via upload", output)
+
     def test_empty_range_still_renders_table(self):
         output = CHANGELOG.render([], "https://github.com/example/project", 60, None)
 

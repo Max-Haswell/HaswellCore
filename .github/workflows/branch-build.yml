@@ -43,6 +43,9 @@ jobs:
     - name: Test release change table renderer
       run: python3 -m unittest discover -s scripts -p 'test_generate_release_changelog.py'
 
+    - name: Test Gravit AuthLib archive verifier
+      run: python3 -m unittest discover -s scripts -p 'test_check_gravit_authlib_archive.py'
+
     - name: Compute build version
       id: version
       run: |
@@ -125,6 +128,9 @@ jobs:
         if not warnings:
             print("No deprecation or unchecked warnings.")
         PY
+
+    - name: Verify Gravit AuthLib in libraries archive
+      run: python3 scripts/check-gravit-authlib-archive.py build/distributions/libraries.zip
 
     - name: Upload remapped-clean base sources
       # build/tmp/clean.jar is the exact source tree the root patches/ apply to:

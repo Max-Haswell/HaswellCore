@@ -24,6 +24,9 @@ jobs:
     - name: Test release change table renderer
       run: python3 -m unittest discover -s scripts -p 'test_generate_release_changelog.py'
 
+    - name: Test Gravit AuthLib archive verifier
+      run: python3 -m unittest discover -s scripts -p 'test_check_gravit_authlib_archive.py'
+
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:
@@ -53,6 +56,9 @@ jobs:
           echo "::error::staging libraries archive is incomplete: $jars_in_zip jars vs $md5s_in_zip .md5 files"
           exit 1
         fi
+
+    - name: Verify Gravit AuthLib in libraries archive
+      run: python3 scripts/check-gravit-authlib-archive.py build/distributions/HaswellCore-libraries.zip
 
     - name: Get commit count
       id: commit_count
