@@ -18,9 +18,9 @@ import java.util.HashMap;
  * "[HH:mm:ss] [LEVEL] " format with and without ANSI colour escapes around the level),
  * the bootstrap single-bracket path, FML source-decoration stripping, unknown-line
  * pass-through, achievement/quit/give localization, FML mod-rejection diagnostics, mod
- * item-name lookup, and legacy color-code rendering. Exits
- * non-zero on the first mismatch, so a localization regression can
- * never ship silently again (v19 shipped with every coloured log4j2 line untranslated).
+ * item-name lookup, legacy color-code rendering, and safe stream reinstallation after a
+ * launcher replaces stdout/stderr. Exits non-zero on any mismatch, so a localization regression
+ * can never ship silently again (v19 shipped with every coloured log4j2 line untranslated).
  *
  * Compile and run:
  *   javac -encoding UTF-8 -cp HaswellCore-1.7.10-vN.jar -d /tmp/selftest scripts/ConsoleLangSelfTest.java
@@ -206,6 +206,7 @@ public class ConsoleLangSelfTest {
         checkConsoleStream("console stream colors a raw bootstrap line",
             "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
             "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
+        checkConsoleStreamReinstallation();
 
         // English and the unset default keep these messages unchanged.
         System.setProperty("haswellcore.language", "en");
@@ -312,6 +313,92 @@ public class ConsoleLangSelfTest {
         stream.print(input);
         stream.flush();
         checkExact(name, new String(bytes.toByteArray(), StandardCharsets.UTF_8), expectedAnsi);
+    }
+
+    private static void checkConsoleStreamReinstallation() {
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream replacedOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream replacedErr = new ByteArrayOutputStream();
+        boolean firstInstallWrappedOut = false;
+        boolean firstInstallWrappedErr = false;
+        boolean repeatedInstallKeptStreams = false;
+        boolean replacementWasRewrapped = false;
+        boolean reattachedInstallWasIdempotent = false;
+        String actualOut = "";
+        String actualErr = "";
+        String originalStdoutEncoding = System.getProperty("sun.stdout.encoding");
+        String originalStderrEncoding = System.getProperty("sun.stderr.encoding");
+        try {
+            System.setProperty("sun.stdout.encoding", StandardCharsets.UTF_8.name());
+            System.setProperty("sun.stderr.encoding", StandardCharsets.UTF_8.name());
+            System.setOut(utf8PrintStream(new ByteArrayOutputStream()));
+            System.setErr(utf8PrintStream(new ByteArrayOutputStream()));
+            HaswellCoreConsoleStream.install();
+            PrintStream firstOut = System.out;
+            PrintStream firstErr = System.err;
+            firstInstallWrappedOut = firstOut instanceof HaswellCoreConsoleStream;
+            firstInstallWrappedErr = firstErr instanceof HaswellCoreConsoleStream;
+
+            HaswellCoreConsoleStream.install();
+            repeatedInstallKeptStreams = System.out == firstOut && System.err == firstErr;
+
+            System.setOut(utf8PrintStream(replacedOut));
+            System.setErr(utf8PrintStream(replacedErr));
+            HaswellCoreConsoleStream.install();
+            PrintStream reattachedOut = System.out;
+            PrintStream reattachedErr = System.err;
+            replacementWasRewrapped = reattachedOut instanceof HaswellCoreConsoleStream
+                && reattachedErr instanceof HaswellCoreConsoleStream
+                && reattachedOut != firstOut && reattachedErr != firstErr;
+
+            HaswellCoreConsoleStream.install();
+            reattachedInstallWasIdempotent = System.out == reattachedOut && System.err == reattachedErr;
+            System.out.println("[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
+            System.err.println("[HaswellCore] Running pre-launch tweaks");
+            System.out.flush();
+            System.err.flush();
+            actualOut = new String(replacedOut.toByteArray(), StandardCharsets.UTF_8);
+            actualErr = new String(replacedErr.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
+            restoreSystemProperty("sun.stdout.encoding", originalStdoutEncoding);
+            restoreSystemProperty("sun.stderr.encoding", originalStderrEncoding);
+        }
+
+        checkExact("console stream installation wraps stdout",
+            String.valueOf(firstInstallWrappedOut), "true");
+        checkExact("console stream installation wraps stderr",
+            String.valueOf(firstInstallWrappedErr), "true");
+        checkExact("repeated console stream installation is idempotent",
+            String.valueOf(repeatedInstallKeptStreams), "true");
+        checkExact("console stream installation reattaches after replacement",
+            String.valueOf(replacementWasRewrapped), "true");
+        checkExact("reattached console stream installation stays idempotent",
+            String.valueOf(reattachedInstallWasIdempotent), "true");
+        String esc = "\u001B";
+        String lineSeparator = System.lineSeparator();
+        checkExact("reattached stdout still colors raw HaswellCore lines", actualOut,
+            "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml." + lineSeparator);
+        checkExact("reattached stderr still translates and colors HaswellCore lines", actualErr,
+            "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Выполняю твики перед запуском" + lineSeparator);
+    }
+
+    private static PrintStream utf8PrintStream(ByteArrayOutputStream bytes) {
+        try {
+            return new PrintStream(bytes, true, StandardCharsets.UTF_8.name());
+        } catch (IOException e) {
+            throw new IllegalStateException("UTF-8 is unavailable for console stream test", e);
+        }
+    }
+
+    private static void restoreSystemProperty(String name, String value) {
+        if (value == null) {
+            System.clearProperty(name);
+        } else {
+            System.setProperty(name, value);
+        }
     }
 
     private static void checkExact(String name, String actual, String expected) {
