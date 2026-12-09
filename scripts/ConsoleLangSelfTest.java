@@ -60,6 +60,9 @@ public class ConsoleLangSelfTest {
         check("bootstrap line",
             "[HaswellCore] Running pre-launch tweaks",
             "[§9HaswellCore§r] Выполняю твики перед запуском");
+        check("HaswellCore update notice is translated",
+            "[HaswellCore] Update available: v127 (current: 1.7.10-haswellcore-v126). Visit https://github.com/Max-Haswell/HaswellCore/releases",
+            "[§9HaswellCore§r] Доступно обновление: v127 (текущая версия: 1.7.10-haswellcore-v126). Страница релизов: https://github.com/Max-Haswell/HaswellCore/releases");
 
         // 5. FML TracingPrintStream decoration is stripped before matching.
         check("source decoration stripped",

@@ -18,6 +18,11 @@ CraftBukkit и Forge для Minecraft 1.7.10, умеющая загружать 
 из того же релиза; распакуйте архив рядом с jar перед запуском. Ядро не скачивает и не
 восстанавливает библиотеки автоматически.
 
+При запуске сервер асинхронно проверяет страницу [GitHub Releases](https://github.com/Max-Haswell/HaswellCore/releases)
+на наличие более новой стабильной версии HaswellCore и сообщает о ней в консоли; файлы не
+скачиваются автоматически. Проверка включена по умолчанию и отключается ключом
+`haswell.updates.enabled: false` в `HaswellCore.yml`.
+
 **Важно:** общий архив библиотек содержит AuthLib, пропатченный для GravitLauncher. Запуск
 распакованного архива без GravitLauncher / ServerWrapper не поддерживается и сейчас завершается
 `NoClassDefFoundError: pro/gravit/utils/helper/LogHelper`. Это ограничение касается стандартного

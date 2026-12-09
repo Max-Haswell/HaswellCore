@@ -88,8 +88,11 @@ Effort: S · Risk: нет.
 
 ## 3. Мёртвые сетевые сервисы и легаси-файлы
 
-3.1 **Старые апдейтеры ядра и таймаут PermissionsEx**: запросы самого ядра к Bukkit updater удалены,
-а Forge update-check отключён. Стек с `PermissionsEx-1.23.13.jar` и
+3.1 **Проверки обновлений и PermissionsEx**: старые запросы ядра к Bukkit updater удалены,
+а Forge update-check остаётся отключённым. Отдельная проверка стабильного релиза HaswellCore на
+GitHub Releases выполняется асинхронно при запуске сервера и только сообщает о новой версии;
+она не скачивает файлы и отключается ключом `haswell.updates.enabled` в `HaswellCore.yml`
+(по умолчанию `true`). Стек с `PermissionsEx-1.23.13.jar` и
 `ru.tehkode.libs.net.gravitydevelopment.updater.Updater` относится к собственному асинхронному
 проверяющему обновления PermissionsEx. Теперь HaswellCore до вызова `onLoad` у плагина с именем
 `PermissionsEx` по умолчанию записывает `updater: false` в `plugins/PermissionsEx/config.yml`, чтобы

@@ -104,6 +104,9 @@ public class HaswellCoreConfigs extends YamlConfig {
     @Comment("Disable PermissionsEx 1.23.x update checks before the plugin loads, avoiding its external BukkitDev request. Default false: HaswellCore leaves the plugin's updater setting alone, so PermissionsEx keeps its own default (enabled). Set true here to write updater: false to plugins/PermissionsEx/config.yml. Existing HaswellCore.yml values are preserved; if this key is still true after upgrading from an older release, set it false to stop overriding PermissionsEx. If HaswellCore already wrote updater: false, set updater: true in the plugin config to restore checks. Changes take effect on the next server startup.")
     public boolean haswell_plugins_disablePermissionsExUpdater = false;
 
+    @Comment("Check GitHub Releases for a newer stable HaswellCore version once per server start. The check runs asynchronously and only reports updates; it never downloads or installs files. Default true; set false to disable this network request. The server needs access to github.com.")
+    public boolean haswell_updates_enabled = true;
+
     @Comment("Instead of DIM##, use the world name prescribed by the mod! Be careful with this one, could create incompatibilities with existing setups!")
     public boolean cauldron_settings_useWorldRealNames = false;
 

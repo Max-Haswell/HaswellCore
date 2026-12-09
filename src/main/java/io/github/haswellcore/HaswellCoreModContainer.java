@@ -12,6 +12,7 @@ import cpw.mods.fml.common.event.*;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import io.github.haswellcore.api.HaswellCoreAPI;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
+import io.github.haswellcore.util.HaswellCoreUpdateChecker;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.WorldServer;
 import org.apache.logging.log4j.LogManager;
@@ -87,6 +88,8 @@ public class HaswellCoreModContainer extends DummyModContainer implements Plugin
     public void serverStarting(FMLServerStartingEvent evt) {
         evt.registerServerCommand("haswellcore", new HaswellCoreCommand(evt.getServer()));
         HaswellCoreAPI.registerModPlugin(this);
+        HaswellCoreUpdateChecker.checkAsync(HaswellCoreConfigs.configs.haswell_updates_enabled,
+                HaswellCoreMetadata.HASWELL_VERSION);
     }
 
     @Override
