@@ -14,8 +14,8 @@ import java.util.HashMap;
  * output must match exactly. Covers the head-split path (log4j2's short
  * "[HH:mm:ss] [LEVEL] " format with and without ANSI colour escapes around the level),
  * the bootstrap single-bracket path, FML source-decoration stripping, unknown-line
- * pass-through, achievement/quit/give localization, mod item-name lookup, and legacy
- * color-code rendering. Exits
+ * pass-through, achievement/quit/give localization, FML mod-rejection diagnostics, mod
+ * item-name lookup, and legacy color-code rendering. Exits
  * non-zero on the first mismatch, so a localization regression can
  * never ship silently again (v19 shipped with every coloured log4j2 line untranslated).
  *
@@ -106,6 +106,15 @@ public class ConsoleLangSelfTest {
         check("colored player-left notice translated",
             "[13:38:40] [INFO] §eMax_Haswell left the game.",
             "[13:38:40] [INFO] §eMax_Haswell покинул игру.");
+        check("missing client mod uses readable FML name",
+            "[14:02:32] [INFO] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}]",
+            "[14:02:32] [INFO] На клиенте отсутствует мод: Wanionlib-v1.11.0");
+        check("FML rejection disconnect names missing mod",
+            "[14:02:32] [INFO] Max_Haswell lost connection: Mod rejections [FMLMod:wanionlib{1.11.0}]",
+            "[14:02:32] [INFO] Max_Haswell отключён от сервера из-за отсутствия мода: Wanionlib-v1.11.0");
+        check("multiple missing client mods use plural wording",
+            "[14:02:32] [INFO] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}, FMLMod:gtnhlib{0.7.1}]",
+            "[14:02:32] [INFO] На клиенте отсутствуют моды: Wanionlib-v1.11.0, Gtnhlib-v0.7.1");
 
         // /give feedback translates the verb and uses explicit overrides for arbitrary
         // modded names when the mod does not ship a Russian language entry.
@@ -144,6 +153,12 @@ public class ConsoleLangSelfTest {
         check("english quit message is unchanged",
             "[13:38:40] [INFO] Max_Haswell left the game.",
             "[13:38:40] [INFO] Max_Haswell left the game.");
+        check("english FML mod rejection is unchanged",
+            "[14:02:32] [INFO] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}]",
+            "[14:02:32] [INFO] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}]");
+        check("english FML disconnect reason is unchanged",
+            "[14:02:32] [INFO] Max_Haswell lost connection: Mod rejections [FMLMod:wanionlib{1.11.0}]",
+            "[14:02:32] [INFO] Max_Haswell lost connection: Mod rejections [FMLMod:wanionlib{1.11.0}]");
         System.clearProperty("haswellcore.language");
         check("unset language remains English",
             "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]",
@@ -154,7 +169,7 @@ public class ConsoleLangSelfTest {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 28 cases passed");
+        System.out.println("ConsoleLangSelfTest: all 33 cases passed");
     }
 
     private static void prepareLocalizationFixtures() {

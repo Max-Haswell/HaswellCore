@@ -20,6 +20,9 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.ModContainer;
+import cpw.mods.fml.common.ModMetadata;
 import cpw.mods.fml.common.registry.LanguageRegistry;
 
 /**
@@ -101,6 +104,12 @@ public final class HaswellCoreLang {
         "^(.+?) has just earned the achievement \\[(.+)\\]$");
     private static final Pattern GIVE_SUCCESS = Pattern.compile(
         "^\\[(.+?): Given \\[(.+)\\] \\* (\\d+) to (.+)\\]$");
+    private static final Pattern FML_CONNECTION_REJECTION = Pattern.compile(
+        "^Rejecting connection (CLIENT|SERVER): \\[(.+)\\]$");
+    private static final Pattern FML_PLAYER_REJECTION = Pattern.compile(
+        "^(.+) lost connection: Mod rejections \\[(.+)\\]$");
+    private static final Pattern FML_MOD_DESCRIPTOR = Pattern.compile(
+        "FMLMod:([^,\\s\\[\\]{}]+)\\{([^{}]*)\\}");
     private static final Pattern LEADING_MINECRAFT_FORMATTING_CODES = Pattern.compile(
         "^(?:§[0-9a-fk-or])+", Pattern.CASE_INSENSITIVE);
     private static final String MINECRAFT_COLOR_DIGITS = "0123456789abcdef";
@@ -177,6 +186,10 @@ public final class HaswellCoreLang {
         message = stripSourceDecoration(message);
         String unformattedMessage = MINECRAFT_FORMATTING_CODE.matcher(message).replaceAll("");
         if ("ru".equals(language)) {
+            String modRejection = translateFmlModRejection(unformattedMessage);
+            if (modRejection != null) {
+                return head + modRejection;
+            }
             String achievement = translateAchievementAnnouncement(unformattedMessage);
             if (achievement != null) {
                 return head + achievement;
@@ -234,6 +247,147 @@ public final class HaswellCoreLang {
         }
         return "[" + matcher.group(1) + ": Выдано [" + translateItemName(matcher.group(2))
             + "] * " + matcher.group(3) + " игроку " + matcher.group(4) + "]";
+    }
+
+    private static String translateFmlModRejection(String message) {
+        Matcher connection = FML_CONNECTION_REJECTION.matcher(message);
+        if (connection.matches()) {
+            FormattedModList mods = formatFmlModList(connection.group(2));
+            if (mods == null) {
+                return null;
+            }
+            String side = "CLIENT".equals(connection.group(1)) ? "клиенте" : "сервере";
+            if (mods.count == 1) {
+                return "На " + side + " отсутствует мод: " + mods.text;
+            }
+            return "На " + side + " отсутствуют моды: " + mods.text;
+        }
+
+        Matcher player = FML_PLAYER_REJECTION.matcher(message);
+        if (player.matches()) {
+            FormattedModList mods = formatFmlModList(player.group(2));
+            if (mods == null) {
+                return null;
+            }
+            String reason = mods.count == 1 ? "отсутствия мода" : "отсутствия модов";
+            return player.group(1) + " отключён от сервера из-за " + reason + ": " + mods.text;
+        }
+
+        return null;
+    }
+
+    private static final class FormattedModList {
+        final String text;
+        final int count;
+
+        FormattedModList(String text, int count) {
+            this.text = text;
+            this.count = count;
+        }
+    }
+
+    private static FormattedModList formatFmlModList(String list) {
+        Matcher matcher = FML_MOD_DESCRIPTOR.matcher(list);
+        StringBuffer formatted = new StringBuffer(list.length() + 24);
+        int count = 0;
+        while (matcher.find()) {
+            String label = formatFmlMod(matcher.group(1), matcher.group(2));
+            matcher.appendReplacement(formatted, Matcher.quoteReplacement(label));
+            count++;
+        }
+        matcher.appendTail(formatted);
+        return count == 0 ? null : new FormattedModList(formatted.toString(), count);
+    }
+
+    private static String formatFmlMod(String modId, String handshakeVersion) {
+        String name = humanizeModId(modId);
+        String version = handshakeVersion == null ? "" : handshakeVersion.trim();
+        try {
+            List<ModContainer> mods = Loader.instance().getModList();
+            if (mods != null) {
+                for (ModContainer mod : mods) {
+                    if (mod == null || !modId.equals(mod.getModId())) {
+                        continue;
+                    }
+                    ModMetadata metadata = mod.getMetadata();
+                    String metadataName = mod.getName();
+                    if (!hasText(metadataName) && metadata != null) {
+                        metadataName = metadata.name;
+                    }
+                    if (hasText(metadataName)) {
+                        name = metadataName.trim();
+                    }
+                    if (hasText(mod.getVersion())) {
+                        version = mod.getVersion().trim();
+                    }
+                    if (metadata != null && hasText(metadata.version)) {
+                        version = metadata.version.trim();
+                    }
+                    String artifactVersion = sourceArtifactVersion(mod, name);
+                    if (hasText(artifactVersion)) {
+                        version = artifactVersion;
+                    }
+                    break;
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Handshake diagnostics should still be readable if FML is not initialized yet.
+        }
+        if (!hasText(version)) {
+            return name;
+        }
+        String versionLabel = version.startsWith("v") || version.startsWith("V")
+                ? version : "v" + version;
+        return name + "-" + versionLabel;
+    }
+
+    private static String sourceArtifactVersion(ModContainer mod, String displayName) {
+        try {
+            if (!hasText(displayName)) {
+                return null;
+            }
+            File source = mod.getSource();
+            if (source == null) {
+                return null;
+            }
+            String fileName = source.getName();
+            if (!fileName.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+                return null;
+            }
+            String stem = fileName.substring(0, fileName.length() - 4);
+            if (stem.length() <= displayName.length()
+                    || !stem.regionMatches(true, 0, displayName, 0, displayName.length())
+                    || stem.charAt(displayName.length()) != '-') {
+                return null;
+            }
+            String artifactVersion = stem.substring(displayName.length() + 1).trim();
+            return artifactVersion.isEmpty() ? null : artifactVersion;
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private static String humanizeModId(String modId) {
+        if (modId == null || modId.trim().isEmpty()) {
+            return "Неизвестный мод";
+        }
+        StringBuilder name = new StringBuilder(modId.length());
+        boolean capitalize = true;
+        for (int i = 0; i < modId.length(); i++) {
+            char c = modId.charAt(i);
+            if (!Character.isLetterOrDigit(c)) {
+                name.append(' ');
+                capitalize = true;
+            } else {
+                name.append(capitalize ? Character.toUpperCase(c) : c);
+                capitalize = false;
+            }
+        }
+        return name.toString().trim();
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     private static String translateItemName(String english) {
