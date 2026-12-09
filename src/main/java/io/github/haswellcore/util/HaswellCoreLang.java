@@ -96,6 +96,10 @@ public final class HaswellCoreLang {
      */
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
+    private static final Pattern SHORT_FORMAT_LEVEL = Pattern.compile(
+        "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
+    private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(
+        "^(\\[[^\\]]*\\] \\[[^/\\]]*/)((?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\].*\\]: )$");
 
     private static final Pattern MINECRAFT_FORMATTING_CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
     private static final Pattern BRACKETED_ACHIEVEMENT = Pattern.compile(
@@ -188,8 +192,9 @@ public final class HaswellCoreLang {
         if ("ru".equals(language)) {
             String modRejection = translateFmlModRejection(unformattedMessage);
             if (modRejection != null) {
-                return head + modRejection;
+                return localizeConsoleHead(head, true) + modRejection;
             }
+            head = localizeConsoleHead(head, false);
             String achievement = translateAchievementAnnouncement(unformattedMessage);
             if (achievement != null) {
                 return head + achievement;
@@ -247,6 +252,34 @@ public final class HaswellCoreLang {
         }
         return "[" + matcher.group(1) + ": Выдано [" + translateItemName(matcher.group(2))
             + "] * " + matcher.group(3) + " игроку " + matcher.group(4) + "]";
+    }
+
+    private static String localizeConsoleHead(String head, boolean promoteInfoToWarning) {
+        Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
+        if (shortLevel.matches()) {
+            return shortLevel.group(1) + localizeSeverity(shortLevel.group(2), promoteInfoToWarning)
+                + shortLevel.group(3);
+        }
+
+        Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
+        if (legacyLevel.matches()) {
+            return legacyLevel.group(1) + legacyLevel.group(2)
+                + localizeSeverity(legacyLevel.group(3), promoteInfoToWarning) + legacyLevel.group(4);
+        }
+        return head;
+    }
+
+    private static String localizeSeverity(String severity, boolean promoteInfoToWarning) {
+        if (promoteInfoToWarning && "INFO".equals(severity)) {
+            severity = "WARN";
+        }
+        if ("WARN".equals(severity)) {
+            return "ПРЕДУПРЕЖДЕНИЕ";
+        }
+        if ("ERROR".equals(severity)) {
+            return "ОШИБКА";
+        }
+        return severity;
     }
 
     private static String translateFmlModRejection(String message) {

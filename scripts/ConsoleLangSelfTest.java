@@ -106,15 +106,27 @@ public class ConsoleLangSelfTest {
         check("colored player-left notice translated",
             "[13:38:40] [INFO] §eMax_Haswell left the game.",
             "[13:38:40] [INFO] §eMax_Haswell покинул игру.");
+        check("warning severity localized",
+            "[13:39:01] [WARN] Server is overloaded",
+            "[13:39:01] [ПРЕДУПРЕЖДЕНИЕ] Server is overloaded");
+        check("error severity localized",
+            "[13:39:02] [ERROR] Could not save world",
+            "[13:39:02] [ОШИБКА] Could not save world");
+        check("ANSI warning severity localized",
+            "[13:39:03] [" + esc + "[39m" + esc + "[1;33mWARN" + esc + "[39m] Slow tick detected",
+            "[13:39:03] [" + esc + "[39m" + esc + "[1;33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m] Slow tick detected");
+        check("legacy warning severity localized",
+            "[13:39:04] [Server thread/WARN] [MinecraftServer]: Slow tick detected",
+            "[13:39:04] [Server thread/ПРЕДУПРЕЖДЕНИЕ] [MinecraftServer]: Slow tick detected");
         check("missing client mod uses readable FML name",
             "[14:02:32] [INFO] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}]",
-            "[14:02:32] [INFO] На клиенте отсутствует мод: Wanionlib-v1.11.0");
+            "[14:02:32] [ПРЕДУПРЕЖДЕНИЕ] На клиенте отсутствует мод: Wanionlib-v1.11.0");
         check("FML rejection disconnect names missing mod",
             "[14:02:32] [INFO] Max_Haswell lost connection: Mod rejections [FMLMod:wanionlib{1.11.0}]",
-            "[14:02:32] [INFO] Max_Haswell отключён от сервера из-за отсутствия мода: Wanionlib-v1.11.0");
+            "[14:02:32] [ПРЕДУПРЕЖДЕНИЕ] Max_Haswell отключён от сервера из-за отсутствия мода: Wanionlib-v1.11.0");
         check("multiple missing client mods use plural wording",
             "[14:02:32] [INFO] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}, FMLMod:gtnhlib{0.7.1}]",
-            "[14:02:32] [INFO] На клиенте отсутствуют моды: Wanionlib-v1.11.0, Gtnhlib-v0.7.1");
+            "[14:02:32] [ПРЕДУПРЕЖДЕНИЕ] На клиенте отсутствуют моды: Wanionlib-v1.11.0, Gtnhlib-v0.7.1");
 
         // /give feedback translates the verb and uses explicit overrides for arbitrary
         // modded names when the mod does not ship a Russian language entry.
@@ -159,6 +171,12 @@ public class ConsoleLangSelfTest {
         check("english FML disconnect reason is unchanged",
             "[14:02:32] [INFO] Max_Haswell lost connection: Mod rejections [FMLMod:wanionlib{1.11.0}]",
             "[14:02:32] [INFO] Max_Haswell lost connection: Mod rejections [FMLMod:wanionlib{1.11.0}]");
+        check("english warning severity is unchanged",
+            "[13:39:01] [WARN] Server is overloaded",
+            "[13:39:01] [WARN] Server is overloaded");
+        check("english error severity is unchanged",
+            "[13:39:02] [ERROR] Could not save world",
+            "[13:39:02] [ERROR] Could not save world");
         System.clearProperty("haswellcore.language");
         check("unset language remains English",
             "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]",
@@ -169,7 +187,7 @@ public class ConsoleLangSelfTest {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 33 cases passed");
+        System.out.println("ConsoleLangSelfTest: all 39 cases passed");
     }
 
     private static void prepareLocalizationFixtures() {
