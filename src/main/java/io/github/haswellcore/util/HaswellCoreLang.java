@@ -96,7 +96,8 @@ public final class HaswellCoreLang {
      */
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
-    private static final Pattern CONSOLE_TIMESTAMP = Pattern.compile("^(\\[[^\\]]*\\])");
+    private static final Pattern TIMESTAMPED_HASWELLCORE_HEAD = Pattern.compile(
+        "^(\\[\\d{2}:\\d{2}:\\d{2}\\] )(?=\\[HaswellCore\\])");
     private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
     private static final String HASWELLCORE_RU_PREFIX = "[§9HaswellCore§r]";
     private static final Pattern SHORT_FORMAT_LEVEL = Pattern.compile(
@@ -169,9 +170,9 @@ public final class HaswellCoreLang {
 
     /**
      * Translates one rendered console line. Only the message part (after the short console
-     * head {@code "[HH:mm:ss] [LEVEL] "}, or after the legacy {@code "]: "} one) is matched
-     * against the rules; unrecognized lines are returned unchanged, minus the
-     * {@code [Class:method:line]:} decoration.
+     * head {@code "[HH:mm:ss] [LEVEL] "}, a timestamp directly before a HaswellCore tag, or
+     * the legacy {@code "]: "} head) is matched against the rules. Unrecognized lines are
+     * returned unchanged apart from stripping the {@code [Class:method:line]:} decoration.
      */
     public static String translateConsoleLine(String line) {
         ensureLoaded();
@@ -188,11 +189,20 @@ public final class HaswellCoreLang {
             head = line.substring(0, shortHead.end());
             message = line.substring(shortHead.end());
         } else {
-            // Legacy full format "[HH:mm:ss] [thread/LEVEL] [logger]: message", e.g. from
-            // anything still rendering the old pattern; "]: " is its first occurrence.
-            int separator = line.indexOf("]: ");
-            head = separator >= 0 ? line.substring(0, separator + 3) : "";
-            message = separator >= 0 ? line.substring(separator + 3) : line;
+            Matcher timestampedHaswellCoreHead = TIMESTAMPED_HASWELLCORE_HEAD.matcher(line);
+            if (timestampedHaswellCoreHead.lookingAt()) {
+                // A few launch paths log the HaswellCore tag directly after the timestamp,
+                // without an intervening level token. Keep the timestamp and still recognize
+                // the diagnostic tag so it receives the same blue name treatment.
+                head = line.substring(0, timestampedHaswellCoreHead.end());
+                message = line.substring(timestampedHaswellCoreHead.end());
+            } else {
+                // Legacy full format "[HH:mm:ss] [thread/LEVEL] [logger]: message", e.g. from
+                // anything still rendering the old pattern; "]: " is its first occurrence.
+                int separator = line.indexOf("]: ");
+                head = separator >= 0 ? line.substring(0, separator + 3) : "";
+                message = separator >= 0 ? line.substring(separator + 3) : line;
+            }
         }
         message = stripSourceDecoration(message);
         String unformattedMessage = MINECRAFT_FORMATTING_CODE.matcher(message).replaceAll("");
@@ -295,21 +305,9 @@ public final class HaswellCoreLang {
     }
 
     private static String localizeHaswellCoreHead(String head) {
-        Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
-        if (shortLevel.matches() && "INFO".equals(shortLevel.group(2))) {
-            return timestampOnlyHead(head);
-        }
-
-        Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
-        if (legacyLevel.matches() && "INFO".equals(legacyLevel.group(3))) {
-            return timestampOnlyHead(head);
-        }
+        // Keep the timestamp and severity emitted by Log4j. Replacing INFO with the
+        // HaswellCore tag made these lines look like a different format.
         return localizeConsoleHead(head, false);
-    }
-
-    private static String timestampOnlyHead(String head) {
-        Matcher timestamp = CONSOLE_TIMESTAMP.matcher(head);
-        return timestamp.find() ? timestamp.group(1) + " " : head;
     }
 
     private static String formatHaswellCoreLine(String line, boolean haswellCoreMessage) {

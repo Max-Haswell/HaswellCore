@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.regex.Pattern;
 
 /**
  * Console-localization contract test, run by CI against the built server jar
@@ -143,28 +144,34 @@ public class ConsoleLangSelfTest {
         check("plugin disabling message translated as a warning",
             "[14:33:27] [INFO] Disabling LWC v4.5.89",
             "[14:33:27] [ПРЕДУПРЕЖДЕНИЕ] Отключение LWC v4.5.89");
-        check("PermissionsEx update-check notice is translated with blue name and gray brackets",
+        check("PermissionsEx update-check notice keeps INFO and colors the name blue",
             "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
-            "[14:33:26] [§9HaswellCore§r] Перед инициализацией плагина отключена автопроверка обновлений PermissionsEx; чтобы включить её, установите haswell.plugins.disablePermissionsExUpdater=false и updater=true.");
-        check("HaswellCore diagnostic omits INFO and colors only its name",
+            "[14:33:26] [INFO] [§9HaswellCore§r] Перед инициализацией плагина отключена автопроверка обновлений PermissionsEx; чтобы включить её, установите haswell.plugins.disablePermissionsExUpdater=false и updater=true.");
+        check("HaswellCore diagnostic keeps INFO and colors only its name",
             "[15:25:11] [INFO] [HaswellCore] LoaderFix: proxy installed",
-            "[15:25:11] [§9HaswellCore§r] LoaderFix: proxy installed");
-        check("Hodgepodge diagnostic keeps its timestamp and message",
+            "[15:25:11] [INFO] [§9HaswellCore§r] LoaderFix: proxy installed");
+        check("Hodgepodge diagnostic keeps timestamp and INFO while coloring its name",
             "[15:26:48] [INFO] [HaswellCore] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.",
-            "[15:26:48] [§9HaswellCore§r] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.");
+            "[15:26:48] [INFO] [§9HaswellCore§r] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.");
+        check("timestamped HaswellCore line without INFO still gets blue name",
+            "[21:44:47] [HaswellCore] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.",
+            "[21:44:47] [§9HaswellCore§r] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.");
+        check("HaswellCore line preserves highlighted INFO and colors its name",
+            "[21:44:47] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] [HaswellCore] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.",
+            "[21:44:47] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] [§9HaswellCore§r] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.");
         String loaderFixCandidate = "LoaderFix: candidate pro.gravit.launcher.request.Request: system=pro.gravit.launcher.request.Request @jar:file:/C:/Users/%d0%90%d0%b4%d0%bc%d0%b8%d0%bd%d0%b8%d1%81%d1%82%d1%80%d0%b0%d1%82%d0%be%d1%80/Desktop/TEST/ServerWrapper.jar!/pro/gravit/launcher/request/Request.class, game=pro.gravit.launcher.request.Request @jar:file:/C:/Users/%d0%90%d0%b4%d0%bc%d0%b8%d0%bd%d0%b8%d1%81%d1%82%d1%80%d0%b0%d1%82%d0%be%d1%80/Desktop/TEST/ServerWrapper.jar!/pro/gravit/launcher/request/Request.class, same=false";
-        check("long LoaderFix diagnostic keeps its name blue",
+        check("long LoaderFix diagnostic keeps INFO and its name blue",
             "[20:52:14] [INFO] [HaswellCore] " + loaderFixCandidate,
-            "[20:52:14] [§9HaswellCore§r] " + loaderFixCandidate);
-        check("LoaderFix service diagnostic keeps its name blue",
+            "[20:52:14] [INFO] [§9HaswellCore§r] " + loaderFixCandidate);
+        check("LoaderFix service diagnostic keeps INFO and its name blue",
             "[20:52:14] [INFO] [HaswellCore] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService",
-            "[20:52:14] [§9HaswellCore§r] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService");
-        check("config migration diagnostic keeps its name blue",
+            "[20:52:14] [INFO] [§9HaswellCore§r] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService");
+        check("config migration diagnostic keeps INFO and its name blue",
             "[20:52:17] [INFO] [HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
-            "[20:52:17] [§9HaswellCore§r] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
-        check("affinity opt-out diagnostic is translated with a blue name",
+            "[20:52:17] [INFO] [§9HaswellCore§r] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
+        check("affinity opt-out diagnostic keeps INFO and translates with a blue name",
             "[20:52:41] [INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
-            "[20:52:41] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+            "[20:52:41] [INFO] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
         check("registered dimension message translated",
             "[14:33:28] [INFO] Registered Dimension: 22",
             "[14:33:28] [INFO] Зарегистрировано измерение: 22");
@@ -200,11 +207,22 @@ public class ConsoleLangSelfTest {
         checkExact("HaswellCore name renders blue with gray brackets",
             HaswellCoreLang.renderMinecraftFormattingCodes("[§9HaswellCore§r]"),
             "[" + esc + "[0;94mHaswellCore" + esc + "[0m]");
-        checkConsoleStream("console stream colors a HaswellCore diagnostic",
+        checkConsoleStream("console stream keeps INFO and colors a HaswellCore diagnostic",
             "[20:52:12] [INFO] [HaswellCore] LoaderFix: proxy installed",
+            "[20:52:12] [INFO] [" + esc + "[0;94mHaswellCore" + esc + "[0m] LoaderFix: proxy installed");
+        checkConsoleStream("console stream colors a timestamped HaswellCore line without INFO",
+            "[20:52:12] [HaswellCore] LoaderFix: proxy installed",
             "[20:52:12] [" + esc + "[0;94mHaswellCore" + esc + "[0m] LoaderFix: proxy installed");
-        checkConsoleStream("console stream colors a raw bootstrap line",
-            "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
+        String highlightedInfo = "[" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m]";
+        String hodgepodgeMessage = "[HaswellCore] Neutralized Hodgepodge's false-alarm Bukkit probe in "
+            + "HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the "
+            + "unsupported-configuration warning can no longer print.";
+        checkConsoleStream("console stream retains Log4j INFO highlight and colors Hodgepodge tag",
+            "[21:44:47] " + highlightedInfo + " " + hodgepodgeMessage,
+            "[21:44:47] " + highlightedInfo + " [" + esc + "[0;94mHaswellCore" + esc + "[0m] "
+                + hodgepodgeMessage.substring("[HaswellCore] ".length()));
+        checkConsoleStreamHaswellCoreHeader("raw HaswellCore stdout gets timestamp, INFO, and blue name",
+            "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.", "INFO",
             "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
         checkConsoleStreamReinstallation();
 
@@ -243,6 +261,9 @@ public class ConsoleLangSelfTest {
         check("english PermissionsEx update-check notice is unchanged",
             "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
             "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
+        checkConsoleStream("English raw HaswellCore bootstrap output stays unprefixed",
+            "[HaswellCore] Running pre-launch tweaks",
+            "[HaswellCore] Running pre-launch tweaks");
         check("english registered dimension is unchanged",
             "[14:33:28] [INFO] Registered Dimension: 22",
             "[14:33:28] [INFO] Registered Dimension: 22");
@@ -315,6 +336,24 @@ public class ConsoleLangSelfTest {
         checkExact(name, new String(bytes.toByteArray(), StandardCharsets.UTF_8), expectedAnsi);
     }
 
+    private static void checkConsoleStreamHaswellCoreHeader(String name, String input,
+                                                             String level, String expectedBody) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PrintStream base = new PrintStream(bytes);
+        HaswellCoreConsoleStream stream = new HaswellCoreConsoleStream(base, "file.encoding");
+        stream.print(input);
+        stream.flush();
+        checkHaswellCoreConsoleHeader(name,
+            new String(bytes.toByteArray(), StandardCharsets.UTF_8), level, expectedBody);
+    }
+
+    private static void checkHaswellCoreConsoleHeader(String name, String actual,
+                                                       String level, String expectedBody) {
+        String regex = "\\[\\d{2}:\\d{2}:\\d{2}\\] "
+            + Pattern.quote("[" + level + "] " + expectedBody);
+        checkMatches(name, actual, regex);
+    }
+
     private static void checkConsoleStreamReinstallation() {
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
@@ -355,7 +394,7 @@ public class ConsoleLangSelfTest {
             HaswellCoreConsoleStream.install();
             reattachedInstallWasIdempotent = System.out == reattachedOut && System.err == reattachedErr;
             System.out.println("[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
-            System.err.println("[HaswellCore] Running pre-launch tweaks");
+            System.err.println("[HaswellCore] Console localization disabled: test");
             System.out.flush();
             System.err.flush();
             actualOut = new String(replacedOut.toByteArray(), StandardCharsets.UTF_8);
@@ -379,10 +418,10 @@ public class ConsoleLangSelfTest {
             String.valueOf(reattachedInstallWasIdempotent), "true");
         String esc = "\u001B";
         String lineSeparator = System.lineSeparator();
-        checkExact("reattached stdout still colors raw HaswellCore lines", actualOut,
-            "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml." + lineSeparator);
-        checkExact("reattached stderr still translates and colors HaswellCore lines", actualErr,
-            "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Выполняю твики перед запуском" + lineSeparator);
+        checkHaswellCoreConsoleHeader("reattached stdout gets timestamp, INFO, and blue name", actualOut,
+            "INFO", "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml." + lineSeparator);
+        checkHaswellCoreConsoleHeader("reattached stderr gets timestamp, ERROR, and blue name", actualErr,
+            "ОШИБКА", "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Console localization disabled: test" + lineSeparator);
     }
 
     private static PrintStream utf8PrintStream(ByteArrayOutputStream bytes) {
@@ -412,6 +451,20 @@ public class ConsoleLangSelfTest {
             System.out.println("  actual:   " + show(actual));
             System.out.println("::error title=ConsoleLangSelfTest::" + name + ": expected ["
                 + show(expected) + "], actual [" + show(actual) + "]");
+        }
+    }
+
+    private static void checkMatches(String name, String actual, String regex) {
+        cases++;
+        if (Pattern.matches(regex, actual)) {
+            System.out.println("PASS " + name);
+        } else {
+            failures++;
+            System.out.println("FAIL " + name);
+            System.out.println("  expected regex: " + show(regex));
+            System.out.println("  actual:          " + show(actual));
+            System.out.println("::error title=ConsoleLangSelfTest::" + name + ": expected regex ["
+                + show(regex) + "], actual [" + show(actual) + "]");
         }
     }
 
