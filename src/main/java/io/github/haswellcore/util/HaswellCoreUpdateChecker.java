@@ -58,8 +58,9 @@ public final class HaswellCoreUpdateChecker {
             String latestTag = HaswellCoreUpdatePolicy.latestReleaseTagFromUrl(
                     connection.getURL().toExternalForm());
             if (latestTag != null && HaswellCoreUpdatePolicy.isUpdateAvailable(currentVersion, latestTag)) {
-                System.out.println("[HaswellCore] Update available: " + latestTag + " (current: "
-                        + currentVersion + "). Visit " + RELEASES_URL);
+                String currentRelease = "HaswellCore-v" + HaswellCoreUpdatePolicy.releaseNumber(currentVersion);
+                System.out.println("[HaswellCore] Update available: HaswellCore-" + latestTag
+                        + " (current: " + currentRelease + "). Visit " + RELEASES_URL);
             }
         } catch (IOException ignored) {
             // Update checks are informational. GitHub/network failures must never affect server startup.

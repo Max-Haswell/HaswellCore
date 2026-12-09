@@ -100,7 +100,7 @@ public final class HaswellCoreLang {
     private static final Pattern TIMESTAMPED_HASWELLCORE_HEAD = Pattern.compile(
         "^(\\[\\d{2}:\\d{2}:\\d{2}\\] )(?=\\[HaswellCore\\])");
     private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
-    private static final String HASWELLCORE_RU_PREFIX = "[§9HaswellCore§r]";
+    private static final String HASWELLCORE_RU_PREFIX = "§9[HaswellCore]§r";
     private static final Pattern SHORT_FORMAT_LEVEL = Pattern.compile(
         "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
     private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(
@@ -215,7 +215,7 @@ public final class HaswellCoreLang {
                 return localizeConsoleHead(head, true) + modRejection;
             }
             if (haswellCoreMessage) {
-                head = localizeHaswellCoreHead(head, unformattedMessage);
+                head = localizeHaswellCoreHead(head);
             } else {
                 boolean pluginDisabling = PLUGIN_DISABLING_MESSAGE.matcher(unformattedMessage).matches();
                 head = localizeConsoleHead(head, pluginDisabling);
@@ -305,20 +305,17 @@ public final class HaswellCoreLang {
         return head;
     }
 
-    private static String localizeHaswellCoreHead(String head, String message) {
-        // This handles explicitly leveled log4j/raw lines; direct System.out HaswellCore
-        // diagnostics omit their default INFO token earlier in HaswellCoreConsoleStream.
-        // The affinity opt-out also omits INFO when it arrives with an explicit level.
-        if ("[HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml".equals(message)) {
-            Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
-            if (shortLevel.matches() && "INFO".equals(shortLevel.group(2))) {
-                return timestampOnlyHead(head);
-            }
+    private static String localizeHaswellCoreHead(String head) {
+        // The [HaswellCore] tag already identifies the source, so an INFO token is redundant
+        // on every HaswellCore message. Keep WARN/ERROR/FATAL and other explicit levels.
+        Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
+        if (shortLevel.matches() && "INFO".equals(shortLevel.group(2))) {
+            return timestampOnlyHead(head);
+        }
 
-            Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
-            if (legacyLevel.matches() && "INFO".equals(legacyLevel.group(3))) {
-                return timestampOnlyHead(head);
-            }
+        Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
+        if (legacyLevel.matches() && "INFO".equals(legacyLevel.group(3))) {
+            return timestampOnlyHead(head);
         }
         return localizeConsoleHead(head, false);
     }
