@@ -98,6 +98,7 @@ public final class HaswellCoreLang {
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
     private static final Pattern CONSOLE_TIMESTAMP = Pattern.compile("^(\\[[^\\]]*\\])");
     private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
+    private static final String HASWELLCORE_RU_PREFIX = "[§9HaswellCore§r]";
     private static final Pattern SHORT_FORMAT_LEVEL = Pattern.compile(
         "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
     private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(
@@ -319,7 +320,7 @@ public final class HaswellCoreLang {
         if (prefix < 0) {
             return line;
         }
-        return line.substring(0, prefix) + "§9" + HASWELLCORE_PREFIX + "§r"
+        return line.substring(0, prefix) + HASWELLCORE_RU_PREFIX
             + line.substring(prefix + HASWELLCORE_PREFIX.length());
     }
 
