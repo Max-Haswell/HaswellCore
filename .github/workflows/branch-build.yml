@@ -806,8 +806,6 @@ jobs:
         # Body layout: numbered change table, Russian-console instructions, and offline-launch
         # instructions. The compatibility matrix remains in the docs and README, not release notes.
         body: |
-          Автоматическая сборка ядра HaswellCore.
-
           ## Внесённые изменения
           Нумерованная сводка с типом и описанием; описание включает детали из тела коммита и ссылку на него:
 
