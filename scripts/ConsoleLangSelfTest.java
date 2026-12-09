@@ -54,7 +54,7 @@ public class ConsoleLangSelfTest {
         // 4. Bootstrap line: single bracket group, no head split, whole-line rule.
         check("bootstrap line",
             "[HaswellCore] Running pre-launch tweaks",
-            "[HaswellCore] Выполняю твики перед запуском");
+            "§9[HaswellCore]§r Выполняю твики перед запуском");
 
         // 5. FML TracingPrintStream decoration is stripped before matching.
         check("source decoration stripped",
@@ -69,16 +69,16 @@ public class ConsoleLangSelfTest {
         // 7. Missing/corrupt runtime libraries must point at the archive, not a network fallback.
         check("offline library validation message",
             "[HaswellCore] Server libraries are missing or failed checksum verification. Automatic downloads are disabled.",
-            "[HaswellCore] Библиотеки сервера отсутствуют или не прошли проверку контрольных сумм. Автоматическое скачивание отключено.");
+            "§9[HaswellCore]§r Библиотеки сервера отсутствуют или не прошли проверку контрольных сумм. Автоматическое скачивание отключено.");
         check("offline library problem detail",
             "[HaswellCore] Library issue: missing JAR: example:library:1.0",
-            "[HaswellCore] Проблема с библиотекой: missing JAR: example:library:1.0");
+            "§9[HaswellCore]§r Проблема с библиотекой: missing JAR: example:library:1.0");
         check("offline archive instruction",
             "[HaswellCore] Download the matching HaswellCore-libraries.zip and extract it beside the server jar; it must create a libraries folder there.",
-            "[HaswellCore] Скачайте архив HaswellCore-libraries.zip той же версии и распакуйте рядом с jar сервера; внутри должна появиться папка libraries.");
+            "§9[HaswellCore]§r Скачайте архив HaswellCore-libraries.zip той же версии и распакуйте рядом с jar сервера; внутри должна появиться папка libraries.");
         check("deferred library archive instruction",
             "[HaswellCore] example:library:1.0 is missing from /server/libraries/example/library/1.0/example-library-1.0.jar and will not be available. Extract HaswellCore-libraries.zip for this release next to the server jar.",
-            "[HaswellCore] example:library:1.0 отсутствует в /server/libraries/example/library/1.0/example-library-1.0.jar и будет недоступна. Распакуйте HaswellCore-libraries.zip этой версии рядом с jar сервера.");
+            "§9[HaswellCore]§r example:library:1.0 отсутствует в /server/libraries/example/library/1.0/example-library-1.0.jar и будет недоступна. Распакуйте HaswellCore-libraries.zip этой версии рядом с jar сервера.");
 
         // 11-14. Minecraft achievement notices ignore formatting codes for matching,
         // translate the announcement and use the local title table when available.
@@ -133,12 +133,21 @@ public class ConsoleLangSelfTest {
         check("plugin loading message translated",
             "[14:33:26] [INFO] Loading PermissionsEx v1.23.42",
             "[14:33:26] [INFO] Загрузка PermissionsEx v1.23.42");
+        check("plugin enabling message translated",
+            "[15:25:34] [INFO] Enabling LWC v4.5.92",
+            "[15:25:34] [INFO] Включение LWC v4.5.92");
         check("plugin disabling message translated as a warning",
             "[14:33:27] [INFO] Disabling LWC v4.5.89",
             "[14:33:27] [ПРЕДУПРЕЖДЕНИЕ] Отключение LWC v4.5.89");
-        check("PermissionsEx updater notice translated",
-            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
-            "[14:33:26] [INFO] [HaswellCore] Перед инициализацией плагина отключено автообновление PermissionsEx; чтобы включить его, установите haswell.plugins.disablePermissionsExUpdater=false и updater=true.");
+        check("PermissionsEx update-check notice is translated without INFO and in blue",
+            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
+            "[14:33:26] §9[HaswellCore]§r Перед инициализацией плагина отключена автопроверка обновлений PermissionsEx; чтобы включить её, установите haswell.plugins.disablePermissionsExUpdater=false и updater=true.");
+        check("HaswellCore diagnostic omits INFO and colors its tag blue",
+            "[15:25:11] [INFO] [HaswellCore] LoaderFix: proxy installed",
+            "[15:25:11] §9[HaswellCore]§r LoaderFix: proxy installed");
+        check("Hodgepodge diagnostic keeps its timestamp and message",
+            "[15:26:48] [INFO] [HaswellCore] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.",
+            "[15:26:48] §9[HaswellCore]§r Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.");
         check("registered dimension message translated",
             "[14:33:28] [INFO] Registered Dimension: 22",
             "[14:33:28] [INFO] Зарегистрировано измерение: 22");
@@ -171,6 +180,9 @@ public class ConsoleLangSelfTest {
         checkExact("Minecraft color codes render as ANSI",
             HaswellCoreLang.renderMinecraftFormattingCodes("§6gold§r"),
             esc + "[0;33mgold" + esc + "[0m");
+        checkExact("HaswellCore tag renders blue",
+            HaswellCoreLang.renderMinecraftFormattingCodes("§9[HaswellCore]§r"),
+            esc + "[0;94m[HaswellCore]" + esc + "[0m");
 
         // English and the unset default keep these messages unchanged.
         System.setProperty("haswellcore.language", "en");
@@ -198,12 +210,15 @@ public class ConsoleLangSelfTest {
         check("english plugin loading is unchanged",
             "[14:33:26] [INFO] Loading PermissionsEx v1.23.42",
             "[14:33:26] [INFO] Loading PermissionsEx v1.23.42");
+        check("english plugin enabling is unchanged",
+            "[15:25:34] [INFO] Enabling LWC v4.5.92",
+            "[15:25:34] [INFO] Enabling LWC v4.5.92");
         check("english plugin disabling keeps its original level",
             "[14:33:27] [INFO] Disabling LWC v4.5.89",
             "[14:33:27] [INFO] Disabling LWC v4.5.89");
-        check("english PermissionsEx updater notice is unchanged",
-            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
-            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
+        check("english PermissionsEx update-check notice is unchanged",
+            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
+            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
         check("english registered dimension is unchanged",
             "[14:33:28] [INFO] Registered Dimension: 22",
             "[14:33:28] [INFO] Registered Dimension: 22");
@@ -220,7 +235,7 @@ public class ConsoleLangSelfTest {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 50 cases passed");
+        System.out.println("ConsoleLangSelfTest: all 55 cases passed");
     }
 
     private static void prepareLocalizationFixtures() {

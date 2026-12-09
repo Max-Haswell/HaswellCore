@@ -385,7 +385,7 @@ public final class CraftServer implements Server {
             }
             pluginConfig.set("updater", false);
             javaPlugin.saveConfig();
-            logger.info("[HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
+            logger.info("[HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
         } catch (Throwable t) {
             logger.log(Level.WARNING, "[HaswellCore] Could not prepare the PermissionsEx updater setting; its own updater may still run.", t);
         }

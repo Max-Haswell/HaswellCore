@@ -96,6 +96,8 @@ public final class HaswellCoreLang {
      */
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
+    private static final Pattern CONSOLE_TIMESTAMP = Pattern.compile("^(\\[[^\\]]*\\])");
+    private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
     private static final Pattern SHORT_FORMAT_LEVEL = Pattern.compile(
         "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
     private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(
@@ -193,20 +195,27 @@ public final class HaswellCoreLang {
         }
         message = stripSourceDecoration(message);
         String unformattedMessage = MINECRAFT_FORMATTING_CODE.matcher(message).replaceAll("");
+        boolean haswellCoreMessage = "ru".equals(language)
+            && unformattedMessage.startsWith(HASWELLCORE_PREFIX);
         if ("ru".equals(language)) {
             String modRejection = translateFmlModRejection(unformattedMessage);
             if (modRejection != null) {
                 return localizeConsoleHead(head, true) + modRejection;
             }
-            boolean pluginDisabling = PLUGIN_DISABLING_MESSAGE.matcher(unformattedMessage).matches();
-            head = localizeConsoleHead(head, pluginDisabling);
+            if (haswellCoreMessage) {
+                head = localizeHaswellCoreHead(head);
+            } else {
+                boolean pluginDisabling = PLUGIN_DISABLING_MESSAGE.matcher(unformattedMessage).matches();
+                head = localizeConsoleHead(head, pluginDisabling);
+            }
             String achievement = translateAchievementAnnouncement(unformattedMessage);
             if (achievement != null) {
-                return head + achievement;
+                return formatHaswellCoreLine(head + achievement, haswellCoreMessage);
             }
             String giveSuccess = translateGiveSuccess(unformattedMessage);
             if (giveSuccess != null) {
-                return head + preserveLeadingFormattingCodes(message, giveSuccess);
+                return formatHaswellCoreLine(
+                    head + preserveLeadingFormattingCodes(message, giveSuccess), haswellCoreMessage);
             }
         }
         for (Rule rule : rules) {
@@ -218,12 +227,12 @@ public final class HaswellCoreLang {
                 }
             }
             if (translated != null) {
-                return head + translated;
+                return formatHaswellCoreLine(head + translated, haswellCoreMessage);
             }
         }
         // Unrecognised lines keep their text but still lose the decoration: the
         // console is meant to read as a clean message feed, the file keeps the detail.
-        return head + message;
+        return formatHaswellCoreLine(head + message, haswellCoreMessage);
     }
 
     private static String translateAchievementAnnouncement(String message) {
@@ -282,6 +291,36 @@ public final class HaswellCoreLang {
             return legacyLevel.group(1) + decorations + localizeSeverity(severity) + legacyLevel.group(4);
         }
         return head;
+    }
+
+    private static String localizeHaswellCoreHead(String head) {
+        Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
+        if (shortLevel.matches() && "INFO".equals(shortLevel.group(2))) {
+            return timestampOnlyHead(head);
+        }
+
+        Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
+        if (legacyLevel.matches() && "INFO".equals(legacyLevel.group(3))) {
+            return timestampOnlyHead(head);
+        }
+        return localizeConsoleHead(head, false);
+    }
+
+    private static String timestampOnlyHead(String head) {
+        Matcher timestamp = CONSOLE_TIMESTAMP.matcher(head);
+        return timestamp.find() ? timestamp.group(1) + " " : head;
+    }
+
+    private static String formatHaswellCoreLine(String line, boolean haswellCoreMessage) {
+        if (!haswellCoreMessage) {
+            return line;
+        }
+        int prefix = line.indexOf(HASWELLCORE_PREFIX);
+        if (prefix < 0) {
+            return line;
+        }
+        return line.substring(0, prefix) + "§9" + HASWELLCORE_PREFIX + "§r"
+            + line.substring(prefix + HASWELLCORE_PREFIX.length());
     }
 
     private static String colorWarningYellow(String decorations) {
