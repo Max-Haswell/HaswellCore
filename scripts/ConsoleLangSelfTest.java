@@ -242,6 +242,8 @@ public class ConsoleLangSelfTest {
             System.out.println("FAIL " + name);
             System.out.println("  expected: " + show(expected));
             System.out.println("  actual:   " + show(actual));
+            System.out.println("::error title=ConsoleLangSelfTest::" + name + ": expected ["
+                + show(expected) + "], actual [" + show(actual) + "]");
         }
     }
 
