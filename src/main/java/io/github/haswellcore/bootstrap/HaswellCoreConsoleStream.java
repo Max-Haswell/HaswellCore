@@ -7,6 +7,8 @@ import java.nio.charset.Charset;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * {@link PrintStream} that translates completed console lines through
@@ -16,14 +18,20 @@ import java.util.Locale;
  * every log line (FML, Forge, Bukkit, HaswellCore bootstrap) flows through it. Bytes are
  * buffered until a newline, decoded with the stream's own charset, translated, converted
  * from Minecraft section-sign formatting to ANSI, and re-encoded - which keeps the console
- * code page handling of Java 8 intact. Unknown text passes through unchanged; raw HaswellCore
- * bootstrap lines get a timestamp/level header in Russian mode, and recognized formatting codes
- * are rendered for the terminal (the file appenders keep the originals).</p>
+ * code page handling of Java 8 intact. In Russian mode, HaswellCore's raw diagnostics and
+ * third-party lines that carry an explicit severity get a timestamp; unheaded third-party lines
+ * pass through unchanged so their severity is never guessed. Recognized formatting codes are
+ * rendered for the terminal (the file appenders keep the originals).</p>
  */
 public class HaswellCoreConsoleStream extends PrintStream {
 
     private static final DateTimeFormatter RAW_HASWELLCORE_TIMESTAMP =
         DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
+    private static final Pattern EXISTING_CONSOLE_TIMESTAMP =
+        Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
+    private static final Pattern RAW_LEVEL_PREFIX = Pattern.compile(
+        "^\\[(?:\\u001B\\[[0-9;]*[A-Za-z])*(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)"
+            + "(?:\\u001B\\[[0-9;]*[A-Za-z])*\\]\\s+");
 
     // Grows on demand: a line must never be split mid-way, because the downstream ANSI
     // parser (jansi) loses its state machine on a partial escape sequence and log4j2 then
@@ -32,13 +40,13 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private byte[] pending = new byte[8192];
     private int pendingLength = 0;
     private final Charset charset;
-    private final String rawHaswellCoreLevel;
+    private final String rawDefaultLevel;
 
     public HaswellCoreConsoleStream(PrintStream base, String encodingProperty) {
         this(base, encodingProperty, "INFO");
     }
 
-    private HaswellCoreConsoleStream(PrintStream base, String encodingProperty, String rawHaswellCoreLevel) {
+    private HaswellCoreConsoleStream(PrintStream base, String encodingProperty, String rawDefaultLevel) {
         // No-encoding PrintStream: bytes pass through untouched, which is exactly what a
         // translating wrapper wants - the charset field below drives our own decode/encode
         // of whole lines. (PrintStream(OutputStream, boolean, String) throws the checked
@@ -46,7 +54,7 @@ public class HaswellCoreConsoleStream extends PrintStream {
         // while this class is loaded by the Java 8 bootstrap.)
         super(base, true);
         this.charset = Charset.forName(resolveCharset(encodingProperty));
-        this.rawHaswellCoreLevel = rawHaswellCoreLevel;
+        this.rawDefaultLevel = rawDefaultLevel;
     }
 
     /**
@@ -121,15 +129,43 @@ public class HaswellCoreConsoleStream extends PrintStream {
      */
     private static final int BASE_WRITE_CHUNK = 4096;
 
-    private String addHeaderToRawHaswellCoreLine(String line) {
-        // These early diagnostics use System.out directly, before a Log4j logger exists.
-        // Give only HaswellCore's unstructured lines a timestamp/level in Russian mode;
-        // leave third-party stdout and the English console untouched.
-        if (!"ru".equals(HaswellCoreLang.language()) || !line.startsWith("[HaswellCore]")) {
+    private String addHeaderToRawConsoleLine(String line) {
+        // HaswellCore's own direct println diagnostics have a known source and an established
+        // stdout/stderr level. For third-party output, add a header only when it carries an
+        // explicit severity; never guess INFO/ERROR from the stream or the message text.
+        if (!"ru".equals(HaswellCoreLang.language()) || line.trim().isEmpty()
+            || EXISTING_CONSOLE_TIMESTAMP.matcher(line).lookingAt()) {
             return line;
         }
+        String level;
+        if (line.startsWith("[HaswellCore]")) {
+            level = rawDefaultLevel;
+        } else {
+            Matcher explicitLevel = RAW_LEVEL_PREFIX.matcher(line);
+            if (!explicitLevel.lookingAt()) {
+                return line;
+            }
+            level = explicitLevel.group(1);
+            line = line.substring(explicitLevel.end());
+        }
         String timestamp = RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now());
-        return "[" + timestamp + "] [" + rawHaswellCoreLevel + "] " + line;
+        return "[" + timestamp + "] [" + colorConsoleLevel(level) + "] " + line;
+    }
+
+    private static String colorConsoleLevel(String level) {
+        String color;
+        if ("WARN".equals(level)) {
+            color = "33";
+        } else if ("ERROR".equals(level) || "FATAL".equals(level)) {
+            color = "31";
+        } else if ("DEBUG".equals(level)) {
+            color = "36";
+        } else if ("TRACE".equals(level)) {
+            color = "37";
+        } else {
+            color = "32";
+        }
+        return "\u001B[39m\u001B[1;" + color + "m" + level + "\u001B[39m";
     }
 
     private void flushPending() {
@@ -161,7 +197,7 @@ public class HaswellCoreConsoleStream extends PrintStream {
                 terminator = "\r\n";
             }
         }
-        text = addHeaderToRawHaswellCoreLine(text);
+        text = addHeaderToRawConsoleLine(text);
         String translated;
         try {
             translated = HaswellCoreLang.translateConsoleLine(text);

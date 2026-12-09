@@ -96,6 +96,7 @@ public final class HaswellCoreLang {
      */
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
+    private static final Pattern CONSOLE_TIMESTAMP = Pattern.compile("^(\\[\\d{2}:\\d{2}:\\d{2}\\])");
     private static final Pattern TIMESTAMPED_HASWELLCORE_HEAD = Pattern.compile(
         "^(\\[\\d{2}:\\d{2}:\\d{2}\\] )(?=\\[HaswellCore\\])");
     private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
@@ -214,7 +215,7 @@ public final class HaswellCoreLang {
                 return localizeConsoleHead(head, true) + modRejection;
             }
             if (haswellCoreMessage) {
-                head = localizeHaswellCoreHead(head);
+                head = localizeHaswellCoreHead(head, unformattedMessage);
             } else {
                 boolean pluginDisabling = PLUGIN_DISABLING_MESSAGE.matcher(unformattedMessage).matches();
                 head = localizeConsoleHead(head, pluginDisabling);
@@ -304,10 +305,26 @@ public final class HaswellCoreLang {
         return head;
     }
 
-    private static String localizeHaswellCoreHead(String head) {
-        // Keep the timestamp and severity emitted by Log4j. Replacing INFO with the
-        // HaswellCore tag made these lines look like a different format.
+    private static String localizeHaswellCoreHead(String head, String message) {
+        // The affinity opt-out is explicitly required to use [time] [HaswellCore] without
+        // an INFO token. Keep the severity on every other timestamped HaswellCore diagnostic.
+        if ("[HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml".equals(message)) {
+            Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
+            if (shortLevel.matches() && "INFO".equals(shortLevel.group(2))) {
+                return timestampOnlyHead(head);
+            }
+
+            Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
+            if (legacyLevel.matches() && "INFO".equals(legacyLevel.group(3))) {
+                return timestampOnlyHead(head);
+            }
+        }
         return localizeConsoleHead(head, false);
+    }
+
+    private static String timestampOnlyHead(String head) {
+        Matcher timestamp = CONSOLE_TIMESTAMP.matcher(head);
+        return timestamp.find() ? timestamp.group(1) + " " : head;
     }
 
     private static String formatHaswellCoreLine(String line, boolean haswellCoreMessage) {

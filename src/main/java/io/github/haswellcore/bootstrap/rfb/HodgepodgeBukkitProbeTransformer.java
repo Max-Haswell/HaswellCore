@@ -163,19 +163,18 @@ public class HodgepodgeBukkitProbeTransformer implements RfbClassTransformer {
     }
 
     /**
-     * One INFO line proving the fix fired, so admins can tell "warning gone because neutralized"
-     * from "warning gone because the mod changed". Fetched lazily and best-effort: class
-     * transformation must never fail because of logging.
+     * One INFO line documenting that this specific HodgepodgeCore probe was rewritten. It does
+     * not claim that every Bukkit-related warning from every source is gone. Fetched lazily and
+     * best-effort: class transformation must never fail because of logging.
      */
     private static void logApplied() {
         try {
             // Wording note: the message must not quote the upstream warning text verbatim and
             // must carry the [HaswellCore] tag - ConsoleNoiseFilter never suppresses tagged
-            // lines, and it once ate this very proof line when it quoted the trigger phrase.
+            // lines, and it once ate this proof line when it quoted the trigger phrase.
             org.apache.logging.log4j.LogManager.getLogger("HaswellCore-Hodgepodge")
-                    .info("[HaswellCore] Neutralized Hodgepodge's false-alarm Bukkit probe in "
-                            + "HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so "
-                            + "the unsupported-configuration warning can no longer print.");
+                    .info("[HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; "
+                            + "its constructor will skip the false-positive Bukkit warning branch.");
         } catch (Throwable loggingUnavailable) {
             // log4j2 not usable at this point - the transformation itself is what matters.
         }
