@@ -1,7 +1,10 @@
 import cpw.mods.fml.common.registry.LanguageRegistry;
+import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
 import io.github.haswellcore.util.HaswellCoreLang;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +29,7 @@ import java.util.HashMap;
 public class ConsoleLangSelfTest {
 
     private static int failures = 0;
+    private static int cases = 0;
     private static Path localizationFixture;
 
     public static void main(String[] args) {
@@ -148,6 +152,19 @@ public class ConsoleLangSelfTest {
         check("Hodgepodge diagnostic keeps its timestamp and message",
             "[15:26:48] [INFO] [HaswellCore] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.",
             "[15:26:48] [§9HaswellCore§r] Neutralized Hodgepodge's false-alarm Bukkit probe in HodgepodgeCore - HaswellCore is a Bukkit/Forge hybrid by design, so the unsupported-configuration warning can no longer print.");
+        String loaderFixCandidate = "LoaderFix: candidate pro.gravit.launcher.request.Request: system=pro.gravit.launcher.request.Request @jar:file:/C:/Users/%d0%90%d0%b4%d0%bc%d0%b8%d0%bd%d0%b8%d1%81%d1%82%d1%80%d0%b0%d1%82%d0%be%d1%80/Desktop/TEST/ServerWrapper.jar!/pro/gravit/launcher/request/Request.class, game=pro.gravit.launcher.request.Request @jar:file:/C:/Users/%d0%90%d0%b4%d0%bc%d0%b8%d0%bd%d0%b8%d1%81%d1%82%d1%80%d0%b0%d1%82%d0%be%d1%80/Desktop/TEST/ServerWrapper.jar!/pro/gravit/launcher/request/Request.class, same=false";
+        check("long LoaderFix diagnostic keeps its name blue",
+            "[20:52:14] [INFO] [HaswellCore] " + loaderFixCandidate,
+            "[20:52:14] [§9HaswellCore§r] " + loaderFixCandidate);
+        check("LoaderFix service diagnostic keeps its name blue",
+            "[20:52:14] [INFO] [HaswellCore] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService",
+            "[20:52:14] [§9HaswellCore§r] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService");
+        check("config migration diagnostic keeps its name blue",
+            "[20:52:17] [INFO] [HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
+            "[20:52:17] [§9HaswellCore§r] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
+        check("affinity opt-out diagnostic is translated with a blue name",
+            "[20:52:41] [INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
+            "[20:52:41] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
         check("registered dimension message translated",
             "[14:33:28] [INFO] Registered Dimension: 22",
             "[14:33:28] [INFO] Зарегистрировано измерение: 22");
@@ -183,6 +200,12 @@ public class ConsoleLangSelfTest {
         checkExact("HaswellCore name renders blue with gray brackets",
             HaswellCoreLang.renderMinecraftFormattingCodes("[§9HaswellCore§r]"),
             "[" + esc + "[0;94mHaswellCore" + esc + "[0m]");
+        checkConsoleStream("console stream colors a HaswellCore diagnostic",
+            "[20:52:12] [INFO] [HaswellCore] LoaderFix: proxy installed",
+            "[20:52:12] [" + esc + "[0;94mHaswellCore" + esc + "[0m] LoaderFix: proxy installed");
+        checkConsoleStream("console stream colors a raw bootstrap line",
+            "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
+            "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
 
         // English and the unset default keep these messages unchanged.
         System.setProperty("haswellcore.language", "en");
@@ -235,7 +258,7 @@ public class ConsoleLangSelfTest {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 55 cases passed");
+        System.out.println("ConsoleLangSelfTest: all " + cases + " cases passed");
     }
 
     private static void prepareLocalizationFixtures() {
@@ -282,7 +305,17 @@ public class ConsoleLangSelfTest {
         checkExact(name, HaswellCoreLang.translateConsoleLine(input), expected);
     }
 
+    private static void checkConsoleStream(String name, String input, String expectedAnsi) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PrintStream base = new PrintStream(bytes);
+        HaswellCoreConsoleStream stream = new HaswellCoreConsoleStream(base, "file.encoding");
+        stream.print(input);
+        stream.flush();
+        checkExact(name, new String(bytes.toByteArray(), StandardCharsets.UTF_8), expectedAnsi);
+    }
+
     private static void checkExact(String name, String actual, String expected) {
+        cases++;
         if (expected.equals(actual)) {
             System.out.println("PASS " + name);
         } else {

@@ -11,6 +11,9 @@ public class HaswellCoremodHook {
     // Too lazy for a coremod
     public static void coremodHandleLaunch(File mcDir, LaunchClassLoader classLoader, FMLTweaker tweaker) {
         classLoader.addClassLoaderExclusion("io.github.haswellcore.bootstrap.");
+        // Some launchers replace System.out between ServerLaunchWrapper.main and the coremod
+        // phase. Reattach before HaswellCoreConfigs and LoaderFix emit their early diagnostics.
+        HaswellCoreConsoleStream.install();
         warnOnNonUtf8DefaultCharset();
         try {
             // Ensure our config is loaded way before everything that may need it

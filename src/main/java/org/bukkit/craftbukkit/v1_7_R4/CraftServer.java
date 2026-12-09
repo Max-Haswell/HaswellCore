@@ -10,6 +10,7 @@ import com.google.common.collect.MapMaker;
 import com.mojang.authlib.GameProfile;
 import cpw.mods.fml.common.FMLLog;
 import io.github.haswellcore.HaswellCoreConfigs;
+import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.PermissionsExUpdaterPolicy;
 import io.netty.buffer.ByteBuf;
@@ -339,6 +340,7 @@ public final class CraftServer implements Server {
     // HaswellCore end - crash-report rotation
 
     public void loadPlugins() {
+        HaswellCoreConsoleStream.install();
         pluginManager.registerInterface(JavaPluginLoader.class);
 
         File pluginFolder = (File) MinecraftServer.options.valueOf("plugins");

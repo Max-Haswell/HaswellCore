@@ -4,6 +4,7 @@ import com.gtnewhorizons.retrofuturabootstrap.api.PluginContext;
 import com.gtnewhorizons.retrofuturabootstrap.api.RfbClassTransformer;
 import com.gtnewhorizons.retrofuturabootstrap.api.RfbPlugin;
 import io.github.haswellcore.bootstrap.DeferredLibraries;
+import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
 import io.github.haswellcore.bootstrap.Lwjgl3ifyIntegration;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -11,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 public class HaswellCoreRfbPlugin implements RfbPlugin {
     @Override
     public void onConstruction(@NotNull PluginContext ctx) {
+        HaswellCoreConsoleStream.install();
         nameLaunchThreadMain();
         Lwjgl3ifyIntegration.registerExtensibleEnums();
         DeferredLibraries.attachSupported();

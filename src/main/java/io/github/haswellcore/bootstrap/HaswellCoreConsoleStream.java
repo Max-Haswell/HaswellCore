@@ -36,11 +36,19 @@ public class HaswellCoreConsoleStream extends PrintStream {
         this.charset = Charset.forName(resolveCharset(encodingProperty));
     }
 
-    /** Replaces {@code System.out}/{@code System.err}; never throws, never leaves a half-installed state. */
-    public static void install() {
+    /**
+     * Installs the translating streams, or reattaches them if a launcher replaced stdout/stderr
+     * after bootstrap. Safe to call at multiple startup boundaries; an already wrapped stream is
+     * never wrapped a second time.
+     */
+    public static synchronized void install() {
         try {
-            System.setOut(new HaswellCoreConsoleStream(System.out, "sun.stdout.encoding"));
-            System.setErr(new HaswellCoreConsoleStream(System.err, "sun.stderr.encoding"));
+            if (!(System.out instanceof HaswellCoreConsoleStream)) {
+                System.setOut(new HaswellCoreConsoleStream(System.out, "sun.stdout.encoding"));
+            }
+            if (!(System.err instanceof HaswellCoreConsoleStream)) {
+                System.setErr(new HaswellCoreConsoleStream(System.err, "sun.stderr.encoding"));
+            }
         } catch (Throwable t) {
             System.err.println("[HaswellCore] Console localization disabled: " + t);
         }
