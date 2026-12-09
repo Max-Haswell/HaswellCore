@@ -794,16 +794,6 @@ jobs:
           echo "$changelog"
           echo "CHANGELOG_EOF"
         } >> "$GITHUB_OUTPUT"
-        # Compatibility table (owner request): only its heading and rows are enclosed by
-        # release markers in docs/compatibility.md. Release bodies get this compact table;
-        # explanatory prose below it stays in the docs. Mirror table edits in README.md too.
-        {
-          echo "compat<<COMPAT_EOF"
-          sed -n '/<!-- release:start -->/,/<!-- release:end -->/p' docs/compatibility.md \
-            | sed '/<!-- release:/d'
-          echo "COMPAT_EOF"
-        } >> "$GITHUB_OUTPUT"
-
     - name: Create GitHub release
       uses: softprops/action-gh-release@v1
       with:
@@ -813,8 +803,8 @@ jobs:
         target_commitish: ${{ github.sha }}
         name: HaswellCore v${{ needs.build.outputs.version }}
         prerelease: false
-        # Body layout: numbered change table, compact compatibility table, Russian-console
-        # instructions and offline-launch instructions. GitHub shows tag, target and assets.
+        # Body layout: numbered change table, Russian-console instructions, and offline-launch
+        # instructions. The compatibility matrix remains in the docs and README, not release notes.
         body: |
           Автоматическая сборка ядра HaswellCore.
 
@@ -822,12 +812,6 @@ jobs:
           Нумерованная сводка с типом и описанием; описание включает детали из тела коммита и ссылку на него:
 
           ${{ steps.meta.outputs.changelog }}
-
-          ## Проверенная совместимость
-          Моды и плагины, проверенные на совместимость и стабильность с этим ядром (список
-          дополняется по мере проверки работы модов и плагинов на HaswellCore):
-
-          ${{ steps.meta.outputs.compat }}
 
           ## Русская консоль и русские конфиги
 
