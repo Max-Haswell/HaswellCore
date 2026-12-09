@@ -61,10 +61,10 @@ public class ConsoleLangSelfTest {
             "[11:23:31] [INFO] [net.minecraft.server.MinecraftServer:func_71218_q:123]: Preparing level \"world\"",
             "[11:23:31] [INFO] Подготовка уровня \"world\"");
 
-        // 6. Unknown line passes through untouched, ANSI head included.
-        check("unknown line untouched",
+        // 6. Unknown message passes through untouched, while the Russian warning level is localized.
+        check("unknown line keeps its message and localizes warning level",
             "[11:23:31] [" + esc + "[33mWARN" + esc + "[39m] Some line from a mod nobody translated",
-            "[11:23:31] [" + esc + "[33mWARN" + esc + "[39m] Some line from a mod nobody translated");
+            "[11:23:31] [" + esc + "[33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m] Some line from a mod nobody translated");
 
         // 7. Missing/corrupt runtime libraries must point at the archive, not a network fallback.
         check("offline library validation message",
