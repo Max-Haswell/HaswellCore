@@ -127,6 +127,24 @@ public class ConsoleLangSelfTest {
         check("multiple missing client mods use plural wording",
             "[14:02:32] [INFO] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}, FMLMod:gtnhlib{0.7.1}]",
             "[14:02:32] [ПРЕДУПРЕЖДЕНИЕ] На клиенте отсутствуют моды: Wanionlib-v1.11.0, Gtnhlib-v0.7.1");
+        check("promoted FML warning is yellow",
+            "[14:02:33] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}]",
+            "[14:02:33] [" + esc + "[39m" + esc + "[1;33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m] На клиенте отсутствует мод: Wanionlib-v1.11.0");
+        check("plugin loading message translated",
+            "[14:33:26] [INFO] Loading PermissionsEx v1.23.42",
+            "[14:33:26] [INFO] Загрузка PermissionsEx v1.23.42");
+        check("plugin disabling message translated as a warning",
+            "[14:33:27] [INFO] Disabling LWC v4.5.89",
+            "[14:33:27] [ПРЕДУПРЕЖДЕНИЕ] Отключение LWC v4.5.89");
+        check("PermissionsEx updater notice translated",
+            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
+            "[14:33:26] [INFO] [HaswellCore] Перед инициализацией плагина отключено автообновление PermissionsEx; чтобы включить его, установите haswell.plugins.disablePermissionsExUpdater=false и updater=true.");
+        check("registered dimension message translated",
+            "[14:33:28] [INFO] Registered Dimension: 22",
+            "[14:33:28] [INFO] Зарегистрировано измерение: 22");
+        check("two-part dimension loading message translated",
+            "[14:33:28] [INFO] Loading dimension 22 (DIM22)",
+            "[14:33:28] [INFO] Загрузка измерения 22 (DIM22)");
 
         // /give feedback translates the verb and uses explicit overrides for arbitrary
         // modded names when the mod does not ship a Russian language entry.
@@ -177,6 +195,21 @@ public class ConsoleLangSelfTest {
         check("english error severity is unchanged",
             "[13:39:02] [ERROR] Could not save world",
             "[13:39:02] [ERROR] Could not save world");
+        check("english plugin loading is unchanged",
+            "[14:33:26] [INFO] Loading PermissionsEx v1.23.42",
+            "[14:33:26] [INFO] Loading PermissionsEx v1.23.42");
+        check("english plugin disabling keeps its original level",
+            "[14:33:27] [INFO] Disabling LWC v4.5.89",
+            "[14:33:27] [INFO] Disabling LWC v4.5.89");
+        check("english PermissionsEx updater notice is unchanged",
+            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
+            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx updater before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
+        check("english registered dimension is unchanged",
+            "[14:33:28] [INFO] Registered Dimension: 22",
+            "[14:33:28] [INFO] Registered Dimension: 22");
+        check("english two-part dimension line is unchanged",
+            "[14:33:28] [INFO] Loading dimension 22 (DIM22)",
+            "[14:33:28] [INFO] Loading dimension 22 (DIM22)");
         System.clearProperty("haswellcore.language");
         check("unset language remains English",
             "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]",
@@ -187,7 +220,7 @@ public class ConsoleLangSelfTest {
             System.out.println("ConsoleLangSelfTest: " + failures + " case(s) FAILED");
             System.exit(1);
         }
-        System.out.println("ConsoleLangSelfTest: all 39 cases passed");
+        System.out.println("ConsoleLangSelfTest: all 50 cases passed");
     }
 
     private static void prepareLocalizationFixtures() {

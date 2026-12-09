@@ -100,6 +100,8 @@ public final class HaswellCoreLang {
         "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
     private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(
         "^(\\[[^\\]]*\\] \\[[^/\\]]*/)((?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\].*\\]: )$");
+    private static final Pattern ANSI_GREEN_FOREGROUND = Pattern.compile(
+        "(\\u001B\\[(?:[0-9]+;)*)((?:32|92))(m)");
 
     private static final Pattern MINECRAFT_FORMATTING_CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
     private static final Pattern BRACKETED_ACHIEVEMENT = Pattern.compile(
@@ -114,6 +116,8 @@ public final class HaswellCoreLang {
         "^(.+) lost connection: Mod rejections \\[(.+)\\]$");
     private static final Pattern FML_MOD_DESCRIPTOR = Pattern.compile(
         "FMLMod:([^,\\s\\[\\]{}]+)\\{([^{}]*)\\}");
+    private static final Pattern PLUGIN_DISABLING_MESSAGE = Pattern.compile(
+        "^Disabling .+ v\\S+$");
     private static final Pattern LEADING_MINECRAFT_FORMATTING_CODES = Pattern.compile(
         "^(?:§[0-9a-fk-or])+", Pattern.CASE_INSENSITIVE);
     private static final String MINECRAFT_COLOR_DIGITS = "0123456789abcdef";
@@ -194,7 +198,8 @@ public final class HaswellCoreLang {
             if (modRejection != null) {
                 return localizeConsoleHead(head, true) + modRejection;
             }
-            head = localizeConsoleHead(head, false);
+            boolean pluginDisabling = PLUGIN_DISABLING_MESSAGE.matcher(unformattedMessage).matches();
+            head = localizeConsoleHead(head, pluginDisabling);
             String achievement = translateAchievementAnnouncement(unformattedMessage);
             if (achievement != null) {
                 return head + achievement;
@@ -257,22 +262,41 @@ public final class HaswellCoreLang {
     private static String localizeConsoleHead(String head, boolean promoteInfoToWarning) {
         Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
         if (shortLevel.matches()) {
-            return shortLevel.group(1) + localizeSeverity(shortLevel.group(2), promoteInfoToWarning)
-                + shortLevel.group(3);
+            String severity = shortLevel.group(2);
+            String decorations = shortLevel.group(1);
+            if (promoteInfoToWarning && "INFO".equals(severity)) {
+                severity = "WARN";
+                decorations = colorWarningYellow(decorations);
+            }
+            return decorations + localizeSeverity(severity) + shortLevel.group(3);
         }
 
         Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
         if (legacyLevel.matches()) {
-            return legacyLevel.group(1) + legacyLevel.group(2)
-                + localizeSeverity(legacyLevel.group(3), promoteInfoToWarning) + legacyLevel.group(4);
+            String severity = legacyLevel.group(3);
+            String decorations = legacyLevel.group(2);
+            if (promoteInfoToWarning && "INFO".equals(severity)) {
+                severity = "WARN";
+                decorations = colorWarningYellow(decorations);
+            }
+            return legacyLevel.group(1) + decorations + localizeSeverity(severity) + legacyLevel.group(4);
         }
         return head;
     }
 
-    private static String localizeSeverity(String severity, boolean promoteInfoToWarning) {
-        if (promoteInfoToWarning && "INFO".equals(severity)) {
-            severity = "WARN";
+    private static String colorWarningYellow(String decorations) {
+        Matcher matcher = ANSI_GREEN_FOREGROUND.matcher(decorations);
+        StringBuffer yellow = new StringBuffer(decorations.length());
+        while (matcher.find()) {
+            String color = "32".equals(matcher.group(2)) ? "33" : "93";
+            matcher.appendReplacement(yellow, Matcher.quoteReplacement(
+                matcher.group(1) + color + matcher.group(3)));
         }
+        matcher.appendTail(yellow);
+        return yellow.toString();
+    }
+
+    private static String localizeSeverity(String severity) {
         if ("WARN".equals(severity)) {
             return "ПРЕДУПРЕЖДЕНИЕ";
         }
