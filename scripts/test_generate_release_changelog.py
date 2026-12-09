@@ -85,12 +85,12 @@ class ReleaseChangelogTests(unittest.TestCase):
             commits,
             "https://github.com/example/project",
             1,
-            "HaswellCore-v104",
+            "v104",
         )
 
         self.assertIn("| … | Изменено | Скрыто коммитов: 1.", output)
         self.assertIn(
-            "[Полное сравнение](https://github.com/example/project/compare/HaswellCore-v104...HEAD)",
+            "[Полное сравнение](https://github.com/example/project/compare/v104...HEAD)",
             output,
         )
 

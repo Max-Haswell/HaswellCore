@@ -80,5 +80,5 @@ EventHelper, а не я.
 * Документация ядра: `docs/gravitlauncher.ru.md` (GravitLauncher/AuthLib/целостность библиотек),
   `docs/localization.md` (русская консоль), `docs/offline-libraries.ru.md` (офлайн-архив),
   `docs/roadmap.md` (HC-01…HC-10 и план).
-* Релизы: `https://github.com/Max-Haswell/Crucible-Haswell/releases` (каждый виток = тег
-  `HaswellCore-vNNN` + assets с jar; прежние теги остаются историческими git-ссылками).
+* Релизы: `https://github.com/Max-Haswell/Crucible-Haswell/releases` (каждый выпуск = тег
+  `vN` + assets с jar; нумерация сохранена, GitHub-релизы и вложения не пересоздавались).

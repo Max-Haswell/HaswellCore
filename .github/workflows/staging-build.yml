@@ -77,19 +77,11 @@ jobs:
         # table renderer, including detailed commit bodies and links to the full commits.
         base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
         max_commits=60
-        prev=$({ git ls-remote --tags origin 'refs/tags/HaswellCore-v*'; git ls-remote --tags origin 'refs/tags/haswellcore-v*'; git ls-remote --tags origin 'refs/tags/haswell-v*'; } \
-          | sed -nE 's#.*refs/tags/(HaswellCore|haswellcore|haswell)-v([0-9]+)$#\2#p' | sort -n | tail -n 1 | sed -E 's/^0*([0-9])/\1/')
+        prev=$(git ls-remote --tags origin 'refs/tags/v*' \
+          | sed -nE 's#.*refs/tags/v([0-9]+)$#\1#p' | sort -n | tail -n 1)
         changelog=""
         if [ -n "$prev" ]; then
-          # Prefer the normalized tag; retain fallbacks for historical lowercase tags.
-          prevTag=$(printf 'HaswellCore-v%03d' "$prev")
-          if ! git ls-remote --tags origin "refs/tags/$prevTag" | grep -q .; then
-            if git ls-remote --tags origin "refs/tags/haswellcore-v${prev}" | grep -q .; then
-              prevTag="haswellcore-v${prev}"
-            else
-              prevTag="haswell-v${prev}"
-            fi
-          fi
+          prevTag="v${prev}"
           git fetch --quiet origin "refs/tags/${prevTag}:refs/tags/${prevTag}" 2>/dev/null || true
           if git rev-parse --verify "${prevTag}^{commit}" >/dev/null 2>&1; then
             changelog=$(python3 scripts/generate-release-changelog.py \
