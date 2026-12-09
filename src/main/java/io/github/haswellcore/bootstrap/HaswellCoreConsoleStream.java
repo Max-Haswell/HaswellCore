@@ -18,10 +18,10 @@ import java.util.regex.Pattern;
  * every log line (FML, Forge, Bukkit, HaswellCore bootstrap) flows through it. Bytes are
  * buffered until a newline, decoded with the stream's own charset, translated, converted
  * from Minecraft section-sign formatting to ANSI, and re-encoded - which keeps the console
- * code page handling of Java 8 intact. In Russian mode, HaswellCore's raw diagnostics and
- * third-party lines that carry an explicit severity get a timestamp; unheaded third-party lines
- * pass through unchanged so their severity is never guessed. Recognized formatting codes are
- * rendered for the terminal (the file appenders keep the originals).</p>
+ * code page handling of Java 8 intact. In Russian mode, direct HaswellCore stdout diagnostics
+ * get a timestamp without a redundant default INFO token; stderr keeps its ERROR level, and
+ * third-party lines are headed only when they carry an explicit severity. Unheaded third-party
+ * lines pass through unchanged so their severity is never guessed. File logs keep the originals.</p>
  */
 public class HaswellCoreConsoleStream extends PrintStream {
 
@@ -130,15 +130,21 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private static final int BASE_WRITE_CHUNK = 4096;
 
     private String addHeaderToRawConsoleLine(String line) {
-        // HaswellCore's own direct println diagnostics have a known source and an established
-        // stdout/stderr level. For third-party output, add a header only when it carries an
-        // explicit severity; never guess INFO/ERROR from the stream or the message text.
+        // HaswellCore's direct stdout lines already carry a tag, so omit the redundant INFO;
+        // its direct stderr lines retain the known ERROR level. For third-party output, add a
+        // header only when it carries an explicit severity; never guess from stream or message.
         if (!"ru".equals(HaswellCoreLang.language()) || line.trim().isEmpty()
             || EXISTING_CONSOLE_TIMESTAMP.matcher(line).lookingAt()) {
             return line;
         }
         String level;
         if (line.startsWith("[HaswellCore]")) {
+            if ("INFO".equals(rawDefaultLevel)) {
+                // The tag already identifies this as a HaswellCore diagnostic; the default INFO
+                // token adds no useful information. Keep explicitly supplied levels, and retain
+                // ERROR for raw stderr lines below.
+                return "[" + RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now()) + "] " + line;
+            }
             level = rawDefaultLevel;
         } else {
             Matcher explicitLevel = RAW_LEVEL_PREFIX.matcher(line);

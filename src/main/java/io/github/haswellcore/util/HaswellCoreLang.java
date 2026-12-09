@@ -306,8 +306,9 @@ public final class HaswellCoreLang {
     }
 
     private static String localizeHaswellCoreHead(String head, String message) {
-        // The affinity opt-out is explicitly required to use [time] [HaswellCore] without
-        // an INFO token. Keep the severity on every other timestamped HaswellCore diagnostic.
+        // This handles explicitly leveled log4j/raw lines; direct System.out HaswellCore
+        // diagnostics omit their default INFO token earlier in HaswellCoreConsoleStream.
+        // The affinity opt-out also omits INFO when it arrives with an explicit level.
         if ("[HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml".equals(message)) {
             Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
             if (shortLevel.matches() && "INFO".equals(shortLevel.group(2))) {

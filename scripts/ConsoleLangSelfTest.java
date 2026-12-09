@@ -233,9 +233,12 @@ public class ConsoleLangSelfTest {
             "[DEBUG] Parsing hooks container galaxyspace.core.hooklib.minecraft.SecondaryTransformerHook",
             esc + "[39m" + esc + "[1;36mDEBUG" + esc + "[39m",
             "Parsing hooks container galaxyspace.core.hooklib.minecraft.SecondaryTransformerHook");
-        checkConsoleStreamHaswellCoreHeader("raw HaswellCore stdout gets timestamp, INFO, and blue name",
+        checkConsoleStreamHaswellCoreHeader("raw HaswellCore stdout gets timestamp and blue name without INFO",
             "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
-            highlightedInfo + " [" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
+            "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
+        checkConsoleStreamHaswellCoreHeader("explicit raw HaswellCore INFO level is preserved",
+            "[INFO] [HaswellCore] LoaderFix: proxy installed",
+            highlightedInfo + " [" + esc + "[0;94mHaswellCore" + esc + "[0m] LoaderFix: proxy installed");
         String affinityAnsi = "[" + esc + "[0;94mHaswellCore" + esc + "[0m] "
             + "Блокировка по ядрам отклонена - отключено в HaswellCore.yml";
         checkConsoleStreamHaswellCoreHeader("raw affinity diagnostic gets timestamp and omits INFO",
@@ -452,8 +455,7 @@ public class ConsoleLangSelfTest {
             String.valueOf(reattachedInstallWasIdempotent), "true");
         String esc = "\u001B";
         String lineSeparator = System.lineSeparator();
-        String highlightedInfoToken = esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m";
-        checkTimestampedConsoleLine("reattached stdout keeps INFO and the blue name", actualOut, highlightedInfoToken,
+        checkTimestampedConsoleLine("reattached stdout omits INFO and keeps the blue name", actualOut, "",
             "[" + esc + "[0;94mHaswellCore" + esc + "[0m] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml." + lineSeparator);
         String redError = esc + "[39m" + esc + "[1;31mОШИБКА" + esc + "[39m";
         checkTimestampedConsoleLine("reattached stderr keeps its localized error level and blue name", actualErr,
