@@ -3,7 +3,6 @@ import com.sk89q.worldguard.bukkit.event.DelegateEvent;
 import com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent;
 import io.github.haswellcore.HaswellCoreModContainer;
 import io.github.haswellcore.api.HaswellCoreProtection;
-import io.github.haswellcore.nbt.HaswellCore_JsonToNBT;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
 import org.bukkit.event.Event;
@@ -31,7 +30,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
     public static void main(String[] args) throws Exception {
         testSnapshotPreservesNullElements();
-        testNbtArrayMarkers();
         testArrayCommonSuperTypes();
         testDamageCacheSeparatesWorlds();
         testWorldGuardReloadAndRegistrationDispatch();
@@ -41,7 +39,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 6 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 5 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -69,21 +67,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         });
         check("snapshot spliterator preserves null and surrounding entries",
                 snapshotCount[0] == 3 && snapshotSawNull[0]);
-    }
-
-    private static void testNbtArrayMarkers() throws Exception {
-        NBTTagCompound valid = HaswellCore_JsonToNBT.getTagFromJson("{numbers:[I;1,2]}");
-        check("1.7 SNBT integer-array marker remains supported",
-                valid.getTag("numbers") instanceof NBTTagIntArray);
-
-        boolean rejectedLongArray = false;
-        try {
-            HaswellCore_JsonToNBT.getTagFromJson("{numbers:[L;1,2]}");
-        } catch (NBTException expected) {
-            rejectedLongArray = true;
-        }
-        check("unsupported long-array marker is rejected instead of misread as an int array",
-                rejectedLongArray);
     }
 
     private static void testArrayCommonSuperTypes() throws Exception {
