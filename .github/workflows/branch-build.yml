@@ -402,11 +402,12 @@ jobs:
         unzip -q "$libs_zip" -d "$libdir"
         libcp=$(find "$libdir/libraries" -type f -name '*.jar' -print | paste -sd: -)
         server_jar="$libdir/libraries/net/minecraft/server/1.7.10/server-1.7.10.jar"
-        if [ ! -f "$server_jar" ]; then
-          echo "::error::core regression self-test: Minecraft server library is missing"
+        deobf_server_jar="$GITHUB_WORKSPACE/eclipse/cauldron/build/libs/cauldron.jar"
+        if [ ! -f "$server_jar" ] || [ ! -f "$deobf_server_jar" ]; then
+          echo "::error::core regression self-test: Minecraft server test classpath is incomplete"
           exit 1
         fi
-        classpath="$jar:$server_jar${libcp:+:$libcp}"
+        classpath="$jar:$deobf_server_jar:$server_jar${libcp:+:$libcp}"
         fixtures=$(find scripts/fixtures/worldguard -type f -name '*.java' | sort)
         javac -encoding UTF-8 -cp "$classpath" -d "$testdir" \
           scripts/HaswellCoreCodeRegressionSelfTest.java $fixtures
