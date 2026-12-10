@@ -30,6 +30,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
     public static void main(String[] args) throws Exception {
         testSnapshotPreservesNullElements();
+        testNbtArrayMarkers();
         testArrayCommonSuperTypes();
         testDamageCacheSeparatesWorlds();
         testWorldGuardReloadAndRegistrationDispatch();
@@ -39,7 +40,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 5 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 6 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -83,6 +84,26 @@ public final class HaswellCoreCodeRegressionSelfTest {
         iterator.remove();
         check("snapshot ListIterator removes the returned duplicate, not the first equal value",
                 list.size() == 1 && list.get(0) == first);
+    }
+
+    private static void testNbtArrayMarkers() throws Exception {
+        Class<?> parser = Class.forName("io.github.haswellcore.nbt.HaswellCore_JsonToNBT");
+        Method parse = parser.getMethod("getTagFromJson", String.class);
+        Object valid = parse.invoke(null, "{numbers:[I;1,2]}");
+        Object numbers = valid.getClass().getMethod("getTag", String.class).invoke(valid, "numbers");
+        check("1.7 SNBT integer-array marker remains supported",
+                numbers != null && "net.minecraft.nbt.NBTTagIntArray".equals(numbers.getClass().getName()));
+
+        boolean rejectedLongArray = false;
+        try {
+            parse.invoke(null, "{numbers:[L;1,2]}");
+        } catch (java.lang.reflect.InvocationTargetException expected) {
+            Throwable cause = expected.getCause();
+            rejectedLongArray = cause != null
+                    && "io.github.haswellcore.nbt.HaswellCore_NBTException".equals(cause.getClass().getName());
+        }
+        check("unsupported long-array marker is rejected instead of misread as an int array",
+                rejectedLongArray);
     }
 
     private static void testArrayCommonSuperTypes() throws Exception {
