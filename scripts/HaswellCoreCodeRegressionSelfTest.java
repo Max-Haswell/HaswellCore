@@ -89,14 +89,14 @@ public final class HaswellCoreCodeRegressionSelfTest {
     private static void testNbtArrayMarkers() throws Exception {
         Class<?> parser = Class.forName("io.github.haswellcore.nbt.HaswellCore_JsonToNBT");
         Method parse = parser.getMethod("getTagFromJson", String.class);
-        Class<?> nbtString = Class.forName("io.github.haswellcore.util.IHaswellCoreString");
-        Method render = nbtString.getMethod("haswell_toString");
         Object validIntArray = parse.invoke(null, "{numbers:[I;1,2]}");
+        Method renderInt = validIntArray.getClass().getMethod("haswell_toString");
         check("1.7 SNBT integer-array marker remains supported",
-                "{numbers:[I;1,2]}".equals(render.invoke(validIntArray)));
+                "{numbers:[I;1,2]}".equals(renderInt.invoke(validIntArray)));
         Object validByteArray = parse.invoke(null, "{numbers:[B;1b,2b]}");
+        Method renderByte = validByteArray.getClass().getMethod("haswell_toString");
         check("1.7 SNBT byte-array marker remains supported",
-                "{numbers:[B;1B,2B]}".equals(render.invoke(validByteArray)));
+                "{numbers:[B;1B,2B]}".equals(renderByte.invoke(validByteArray)));
 
         boolean rejectedLongArray = false;
         try {
