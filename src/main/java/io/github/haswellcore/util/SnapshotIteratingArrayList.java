@@ -53,6 +53,20 @@ public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
         return toArray();
     }
 
+    /** Removes the exact snapshot element where possible, rather than the first equal value. */
+    private void removeSnapshotElement(int snapshotIndex, Object element) {
+        if (snapshotIndex < size() && get(snapshotIndex) == element) {
+            super.remove(snapshotIndex);
+            return;
+        }
+        for (int i = 0; i < size(); i++) {
+            if (get(i) == element) {
+                super.remove(i);
+                return;
+            }
+        }
+    }
+
     private class SnapshotIterator implements ListIterator<E> {
         private final Object[] elements = snapshot();
         private int cursor;
@@ -102,7 +116,7 @@ public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
         @Override
         public void remove() {
             if (lastReturned < 0) throw new IllegalStateException("next() or previous() has to be called before remove()");
-            SnapshotIteratingArrayList.this.remove(elements[lastReturned]);
+            SnapshotIteratingArrayList.this.removeSnapshotElement(lastReturned, elements[lastReturned]);
             lastReturned = -1;
         }
 

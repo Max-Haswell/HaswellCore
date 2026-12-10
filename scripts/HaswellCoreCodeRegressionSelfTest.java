@@ -67,6 +67,22 @@ public final class HaswellCoreCodeRegressionSelfTest {
         });
         check("snapshot spliterator preserves null and surrounding entries",
                 snapshotCount[0] == 3 && snapshotSawNull[0]);
+        testSnapshotRemoveTargetsExactEqualElement();
+    }
+
+    private static void testSnapshotRemoveTargetsExactEqualElement() {
+        SnapshotIteratingArrayList<EqualValue> list = new SnapshotIteratingArrayList<EqualValue>();
+        EqualValue first = new EqualValue("same");
+        EqualValue second = new EqualValue("same");
+        list.add(first);
+        list.add(second);
+
+        java.util.ListIterator<EqualValue> iterator = list.listIterator();
+        iterator.next();
+        iterator.next();
+        iterator.remove();
+        check("snapshot ListIterator removes the returned duplicate, not the first equal value",
+                list.size() == 1 && list.get(0) == first);
     }
 
     private static void testArrayCommonSuperTypes() throws Exception {
@@ -270,6 +286,24 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
     private static void checkEquals(String message, Object expected, Object actual) {
         check(message, expected == null ? actual == null : expected.equals(actual));
+    }
+
+    private static final class EqualValue {
+        private final String value;
+
+        private EqualValue(String value) {
+            this.value = value;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EqualValue && value.equals(((EqualValue) other).value);
+        }
+
+        @Override
+        public int hashCode() {
+            return value.hashCode();
+        }
     }
 
     public static final class CountingListener implements Listener {
