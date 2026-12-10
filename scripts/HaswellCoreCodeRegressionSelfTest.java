@@ -17,8 +17,11 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 
 import java.io.InputStream;
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Iterator;
 import java.util.UUID;
@@ -90,13 +93,11 @@ public final class HaswellCoreCodeRegressionSelfTest {
         Class<?> parser = Class.forName("io.github.haswellcore.nbt.HaswellCore_JsonToNBT");
         Method parse = parser.getMethod("getTagFromJson", String.class);
         Object validIntArray = parse.invoke(null, "{numbers:[I;1,2]}");
-        Method renderInt = validIntArray.getClass().getMethod("haswell_toString");
-        check("1.7 SNBT integer-array marker remains supported",
-                "{numbers:[I;1,2]}".equals(renderInt.invoke(validIntArray)));
+        check("1.7 SNBT integer-array marker creates an int array with the expected values",
+                hasPrimitiveArrayContents(getCompoundTagValue(validIntArray, "numbers"), int[].class, 1, 2));
         Object validByteArray = parse.invoke(null, "{numbers:[B;1b,2b]}");
-        Method renderByte = validByteArray.getClass().getMethod("haswell_toString");
-        check("1.7 SNBT byte-array marker remains supported",
-                "{numbers:[B;1B,2B]}".equals(renderByte.invoke(validByteArray)));
+        check("1.7 SNBT byte-array marker creates a byte array with the expected values",
+                hasPrimitiveArrayContents(getCompoundTagValue(validByteArray, "numbers"), byte[].class, 1, 2));
 
         boolean rejectedLongArray = false;
         try {
@@ -108,6 +109,58 @@ public final class HaswellCoreCodeRegressionSelfTest {
         }
         check("unsupported long-array marker is rejected instead of misread as an int array",
                 rejectedLongArray);
+    }
+
+    private static Object getCompoundTagValue(Object compound, String key) throws Exception {
+        if (compound == null) {
+            return null;
+        }
+        for (Class<?> type = compound.getClass(); type != null; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || !Map.class.isAssignableFrom(field.getType())) {
+                    continue;
+                }
+                field.setAccessible(true);
+                Object value = field.get(compound);
+                if (value instanceof Map) {
+                    Map<?, ?> tags = (Map<?, ?>) value;
+                    if (tags.containsKey(key)) {
+                        return tags.get(key);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasPrimitiveArrayContents(Object tag, Class<?> arrayType, int... expected) throws Exception {
+        if (tag == null) {
+            return false;
+        }
+        for (Class<?> type = tag.getClass(); type != null; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.getType() != arrayType) {
+                    continue;
+                }
+                field.setAccessible(true);
+                Object value = field.get(tag);
+                if (value == null || Array.getLength(value) != expected.length) {
+                    continue;
+                }
+                boolean matches = true;
+                for (int i = 0; i < expected.length; i++) {
+                    Object element = Array.get(value, i);
+                    if (!(element instanceof Number) || ((Number) element).intValue() != expected[i]) {
+                        matches = false;
+                        break;
+                    }
+                }
+                if (matches) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void testArrayCommonSuperTypes() throws Exception {
