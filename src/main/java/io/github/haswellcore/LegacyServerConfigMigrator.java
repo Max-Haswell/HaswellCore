@@ -254,33 +254,53 @@ public final class LegacyServerConfigMigrator {
         }
 
         private void add(String path, Object modernValue, boolean legacyPresent, Object legacyValue) {
-            overrides.add(new BukkitOverride(path, copyValue(modernValue), legacyPresent, copyValue(legacyValue)));
+            overrides.add(new BukkitOverride(path, null, null,
+                copyValue(modernValue), legacyPresent, copyValue(legacyValue)));
+        }
+
+        private void addWorld(ConfigurationSection section, String key, Object modernValue,
+                              boolean legacyPresent, Object legacyValue) {
+            overrides.add(new BukkitOverride(null, section, key,
+                copyValue(modernValue), legacyPresent, copyValue(legacyValue)));
         }
 
         private void restoreLegacyValues() {
             for (BukkitOverride override : overrides) {
-                configuration.set(override.path, override.legacyPresent ? copyValue(override.legacyValue) : null);
+                override.apply(configuration, override.legacyPresent ? override.legacyValue : null);
             }
         }
 
         private void applyModernValues() {
             for (BukkitOverride override : overrides) {
-                configuration.set(override.path, copyValue(override.modernValue));
+                override.apply(configuration, override.modernValue);
             }
         }
     }
 
     private static final class BukkitOverride {
         private final String path;
+        private final ConfigurationSection section;
+        private final String key;
         private final Object modernValue;
         private final boolean legacyPresent;
         private final Object legacyValue;
 
-        private BukkitOverride(String path, Object modernValue, boolean legacyPresent, Object legacyValue) {
+        private BukkitOverride(String path, ConfigurationSection section, String key,
+                               Object modernValue, boolean legacyPresent, Object legacyValue) {
             this.path = path;
+            this.section = section;
+            this.key = key;
             this.modernValue = modernValue;
             this.legacyPresent = legacyPresent;
             this.legacyValue = legacyValue;
+        }
+
+        private void apply(YamlConfiguration configuration, Object value) {
+            if (section == null) {
+                configuration.set(path, copyValue(value));
+            } else {
+                section.set(key, copyValue(value));
+            }
         }
     }
 
@@ -305,11 +325,48 @@ public final class LegacyServerConfigMigrator {
             for (String path : allowedPaths) {
                 Object value = getPath(settings, path);
                 if (hasPath(settings, path) && value != null) {
-                    applyBukkitOverride(configuration, snapshot,
-                        sectionName + "." + worldEntry.getKey() + "." + path, value);
+                    applyBukkitWorldOverride(configuration, snapshot, sectionName,
+                        worldEntry.getKey(), path, value);
                 }
             }
         }
+    }
+
+    /**
+     * Applies a world override by walking Bukkit's configured path segments and retains the exact leaf
+     * section in the snapshot, so save/restore does not have to reconstruct a dotted path later.
+     */
+    private static void applyBukkitWorldOverride(YamlConfiguration configuration,
+                                                BukkitOverrideSnapshot snapshot,
+                                                String sectionName, String worldName,
+                                                String settingPath, Object modernValue) {
+        ConfigurationSection section = configuration.getConfigurationSection(sectionName);
+        if (section == null) {
+            section = configuration.createSection(sectionName);
+        }
+        ConfigurationSection worldSection = section.getConfigurationSection(worldName);
+        if (worldSection == null) {
+            worldSection = section.createSection(worldName);
+        }
+
+        String[] pathParts = settingPath.split("\\.");
+        for (int i = 0; i < pathParts.length - 1; i++) {
+            ConfigurationSection child = worldSection.getConfigurationSection(pathParts[i]);
+            if (child == null) {
+                child = worldSection.createSection(pathParts[i]);
+            }
+            worldSection = child;
+        }
+        String key = pathParts[pathParts.length - 1];
+
+        boolean copyDefaults = configuration.options().copyDefaults();
+        configuration.options().copyDefaults(false);
+        Object legacyValue = worldSection.get(key, null);
+        boolean legacyPresent = worldSection.isSet(key);
+        configuration.options().copyDefaults(copyDefaults);
+
+        snapshot.addWorld(worldSection, key, modernValue, legacyPresent, legacyValue);
+        worldSection.set(key, copyValue(modernValue));
     }
 
     /** Reads a Cauldron setting, preserving dynamic plugin and world-generator names containing dots. */

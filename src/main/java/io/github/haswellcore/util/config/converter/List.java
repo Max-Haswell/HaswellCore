@@ -21,8 +21,12 @@ public class List implements Converter {
         java.util.List newList = new ArrayList();
 
         for (Object val : values) {
-            Converter converter = internalConverter.getConverter(val.getClass());
+            if (val == null) {
+                newList.add(null);
+                continue;
+            }
 
+            Converter converter = internalConverter.getConverter(val.getClass());
             if (converter != null)
                 newList.add(converter.toConfig(val.getClass(), val, null));
             else
@@ -46,8 +50,10 @@ public class List implements Converter {
             Converter converter = internalConverter.getConverter((Class) genericType.getActualTypeArguments()[0]);
 
             if (converter != null) {
-                for ( int i = 0; i < values.size(); i++ ) {
-                    newList.add( converter.fromConfig( ( Class ) genericType.getActualTypeArguments()[0], values.get( i ), null ) );
+                for (int i = 0; i < values.size(); i++) {
+                    Object value = values.get(i);
+                    newList.add(value == null ? null
+                        : converter.fromConfig((Class) genericType.getActualTypeArguments()[0], value, null));
                 }
             } else {
                 newList = values;

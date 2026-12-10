@@ -113,6 +113,12 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 "arrays of incompatible primitive arrays merge to Object[]");
         checkCommon(common, writer, "[I", "[J", "java/lang/Object",
                 "incompatible primitive arrays conservatively merge to Object");
+        checkCommon(common, writer, "[I", "java/lang/Cloneable", "java/lang/Cloneable",
+                "primitive arrays retain their Cloneable marker interface");
+        checkCommon(common, writer, "[Ljava/lang/String;", "java/io/Serializable", "java/io/Serializable",
+                "reference arrays retain their Serializable marker interface");
+        checkCommon(common, writer, "[[I", "[Ljava/lang/Cloneable;", "[Ljava/lang/Cloneable;",
+                "multi-dimensional primitive arrays retain reference-array marker component types");
     }
 
     private static void checkCommon(Method method, SafeAsmClassWriter writer,

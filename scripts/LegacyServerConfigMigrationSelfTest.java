@@ -1,6 +1,7 @@
 import io.github.haswellcore.LegacyServerConfigMigrator;
 import io.github.haswellcore.util.config.ConfigMode;
 import io.github.haswellcore.util.config.ConfigSection;
+import io.github.haswellcore.util.config.InternalConverter;
 import io.github.haswellcore.util.config.Path;
 import io.github.haswellcore.util.config.SerializeOptions;
 import io.github.haswellcore.util.config.YamlConfig;
@@ -9,9 +10,11 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
+import java.lang.reflect.ParameterizedType;
 import java.nio.charset.Charset;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 
 /** Standalone contract tests for the legacy server-config migration, run against the built jar. */
@@ -29,12 +32,13 @@ public final class LegacyServerConfigMigrationSelfTest {
         testDottedBukkitWorldOverrides();
         testDefaultYamlConfigUnderscoreRoundTrip();
         testConfigConverterConstructsNestedConfigs();
+        testConfigCollectionsPreserveNullElements();
 
         if (failures > 0) {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 10 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 11 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -401,6 +405,43 @@ public final class LegacyServerConfigMigrationSelfTest {
             nonStaticNested instanceof NonStaticNestedYamlConfig);
     }
 
+    private static void testConfigCollectionsPreserveNullElements() throws Exception {
+        InternalConverter stack = new InternalConverter();
+        io.github.haswellcore.util.config.converter.List listConverter =
+            new io.github.haswellcore.util.config.converter.List(stack);
+        io.github.haswellcore.util.config.converter.Set setConverter =
+            new io.github.haswellcore.util.config.converter.Set(stack);
+
+        java.util.List<Object> listValues = java.util.Arrays.<Object>asList("before", null, "after");
+        java.util.List<?> savedList = (java.util.List<?>) listConverter.toConfig(
+            java.util.List.class, listValues, null);
+        checkEquals("list config serialization preserves null values", listValues, savedList);
+
+        java.util.Set<Object> setValues = new LinkedHashSet<Object>();
+        setValues.add("before");
+        setValues.add(null);
+        setValues.add("after");
+        java.util.List<?> savedSet = (java.util.List<?>) setConverter.toConfig(
+            java.util.Set.class, setValues, null);
+        check("set config serialization preserves a null value", savedSet.contains(null)
+            && savedSet.contains("before") && savedSet.contains("after"));
+
+        ParameterizedType listType = (ParameterizedType) ConfigCollectionHolder.class
+            .getField("configs").getGenericType();
+        java.util.List<?> loadedConfigs = (java.util.List<?>) listConverter.fromConfig(
+            java.util.List.class, java.util.Arrays.<Object>asList(null, Collections.emptyMap()), listType);
+        check("list config loading preserves null elements beside converted configs",
+            loadedConfigs.size() == 2 && loadedConfigs.get(0) == null
+                && loadedConfigs.get(1) instanceof StaticNestedYamlConfig);
+
+        ParameterizedType setType = (ParameterizedType) ConfigCollectionHolder.class
+            .getField("configSet").getGenericType();
+        java.util.Set<?> loadedConfigSet = (java.util.Set<?>) setConverter.fromConfig(
+            java.util.Set.class, java.util.Arrays.<Object>asList(null, Collections.emptyMap()), setType);
+        check("set config loading preserves null elements beside converted configs",
+            loadedConfigSet.size() == 2 && loadedConfigSet.contains(null));
+    }
+
     public static class MapperBaseConfig extends YamlConfig {
         public String base_value = "base";
 
@@ -428,6 +469,11 @@ public final class LegacyServerConfigMigrationSelfTest {
     }
 
     public static final class StaticNestedYamlConfig extends YamlConfig {
+    }
+
+    public static final class ConfigCollectionHolder {
+        public java.util.List<StaticNestedYamlConfig> configs;
+        public java.util.Set<StaticNestedYamlConfig> configSet;
     }
 
     public final class NonStaticNestedYamlConfig extends YamlConfig {

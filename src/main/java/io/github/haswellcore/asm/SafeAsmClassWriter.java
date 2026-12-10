@@ -100,8 +100,13 @@ public final class SafeAsmClassWriter extends ClassWriter {
         if (type1.equals(type2)) return type1;
         if (type1.equals("java/lang/Object") || type2.equals("java/lang/Object")) return "java/lang/Object";
         if (isArrayType(type1) || isArrayType(type2)) {
-            return isArrayType(type1) && isArrayType(type2)
-                    ? commonArraySuper(type1, type2) : "java/lang/Object";
+            if (isArrayType(type1) && isArrayType(type2)) {
+                return commonArraySuper(type1, type2);
+            }
+            String other = isArrayType(type1) ? type2 : type1;
+            // Every JVM array implements these two marker interfaces, including primitive arrays.
+            return "java/lang/Cloneable".equals(other) || "java/io/Serializable".equals(other)
+                    ? other : "java/lang/Object";
         }
 
         // Fast path: both JDK types -> use real reflection (safe; they're loaded & never transformed).
