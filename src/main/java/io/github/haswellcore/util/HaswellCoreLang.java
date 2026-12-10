@@ -97,6 +97,8 @@ public final class HaswellCoreLang {
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
     private static final Pattern CONSOLE_TIMESTAMP = Pattern.compile("^(\\[\\d{2}:\\d{2}:\\d{2}\\])");
+    private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMP = Pattern.compile(
+        "^(\\[\\d{2}:\\d{2}:\\d{2}\\]) (?:\\[\\d{2}:\\d{2}:\\d{2}\\] )+(?=\\[HaswellCore\\])");
     private static final Pattern TIMESTAMPED_HASWELLCORE_HEAD = Pattern.compile(
         "^(\\[\\d{2}:\\d{2}:\\d{2}\\] )(?=\\[HaswellCore\\])");
     private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
@@ -177,6 +179,9 @@ public final class HaswellCoreLang {
      */
     public static String translateConsoleLine(String line) {
         ensureLoaded();
+        // Some layered console routes feed the same timestamp through twice. Collapse only
+        // repeated adjacent timestamps immediately before a HaswellCore tag, regardless of language.
+        line = DUPLICATE_HASWELLCORE_TIMESTAMP.matcher(line).replaceFirst("$1 ");
         String language = language();
         List<Rule> rules = RULES_BY_LANGUAGE.get(language);
         if (rules == null || rules.isEmpty()) {

@@ -160,6 +160,9 @@ public class ConsoleLangSelfTest {
         check("timestamped HaswellCore line without INFO gets a blue tag",
             "[21:44:47] [HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.",
             "[21:44:47] §9[HaswellCore]§r Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.");
+        check("duplicate affinity timestamps collapse to one timestamp",
+            "[09:52:18] [09:52:18] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
+            "[09:52:18] §9[HaswellCore]§r Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
         check("HaswellCore line drops highlighted INFO and colors the whole tag",
             "[21:44:47] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] [HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.",
             "[21:44:47] §9[HaswellCore]§r Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.");
@@ -230,6 +233,21 @@ public class ConsoleLangSelfTest {
         checkConsoleStream("affinity log4j message removes INFO and colors the whole tag",
             "[20:52:41] [INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
             "[20:52:41] " + blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+        checkConsoleStream("console stream collapses the duplicate affinity timestamp",
+            "[09:52:18] [09:52:18] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
+            "[09:52:18] " + blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+        String worldEngineVersionBanner = "//#==============================//=* Version: 1.2.28.";
+        String worldEngineAuthorBanner = "//#======| WorldEngine |======//=* By Vanig Aliev (vk.com/win_vista).";
+        String worldEngineSeparator = "////////////////////////////////////////////////-";
+        String worldEngineStartup = "WorldEngine: -Registration completed successfully!";
+        checkConsoleStreamHaswellCoreHeader("WorldEngine version banner gets a timestamp without INFO",
+            worldEngineVersionBanner, worldEngineVersionBanner);
+        checkConsoleStreamHaswellCoreHeader("WorldEngine author banner gets a timestamp without INFO",
+            worldEngineAuthorBanner, worldEngineAuthorBanner);
+        checkConsoleStreamHaswellCoreHeader("WorldEngine decorative separator gets a timestamp without INFO",
+            worldEngineSeparator, worldEngineSeparator);
+        checkConsoleStreamHaswellCoreHeader("WorldEngine startup diagnostic gets a timestamp without INFO",
+            worldEngineStartup, worldEngineStartup);
         checkConsoleStream("unheaded third-party output is not assigned a severity or timestamp",
             "MineTweaker: Applying additions and removals",
             "MineTweaker: Applying additions and removals");
@@ -292,6 +310,9 @@ public class ConsoleLangSelfTest {
         checkConsoleStream("English raw third-party output stays unprefixed",
             "MineTweaker: Applying additions and removals",
             "MineTweaker: Applying additions and removals");
+        checkConsoleStream("English WorldEngine output stays unchanged",
+            "WorldEngine: -Registration completed successfully!",
+            "WorldEngine: -Registration completed successfully!");
         check("english registered dimension is unchanged",
             "[14:33:28] [INFO] Registered Dimension: 22",
             "[14:33:28] [INFO] Registered Dimension: 22");

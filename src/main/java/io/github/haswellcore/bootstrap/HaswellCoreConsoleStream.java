@@ -19,9 +19,10 @@ import java.util.regex.Pattern;
  * buffered until a newline, decoded with the stream's own charset, translated, converted
  * from Minecraft section-sign formatting to ANSI, and re-encoded - which keeps the console
  * code page handling of Java 8 intact. In Russian mode, direct HaswellCore stdout diagnostics
- * get a timestamp without a redundant default INFO token; stderr keeps its ERROR level, and
- * third-party lines are headed only when they carry an explicit severity. Unheaded third-party
- * lines pass through unchanged so their severity is never guessed. File logs keep the originals.</p>
+ * get a timestamp without a redundant default INFO token; stderr keeps its ERROR level. Third-party
+ * lines are headed when they carry an explicit severity; the known GalaxySpace WorldEngine banner
+ * and diagnostics receive a timestamp only, without guessing a severity. Other unheaded third-party
+ * lines pass through unchanged. File logs keep the originals.</p>
  */
 public class HaswellCoreConsoleStream extends PrintStream {
 
@@ -29,6 +30,7 @@ public class HaswellCoreConsoleStream extends PrintStream {
         DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
     private static final Pattern EXISTING_CONSOLE_TIMESTAMP =
         Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
+    private static final Pattern WORLDENGINE_BANNER_SEPARATOR = Pattern.compile("^/{20,}-$");
     private static final Pattern RAW_LEVEL_PREFIX = Pattern.compile(
         "^\\[(?:\\u001B\\[[0-9;]*[A-Za-z])*(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)"
             + "(?:\\u001B\\[[0-9;]*[A-Za-z])*\\]\\s+");
@@ -132,7 +134,8 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private String addHeaderToRawConsoleLine(String line) {
         // HaswellCore's direct stdout lines already carry a tag, so omit the redundant INFO;
         // its direct stderr lines retain the known ERROR level. For third-party output, add a
-        // header only when it carries an explicit severity; never guess from stream or message.
+        // header for explicit severity, or a timestamp-only header for known WorldEngine stdout;
+        // never infer a severity from the stream or message.
         if (!"ru".equals(HaswellCoreLang.language()) || line.trim().isEmpty()
             || EXISTING_CONSOLE_TIMESTAMP.matcher(line).lookingAt()) {
             return line;
@@ -149,6 +152,11 @@ public class HaswellCoreConsoleStream extends PrintStream {
         } else {
             Matcher explicitLevel = RAW_LEVEL_PREFIX.matcher(line);
             if (!explicitLevel.lookingAt()) {
+                if ("INFO".equals(rawDefaultLevel) && isWorldEngineStdoutLine(line)) {
+                    // GalaxySpace's WorldEngine writes these known diagnostics directly to stdout
+                    // without a severity. Timestamp them, but don't invent an INFO level.
+                    return "[" + RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now()) + "] " + line;
+                }
                 return line;
             }
             level = explicitLevel.group(1);
@@ -156,6 +164,12 @@ public class HaswellCoreConsoleStream extends PrintStream {
         }
         String timestamp = RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now());
         return "[" + timestamp + "] [" + colorConsoleLevel(level) + "] " + line;
+    }
+
+    private static boolean isWorldEngineStdoutLine(String line) {
+        String content = line.trim();
+        return !content.isEmpty() && (WORLDENGINE_BANNER_SEPARATOR.matcher(content).matches()
+            || content.startsWith("//#") || content.startsWith("WorldEngine:"));
     }
 
     private static String colorConsoleLevel(String level) {
