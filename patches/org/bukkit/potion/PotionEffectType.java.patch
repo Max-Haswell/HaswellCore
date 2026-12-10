@@ -27,7 +27,8 @@
      public static void registerPotionEffectType(PotionEffectType type) {
 +        // Cauldron start - allow vanilla to replace potions
 +        /*
-         if (byId[type.id] != null || byName.containsKey(type.getName().toLowerCase())) {
+-        if (byId[type.id] != null || byName.containsKey(type.getName().toLowerCase())) {
++        if (byId[type.id] != null || byName.containsKey(type.getName().toLowerCase(java.util.Locale.ROOT))) {
              throw new IllegalArgumentException("Cannot set already-set type");
          } else if (!acceptingNew) {
              throw new IllegalStateException(
@@ -37,7 +38,8 @@
 -        byId[type.id] = type;
 +        */
 +        byId.put(type.id, type);
-         byName.put(type.getName().toLowerCase(), type);
+-        byName.put(type.getName().toLowerCase(), type);
++        byName.put(type.getName().toLowerCase(java.util.Locale.ROOT), type);
 +        // Cauldron end
      }
  

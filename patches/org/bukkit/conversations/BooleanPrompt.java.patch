@@ -6,7 +6,8 @@
      protected boolean isInputValid(ConversationContext context, String input) {
 -        String[] accepted = {"true", "false", "on", "off", "yes", "no"};
 +        String[] accepted = {"true", "false", "on", "off", "yes", "no" /* Spigot: */, "y", "n", "1", "0", "right", "wrong", "correct", "incorrect", "valid", "invalid"}; // Spigot
-         return ArrayUtils.contains(accepted, input.toLowerCase());
+-        return ArrayUtils.contains(accepted, input.toLowerCase());
++        return ArrayUtils.contains(accepted, input.toLowerCase(java.util.Locale.ROOT));
      }
  
      @Override

@@ -24,8 +24,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Iterator;
-import java.util.UUID;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /** Regression checks for previously identified core/API correctness defects. Run against the built server jar. */
 public final class HaswellCoreCodeRegressionSelfTest {
@@ -34,6 +35,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
     public static void main(String[] args) throws Exception {
         testSnapshotPreservesNullElements();
         testNbtArrayMarkers();
+        testLocaleNeutralCaseHandling();
         testArrayCommonSuperTypes();
         testDamageCacheSeparatesWorlds();
         testWorldGuardReloadAndRegistrationDispatch();
@@ -43,7 +45,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 6 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 7 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -161,6 +163,45 @@ public final class HaswellCoreCodeRegressionSelfTest {
             }
         }
         return false;
+    }
+
+    private static void testLocaleNeutralCaseHandling() {
+        Locale previousLocale = Locale.getDefault();
+        java.util.Set<String> previousCommands = new java.util.HashSet<String>(
+                org.spigotmc.VanillaCommandWrapper.allowedCommands);
+        try {
+            Locale.setDefault(new Locale("tr", "TR"));
+            org.spigotmc.VanillaCommandWrapper.allowedCommands.clear();
+            org.spigotmc.VanillaCommandWrapper.allowedCommands.add("info");
+            org.bukkit.command.CommandSender sender = (org.bukkit.command.CommandSender)
+                    Proxy.newProxyInstance(org.bukkit.command.CommandSender.class.getClassLoader(),
+                            new Class<?>[]{org.bukkit.command.CommandSender.class}, new InvocationHandler() {
+                                @Override
+                                public Object invoke(Object proxy, Method method, Object[] args) {
+                                    if ("hasPermission".equals(method.getName())) return Boolean.TRUE;
+                                    if (method.getReturnType() == Boolean.TYPE) return Boolean.FALSE;
+                                    if (method.getReturnType() == Integer.TYPE) return Integer.valueOf(0);
+                                    return null;
+                                }
+                            });
+            check("vanilla command completion is stable under Turkish locale",
+                    org.spigotmc.VanillaCommandWrapper.complete(sender, "INF").contains("/info"));
+
+            Method isWindowsOs = org.spigotmc.RestartCommand.class
+                    .getDeclaredMethod("isWindowsOs", String.class);
+            isWindowsOs.setAccessible(true);
+            checkEquals("Windows OS detection is locale-neutral", Boolean.TRUE,
+                    isWindowsOs.invoke(null, "Windows 11"));
+            checkEquals("Darwin is not misclassified as Windows", Boolean.FALSE,
+                    isWindowsOs.invoke(null, "Darwin"));
+        } catch (Throwable failure) {
+            check("locale-neutral case handling executes", false);
+            failure.printStackTrace(System.err);
+        } finally {
+            Locale.setDefault(previousLocale);
+            org.spigotmc.VanillaCommandWrapper.allowedCommands.clear();
+            org.spigotmc.VanillaCommandWrapper.allowedCommands.addAll(previousCommands);
+        }
     }
 
     private static void testArrayCommonSuperTypes() throws Exception {

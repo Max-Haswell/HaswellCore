@@ -52,14 +52,14 @@
 +        String worldType = "unknown";
 +        if (id != -1 && id != 0 && id != 1) // ignore vanilla
 +        {
-+            worldType = provider.getSimpleName().toLowerCase();
++            worldType = provider.getSimpleName().toLowerCase(java.util.Locale.ROOT);
 +            worldType = worldType.replace("worldprovider", "");
 +            worldType = worldType.replace("provider", "");
 +            registerBukkitEnvironment(id, worldType);
 +        }
 +        else
 +        {
-+            worldType = Environment.getEnvironment(id).name().toLowerCase();
++            worldType = Environment.getEnvironment(id).name().toLowerCase(java.util.Locale.ROOT);
 +        }
 +        keepLoaded = MinecraftServer.getServer().cauldronConfig.getBoolean("world-environment-settings." + worldType + ".keep-world-loaded", keepLoaded);
 +        // Cauldron end
@@ -177,14 +177,14 @@
 +        {
 +            if ((dim == -1 && !mcServer.getAllowNether()) || (dim == 1 && !mcServer.server.getAllowEnd()))
 +                return;
-+            worldType = env.toString().toLowerCase();
++            worldType = env.toString().toLowerCase(java.util.Locale.ROOT);
 +            name = "DIM" + dim;
 +            realName = name;
 +        }
 +        else
 +        {
 +            WorldProvider provider = WorldProvider.getProviderForDimension(dim);
-+            worldType = provider.getClass().getSimpleName().toLowerCase();
++            worldType = provider.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
 +            worldType = worldType.replace("worldprovider", "");
 +            oldName = "world_" + worldType;
 +            worldType = worldType.replace("provider", "");
@@ -255,7 +255,7 @@
 +        }
 +
 +        Environment env = creator.environment();
-+        worldType = env.name().toLowerCase();
++        worldType = env.name().toLowerCase(java.util.Locale.ROOT);
 +        name = creator.name();
 +        int dim = 0;
 +        // Use saved dimension from level.dat if it exists. This guarantees that after a world is created, the same dimension will be used. Fixes issues with MultiVerse
@@ -367,7 +367,7 @@
 +        if (env == null) // Cauldron  if environment not found, register one
 +        {
 +            providerName = providerName.replace("WorldProvider", "");
-+            env = BukkitEnumHelper.addBukkitEnvironment(dim, providerName.toUpperCase());
++            env = BukkitEnumHelper.addBukkitEnvironment(dim, providerName.toUpperCase(java.util.Locale.ROOT));
 +            Environment.registerEnvironment(env);
 +        }
 +        return env;

@@ -4,6 +4,7 @@ import io.github.haswellcore.HaswellCoreConfigs;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.List;
+import java.util.Locale;
 
 public class WorldConfig {
     private final String worldName;
@@ -11,9 +12,9 @@ public class WorldConfig {
     private boolean verbose;
 
     public WorldConfig(String worldName, ConfigBase configFile) {
-        this.worldName = worldName.toLowerCase();
+        this.worldName = worldName.toLowerCase(Locale.ROOT);
         this.baseConfig = configFile;
-        if (worldName.toLowerCase().contains("dummy")) return;
+        if (this.worldName.contains("dummy")) return;
     }
 
     public void save() {

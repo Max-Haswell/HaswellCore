@@ -95,7 +95,7 @@ public class BiomeDictionary
          */
         public static Type getType(String name, Type... subTypes)
         {
-            name = name.toUpperCase();
+            name = name.toUpperCase(Locale.ROOT);
             for (Type t : values())
             {
                 if (t.name().equals(name))

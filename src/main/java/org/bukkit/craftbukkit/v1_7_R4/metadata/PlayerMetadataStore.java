@@ -4,6 +4,8 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.metadata.MetadataStore;
 import org.bukkit.metadata.MetadataStoreBase;
 
+import java.util.Locale;
+
 /**
  * A PlayerMetadataStore stores metadata for {@link org.bukkit.entity.Player} and {@link OfflinePlayer} objects.
  */
@@ -19,6 +21,6 @@ public class PlayerMetadataStore extends MetadataStoreBase<OfflinePlayer> implem
      */
     @Override
     protected String disambiguate(OfflinePlayer player, String metadataKey) {
-        return player.getName().toLowerCase() + ":" + metadataKey;
+        return player.getName().toLowerCase(Locale.ROOT) + ":" + metadataKey;
     }
 }

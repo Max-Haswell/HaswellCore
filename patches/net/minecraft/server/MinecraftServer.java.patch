@@ -287,9 +287,9 @@
 +                if (env == null)
 +                {
 +                    WorldProvider provider = WorldProvider.getProviderForDimension(dimension);
-+                    worldType = provider.getClass().getSimpleName().toLowerCase();
++                    worldType = provider.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
 +                    worldType = worldType.replace("worldprovider", "");
-+                    oldName = "world_" + worldType.toLowerCase();
++                    oldName = "world_" + worldType.toLowerCase(java.util.Locale.ROOT);
 +                    worldType = worldType.replace("provider", "");
 +                    env = Environment.getEnvironment(DimensionManager.getProviderType(provider.getClass()));
 +                    name = provider.getSaveFolder();
@@ -297,7 +297,7 @@
 +                }
 +                else 
 +                {
-+                    worldType = env.toString().toLowerCase();
++                    worldType = env.toString().toLowerCase(java.util.Locale.ROOT);
 +                    name = "DIM" + dimension;
 +                    oldName = p_71247_1_ + "_" + worldType;
 +                    oldName = oldName.replaceAll(" ", "_");

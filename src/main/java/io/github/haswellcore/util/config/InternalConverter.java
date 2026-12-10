@@ -64,6 +64,21 @@ public class InternalConverter {
 		return null;
 	}
 
+	private Class<?> getTargetType(Field field, Object currentValue, Converter converter) {
+		Class<?> declaredType = field.getType();
+		if (converter instanceof Map && java.util.Map.class.isAssignableFrom(declaredType)) {
+			return declaredType;
+		}
+		if (converter instanceof io.github.haswellcore.util.config.converter.List
+				&& java.util.List.class.isAssignableFrom(declaredType)) {
+			return declaredType;
+		}
+		if (converter instanceof Set && java.util.Set.class.isAssignableFrom(declaredType)) {
+			return declaredType;
+		}
+		return currentValue.getClass();
+	}
+
 	public void fromConfig(YamlConfig config, Field field, ConfigSection root, String path) throws Exception {
 		Object obj = field.get(config);
 
@@ -91,7 +106,7 @@ public class InternalConverter {
 					return;
 				}
 
-				field.set(config, converter.fromConfig(obj.getClass(), root.get(path), (field.getGenericType() instanceof ParameterizedType) ? (ParameterizedType) field.getGenericType() : null));
+				field.set(config, converter.fromConfig(getTargetType(field, obj, converter), root.get(path), (field.getGenericType() instanceof ParameterizedType) ? (ParameterizedType) field.getGenericType() : null));
 				return;
 			} else {
 				converter = getConverter(field.getType());

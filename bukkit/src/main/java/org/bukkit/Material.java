@@ -1,5 +1,6 @@
 package org.bukkit;
 
+import java.util.Locale;
 import java.lang.reflect.Constructor;
 import java.util.Map;
 
@@ -615,7 +616,7 @@ public enum Material {
         } catch (NumberFormatException ex) {}
 
         if (result == null) {
-            String filtered = name.toUpperCase();
+            String filtered = name.toUpperCase(Locale.ROOT);
 
             filtered = filtered.replaceAll("\\s+", "_").replaceAll("\\W", "");
             result = BY_NAME.get(filtered);

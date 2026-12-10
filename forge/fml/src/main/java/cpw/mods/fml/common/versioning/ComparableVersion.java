@@ -380,7 +380,7 @@ public class ComparableVersion
 
         items = new ListItem();
 
-        version = version.toLowerCase( Locale.ENGLISH );
+        version = version.toLowerCase( Locale.ROOT );
 
         ListItem list = items;
 

@@ -23,37 +23,37 @@ public class ConfigSection {
             throw new IllegalArgumentException("Cannot create section at empty path");
         }
 
-        //Be sure to have all ConfigSections down the Path
-        int i1 = -1, i2;
+        String[] nodes = path.split("\\.", -1);
         ConfigSection section = this;
-        while ((i1 = path.indexOf('.', i2 = i1 + 1)) != -1) {
-            String node = path.substring(i2, i1);
-            ConfigSection subSection = section.getConfigSection(node);
+        StringBuilder traversed = new StringBuilder();
+        for (int i = 0; i < nodes.length; i++) {
+            String node = nodes[i];
+            if (i > 0) {
+                traversed.append('.');
+            }
+            traversed.append(node);
 
-            //This subsection does not exists create one
-            if (subSection == null) {
-                section = section.create(node);
+            Object existing = section.map.get(node);
+            if (existing instanceof ConfigSection) {
+                section = (ConfigSection) existing;
+            } else if (section.map.containsKey(node)) {
+                throw pathConflict(path, traversed.toString());
             } else {
-                section = subSection;
+                ConfigSection child = new ConfigSection(section, node);
+                section.map.put(node, child);
+                section = child;
             }
         }
-
-        String key = path.substring(i2);
-        if (section == this) {
-            ConfigSection result = new ConfigSection(this, key);
-            map.put(key, result);
-            return result;
-        }
-
-        return section.create(key);
+        return section;
     }
 
-    private ConfigSection getConfigSection(String node) {
-        return (map.containsKey(node) && map.get(node) instanceof ConfigSection) ? (ConfigSection) map.get(node) : null;
+    private IllegalArgumentException pathConflict(String path, String conflictingPath) {
+        return new IllegalArgumentException("Cannot use path '" + path + "': '" + conflictingPath
+            + "' conflicts with a non-section value");
     }
 
     public void set(String path, Object value) {
-        set( path, value, true );
+        set(path, value, true);
     }
 
     public void set(String path, Object value, boolean searchForSubNodes) {
@@ -61,33 +61,48 @@ public class ConfigSection {
             throw new IllegalArgumentException("Cannot set a value at empty path");
         }
 
-        //Be sure to have all ConfigSections down the Path
-        int i1 = -1, i2 = 0;
         ConfigSection section = this;
+        String key = path;
+        if (searchForSubNodes) {
+            String[] nodes = path.split("\\.", -1);
+            StringBuilder traversed = new StringBuilder();
+            for (int i = 0; i < nodes.length - 1; i++) {
+                String node = nodes[i];
+                if (i > 0) {
+                    traversed.append('.');
+                }
+                traversed.append(node);
 
-        if ( searchForSubNodes ) {
-            while ( ( i1 = path.indexOf( '.', i2 = i1 + 1 ) ) != -1 ) {
-                String node = path.substring( i2, i1 );
-                ConfigSection subSection = section.getConfigSection( node );
-
-                if ( subSection == null ) {
-                    section = section.create( node );
+                Object existing = section.map.get(node);
+                if (existing instanceof ConfigSection) {
+                    section = (ConfigSection) existing;
+                } else if (section.map.containsKey(node)) {
+                    throw pathConflict(path, traversed.toString());
+                } else if (value == null) {
+                    // Removing a missing deep path must not create empty parent sections.
+                    return;
                 } else {
-                    section = subSection;
+                    ConfigSection child = new ConfigSection(section, node);
+                    section.map.put(node, child);
+                    section = child;
                 }
             }
+            key = nodes[nodes.length - 1];
         }
 
-        String key = path.substring(i2);
-        if (section == this) {
-            if (value == null) {
-                map.remove(key);
-            } else {
-                map.put(key, value);
-            }
-        } else {
-            section.set(key, value);
+        Object existing = section.map.get(key);
+        if (value == null) {
+            section.map.remove(key);
+            return;
         }
+        if (section.map.containsKey(key) && (existing instanceof ConfigSection) != (value instanceof ConfigSection)) {
+            throw pathConflict(path, path);
+        }
+        if (existing instanceof ConfigSection && existing != value) {
+            throw new IllegalArgumentException("Cannot replace section at path '" + path
+                + "'; update its child paths or remove it first");
+        }
+        section.map.put(key, value);
     }
 
     protected void mapChildrenValues(Map<Object, Object> output, ConfigSection section, boolean deep) {
@@ -123,53 +138,33 @@ public class ConfigSection {
             throw new IllegalArgumentException("Cannot remove a Value at empty path");
         }
 
-        //Be sure to have all ConfigSections down the Path
-        int i1 = -1, i2;
+        String[] nodes = path.split("\\.", -1);
         ConfigSection section = this;
-        while ((i1 = path.indexOf('.', i2 = i1 + 1)) != -1) {
-            String node = path.substring(i2, i1);
-            ConfigSection subSection = section.getConfigSection(node);
-
-            if (subSection == null) {
+        for (int i = 0; i < nodes.length - 1; i++) {
+            Object child = section.map.get(nodes[i]);
+            if (!(child instanceof ConfigSection)) {
                 return false;
-            } else {
-                section = subSection;
             }
+            section = (ConfigSection) child;
         }
-
-        String key = path.substring(i2);
-        if (section == this) {
-            return map.containsKey(key);
-        } else {
-            return section.has(key);
-        }
+        return section.map.containsKey(nodes[nodes.length - 1]);
     }
 
     public <T> T get(String path) {
         if (path == null) {
-            throw new IllegalArgumentException("Cannot remove a Value at empty path");
+            throw new IllegalArgumentException("Cannot get a value at empty path");
         }
 
-        //Be sure to have all ConfigSections down the Path
-        int i1 = -1, i2;
+        String[] nodes = path.split("\\.", -1);
         ConfigSection section = this;
-        while ((i1 = path.indexOf('.', i2 = i1 + 1)) != -1) {
-            String node = path.substring(i2, i1);
-            ConfigSection subSection = section.getConfigSection(node);
-
-            if (subSection == null) {
-                section = section.create(node);
-            } else {
-                section = subSection;
+        for (int i = 0; i < nodes.length - 1; i++) {
+            Object child = section.map.get(nodes[i]);
+            if (!(child instanceof ConfigSection)) {
+                return null;
             }
+            section = (ConfigSection) child;
         }
-
-        String key = path.substring(i2);
-        if (section == this) {
-            return (T) map.get(key);
-        } else {
-            return section.get(key);
-        }
+        return (T) section.map.get(nodes[nodes.length - 1]);
     }
 
     public Map getRawMap() {

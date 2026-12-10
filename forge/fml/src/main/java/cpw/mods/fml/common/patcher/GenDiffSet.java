@@ -47,7 +47,7 @@ public class GenDiffSet {
 //            Logger.getLogger("GENDIFF").info(String.format("Evaluating path for data :%s",name));
             String fileName = name;
             String jarName = name;
-            if (RESERVED_NAMES.contains(name.toUpperCase(Locale.ENGLISH)))
+            if (RESERVED_NAMES.contains(name.toUpperCase(Locale.ROOT)))
             {
                 fileName = "_"+name;
             }

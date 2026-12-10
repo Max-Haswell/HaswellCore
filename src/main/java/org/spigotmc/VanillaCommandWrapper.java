@@ -12,6 +12,7 @@ import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 
 public class VanillaCommandWrapper {
 
@@ -41,7 +42,7 @@ public class VanillaCommandWrapper {
         int pos = commandLine.indexOf(' ');
         if (pos == -1) {
             List<String> completions = new ArrayList<String>();
-            commandLine = commandLine.toLowerCase();
+            commandLine = commandLine.toLowerCase(Locale.ROOT);
             for (String command : allowedCommands) {
                 if (command.startsWith(commandLine) && sender.hasPermission("bukkit.command." + command)) {
                     completions.add("/" + command);

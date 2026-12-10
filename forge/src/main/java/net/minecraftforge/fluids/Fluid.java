@@ -104,7 +104,7 @@ public class Fluid
 
     public Fluid(String fluidName)
     {
-        this.fluidName = fluidName.toLowerCase(Locale.ENGLISH);
+        this.fluidName = fluidName.toLowerCase(Locale.ROOT);
         this.unlocalizedName = fluidName;
     }
 

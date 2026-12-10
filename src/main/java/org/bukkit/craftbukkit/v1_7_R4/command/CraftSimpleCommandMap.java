@@ -7,6 +7,7 @@ import org.bukkit.Server;
 import org.bukkit.command.*;
 import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import static org.bukkit.util.Java15Compat.Arrays_copyOfRange;
@@ -30,7 +31,7 @@ public class CraftSimpleCommandMap extends SimpleCommandMap {
             return false;
         }
 
-        String sentCommandLabel = args[0].toLowerCase();
+        String sentCommandLabel = args[0].toLowerCase(Locale.ROOT);
         Command target = getCommand(sentCommandLabel);
 
         if (target == null) {

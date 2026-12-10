@@ -6,6 +6,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 public class SpigotWorldConfig {
 
@@ -123,7 +124,7 @@ public class SpigotWorldConfig {
     }
 
     private int getAndValidateGrowth(String crop) {
-        int modifier = getInt("growth." + crop.toLowerCase() + "-modifier", 100);
+        int modifier = getInt("growth." + crop.toLowerCase(Locale.ROOT) + "-modifier", 100);
         if (modifier == 0) {
             log("Cannot set " + crop + " growth to zero, defaulting to 100");
             modifier = 100;

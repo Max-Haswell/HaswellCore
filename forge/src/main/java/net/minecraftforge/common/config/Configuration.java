@@ -689,7 +689,7 @@ public class Configuration
     {
         if (!caseSensitiveCustomCategories)
         {
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         }
 
         ConfigCategory cat = getCategory(category);
@@ -737,7 +737,7 @@ public class Configuration
     {
         if (!caseSensitiveCustomCategories)
         {
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         }
 
         ConfigCategory cat = getCategory(category);
@@ -1205,7 +1205,7 @@ public class Configuration
     public Configuration setCategoryComment(String category, String comment)
     {
         if (!caseSensitiveCustomCategories)
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         getCategory(category).setComment(comment);
         return this;
     }
@@ -1224,7 +1224,7 @@ public class Configuration
     public Configuration setCategoryLanguageKey(String category, String langKey)
     {
         if (!caseSensitiveCustomCategories)
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         getCategory(category).setLanguageKey(langKey);
         return this;
     }
@@ -1239,7 +1239,7 @@ public class Configuration
     {
         
         if (!caseSensitiveCustomCategories)
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         getCategory(category).setConfigEntryClass(clazz);
         return this;
     }
@@ -1252,7 +1252,7 @@ public class Configuration
     public Configuration setCategoryRequiresWorldRestart(String category, boolean requiresWorldRestart)
     {
         if (!caseSensitiveCustomCategories)
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         getCategory(category).setRequiresWorldRestart(requiresWorldRestart);
         return this;
     }
@@ -1266,7 +1266,7 @@ public class Configuration
     public Configuration setCategoryRequiresMcRestart(String category, boolean requiresMcRestart)
     {
         if (!caseSensitiveCustomCategories)
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         getCategory(category).setRequiresMcRestart(requiresMcRestart);
         return this;
     }
@@ -1278,7 +1278,7 @@ public class Configuration
     public Configuration setCategoryPropertyOrder(String category, List<String> propOrder)
     {
         if (!caseSensitiveCustomCategories)
-            category = category.toLowerCase(Locale.ENGLISH);
+            category = category.toLowerCase(Locale.ROOT);
         getCategory(category).setPropertyOrder(propOrder);
         return this;
     }

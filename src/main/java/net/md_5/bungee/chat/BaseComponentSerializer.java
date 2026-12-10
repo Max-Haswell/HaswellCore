@@ -11,12 +11,13 @@ import net.md_5.bungee.api.chat.HoverEvent;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 
 public class BaseComponentSerializer {
     protected void deserialize(JsonObject object, BaseComponent component, JsonDeserializationContext context) {
         JsonObject event;
         if (object.has("color")) {
-            component.setColor(ChatColor.valueOf(object.get("color").getAsString().toUpperCase()));
+            component.setColor(ChatColor.valueOf(object.get("color").getAsString().toUpperCase(Locale.ROOT)));
         }
         if (object.has("bold")) {
             component.setBold(object.get("bold").getAsBoolean());
@@ -38,12 +39,12 @@ public class BaseComponentSerializer {
         }
         if (object.has("clickEvent")) {
             event = object.getAsJsonObject("clickEvent");
-            component.setClickEvent(new ClickEvent(ClickEvent.Action.valueOf(event.get("action").getAsString().toUpperCase()), event.get("value").getAsString()));
+            component.setClickEvent(new ClickEvent(ClickEvent.Action.valueOf(event.get("action").getAsString().toUpperCase(Locale.ROOT)), event.get("value").getAsString()));
         }
         if (object.has("hoverEvent")) {
             event = object.getAsJsonObject("hoverEvent");
             BaseComponent[] res = event.get("value").isJsonArray() ? (BaseComponent[]) context.deserialize(event.get("value"), BaseComponent[].class) : new BaseComponent[]{context.deserialize(event.get("value"), BaseComponent.class)};
-            component.setHoverEvent(new HoverEvent(HoverEvent.Action.valueOf(event.get("action").getAsString().toUpperCase()), res));
+            component.setHoverEvent(new HoverEvent(HoverEvent.Action.valueOf(event.get("action").getAsString().toUpperCase(Locale.ROOT)), res));
         }
     }
 
@@ -79,13 +80,13 @@ public class BaseComponentSerializer {
             }
             if (component.getClickEvent() != null) {
                 JsonObject clickEvent = new JsonObject();
-                clickEvent.addProperty("action", component.getClickEvent().getAction().toString().toLowerCase());
+                clickEvent.addProperty("action", component.getClickEvent().getAction().toString().toLowerCase(Locale.ROOT));
                 clickEvent.addProperty("value", component.getClickEvent().getValue());
                 object.add("clickEvent", clickEvent);
             }
             if (component.getHoverEvent() != null) {
                 JsonObject hoverEvent = new JsonObject();
-                hoverEvent.addProperty("action", component.getHoverEvent().getAction().toString().toLowerCase());
+                hoverEvent.addProperty("action", component.getHoverEvent().getAction().toString().toLowerCase(Locale.ROOT));
                 hoverEvent.add("value", context.serialize(component.getHoverEvent().getValue()));
                 object.add("hoverEvent", hoverEvent);
             }

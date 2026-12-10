@@ -5,6 +5,7 @@
 
 package net.minecraftforge.common.config;
 
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.regex.Pattern;
@@ -761,7 +762,7 @@ public class Property
      */
     public boolean isBooleanValue()
     {
-        return ("true".equals(value.toLowerCase()) || "false".equals(value.toLowerCase()));
+        return ("true".equals(value.toLowerCase(Locale.ROOT)) || "false".equals(value.toLowerCase(Locale.ROOT)));
     }
 
     /**

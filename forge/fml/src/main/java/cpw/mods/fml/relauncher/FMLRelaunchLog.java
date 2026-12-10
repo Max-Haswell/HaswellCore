@@ -47,7 +47,7 @@ public class FMLRelaunchLog {
     private static void configureLogging()
     {
         log.myLog = LogManager.getLogger("FML");
-        ThreadContext.put("side", side.name().toLowerCase(Locale.ENGLISH));
+        ThreadContext.put("side", side.name().toLowerCase(Locale.ROOT));
         configured = true;
         
         FMLRelaunchLog.fine("Injecting tracing printstreams for STDOUT/STDERR.");

@@ -1,5 +1,6 @@
 package org.bukkit;
 
+import java.util.Locale;
 import com.google.common.collect.Maps;
 import java.util.Map;
 
@@ -36,7 +37,7 @@ public enum WorldType {
      * @return Requested WorldType, or null if not found
      */
     public static WorldType getByName(String name) {
-        return BY_NAME.get(name.toUpperCase());
+        return BY_NAME.get(name.toUpperCase(Locale.ROOT));
     }
 
     static {

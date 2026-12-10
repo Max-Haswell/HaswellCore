@@ -49,6 +49,9 @@ jobs:
     - name: Test startup and backup scripts
       run: python3 -m unittest discover -s scripts -p 'test_backup_world.py'
 
+    - name: Test locale-independent case normalization
+      run: python3 -m unittest discover -s scripts -p 'test_locale_case.py'
+
     - name: Test legacy NBT array markers
       run: python3 -m unittest discover -s scripts -p 'test_nbt_array_markers.py'
 

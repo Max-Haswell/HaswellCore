@@ -5,6 +5,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 
 import java.io.File;
+import java.util.Locale;
 
 public class RestartCommand extends Command {
 
@@ -13,6 +14,10 @@ public class RestartCommand extends Command {
         this.description = "Restarts the server";
         this.usageMessage = "/restart";
         this.setPermission("bukkit.command.restart");
+    }
+
+    private static boolean isWindowsOs(String osName) {
+        return osName != null && osName.toLowerCase(Locale.ROOT).startsWith("windows");
     }
 
     public static void restart() {
@@ -63,8 +68,8 @@ public class RestartCommand extends Command {
                     @Override
                     public void run() {
                         try {
-                            String os = System.getProperty("os.name").toLowerCase();
-                            if (os.contains("win")) {
+                            String os = System.getProperty("os.name");
+                            if (isWindowsOs(os)) {
                                 Runtime.getRuntime().exec("cmd /c start " + file.getPath());
                             } else {
                                 Runtime.getRuntime().exec(new String[]

@@ -75,13 +75,21 @@ public class ConfigMapper extends BaseConfigMapper {
 		String[] nodes = path.split("\\.", -1);
 		ConfigSection section = root;
 		for (int i = 0; i < nodes.length - 1; i++) {
-			Object child = section.getRawMap().get(nodes[i]);
-			if (!(child instanceof ConfigSection)) {
-				child = new ConfigSection(section, nodes[i]);
-				section.getRawMap().put(nodes[i], child);
-			}
-			section = (ConfigSection) child;
+			section = section.create(nodes[i]);
 		}
-		section.getRawMap().put(nodes[nodes.length - 1], value);
+
+		String key = nodes[nodes.length - 1];
+		Map<Object, Object> values = section.getRawMap();
+		Object existing = values.get(key);
+		if (values.containsKey(key)
+				&& ((existing instanceof ConfigSection) != (value instanceof ConfigSection))) {
+			throw new IllegalArgumentException("Config field path '" + path
+				+ "' conflicts with an existing nested section or scalar value");
+		}
+		if (existing instanceof ConfigSection && existing != value) {
+			throw new IllegalArgumentException("Config field path '" + path
+				+ "' would replace an existing nested section");
+		}
+		values.put(key, value);
 	}
 }

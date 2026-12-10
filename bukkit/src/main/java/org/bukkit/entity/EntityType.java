@@ -1,5 +1,6 @@
 package org.bukkit.entity;
 
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -181,7 +182,7 @@ public enum EntityType {
     static {
         for (EntityType type : values()) {
             if (type.name != null) {
-                NAME_MAP.put(type.name.toLowerCase(), type);
+                NAME_MAP.put(type.name.toLowerCase(Locale.ROOT), type);
             }
             if (type.typeId > 0) {
                 ID_MAP.put(type.typeId, type);
@@ -234,7 +235,7 @@ public enum EntityType {
         if (name == null) {
             return null;
         }
-        return NAME_MAP.get(name.toLowerCase());
+        return NAME_MAP.get(name.toLowerCase(Locale.ROOT));
     }
 
     /**

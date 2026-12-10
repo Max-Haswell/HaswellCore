@@ -54,7 +54,7 @@
  
 +        public static boolean isSpawn(EntityPlayer ep)
 +        {
-+                //return MinecraftServer.getServer().cauldronConfig.protectSP.getValue() && ep.worldObj.worldInfo.getWorldName().toLowerCase().contains("spawn");
++                //return MinecraftServer.getServer().cauldronConfig.protectSP.getValue() && ep.worldObj.worldInfo.getWorldName().toLowerCase(java.util.Locale.ROOT).contains("spawn");
 +            String playerWorld = ep.worldObj.worldInfo.getWorldName();
 +            for (String world : HaswellCoreConfigs.configs.haswell_protectedWorld) {
 +                if (world.equalsIgnoreCase(playerWorld))

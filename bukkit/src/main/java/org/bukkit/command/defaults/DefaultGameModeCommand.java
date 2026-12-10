@@ -1,5 +1,6 @@
 package org.bukkit.command.defaults;
 
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -50,7 +51,7 @@ public class DefaultGameModeCommand extends VanillaCommand {
         }
 
         Bukkit.getServer().setDefaultGameMode(mode);
-        Command.broadcastCommandMessage(sender, "Default game mode set to " + mode.toString().toLowerCase());
+        Command.broadcastCommandMessage(sender, "Default game mode set to " + mode.toString().toLowerCase(Locale.ROOT));
 
         return true;
     }

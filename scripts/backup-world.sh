@@ -12,6 +12,27 @@ set -euo pipefail
 
 SERVER_DIR="${1:-.}"
 KEEP="${2:-7}"
+case "$KEEP" in
+    ''|*[!0-9]*)
+        echo "Количество сохраняемых архивов должно быть положительным целым числом." >&2
+        exit 2
+        ;;
+esac
+KEEP="${KEEP#"${KEEP%%[!0]*}"}"
+if [ -z "$KEEP" ]; then
+    echo "Количество сохраняемых архивов должно быть от 1 до 2147483647." >&2
+    exit 2
+fi
+if [ "${#KEEP}" -gt 10 ]; then
+    echo "Количество сохраняемых архивов не может превышать 2147483647." >&2
+    exit 2
+fi
+KEEP=$((10#$KEEP))
+if [ "$KEEP" -lt 1 ] || [ "$KEEP" -gt 2147483647 ]; then
+    echo "Количество сохраняемых архивов должно быть от 1 до 2147483647." >&2
+    exit 2
+fi
+
 if ! SERVER_DIR="$(cd -- "$SERVER_DIR" 2>/dev/null && pwd -P)"; then
     echo "Каталог сервера не найден: ${1:-.}" >&2
     exit 1
@@ -39,7 +60,13 @@ tar -czf "$ARCHIVE" world
 echo "Готово: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 
 # Ротация: оставляем последние KEEP архивов (имена сортируются хронологически).
-mapfile -t ALL < <(ls -1 "$BACKUPS"/backup-*.tar.gz 2>/dev/null | sort)
+# Используем только синтаксис Bash 3.2: mapfile/readarray появились лишь в Bash 4.
+export LC_COLLATE=C
+ALL=()
+for file in "$BACKUPS"/backup-*.tar.gz; do
+    [ -f "$file" ] || continue
+    ALL[${#ALL[@]}]="$file"
+done
 TOTAL="${#ALL[@]}"
 if [ "$TOTAL" -gt "$KEEP" ]; then
     for ((i = 0; i < TOTAL - KEEP; i++)); do

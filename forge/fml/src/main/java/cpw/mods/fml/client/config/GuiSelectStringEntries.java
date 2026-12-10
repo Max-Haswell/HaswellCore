@@ -78,10 +78,10 @@ public class GuiSelectStringEntries extends GuiListExtended
         @Override
         public int compare(Entry<Object, String> o1, Entry<Object, String> o2)
         {
-            int compare = o1.getValue().toLowerCase(Locale.US).compareTo(o2.getValue().toLowerCase(Locale.US));
+            int compare = o1.getValue().toLowerCase(Locale.ROOT).compareTo(o2.getValue().toLowerCase(Locale.ROOT));
             
             if (compare == 0)
-                compare = o1.getKey().toString().toLowerCase(Locale.US).compareTo(o2.getKey().toString().toLowerCase(Locale.US));
+                compare = o1.getKey().toString().toLowerCase(Locale.ROOT).compareTo(o2.getKey().toString().toLowerCase(Locale.ROOT));
             
             return compare;
         }

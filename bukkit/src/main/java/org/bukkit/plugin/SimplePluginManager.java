@@ -1,5 +1,6 @@
 package org.bukkit.plugin;
 
+import java.util.Locale;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -588,11 +589,11 @@ public final class SimplePluginManager implements PluginManager {
     }
 
     public Permission getPermission(String name) {
-        return permissions.get(name.toLowerCase());
+        return permissions.get(name.toLowerCase(Locale.ROOT));
     }
 
     public void addPermission(Permission perm) {
-        String name = perm.getName().toLowerCase();
+        String name = perm.getName().toLowerCase(Locale.ROOT);
 
         if (permissions.containsKey(name)) {
             throw new IllegalArgumentException("The permission " + name + " is already defined!");
@@ -611,7 +612,7 @@ public final class SimplePluginManager implements PluginManager {
     }
 
     public void removePermission(String name) {
-        permissions.remove(name.toLowerCase());
+        permissions.remove(name.toLowerCase(Locale.ROOT));
     }
 
     public void recalculatePermissionDefaults(Permission perm) {
@@ -643,7 +644,7 @@ public final class SimplePluginManager implements PluginManager {
     }
 
     public void subscribeToPermission(String permission, Permissible permissible) {
-        String name = permission.toLowerCase();
+        String name = permission.toLowerCase(Locale.ROOT);
         Map<Permissible, Boolean> map = permSubs.get(name);
 
         if (map == null) {
@@ -655,7 +656,7 @@ public final class SimplePluginManager implements PluginManager {
     }
 
     public void unsubscribeFromPermission(String permission, Permissible permissible) {
-        String name = permission.toLowerCase();
+        String name = permission.toLowerCase(Locale.ROOT);
         Map<Permissible, Boolean> map = permSubs.get(name);
 
         if (map != null) {
@@ -668,7 +669,7 @@ public final class SimplePluginManager implements PluginManager {
     }
 
     public Set<Permissible> getPermissionSubscriptions(String permission) {
-        String name = permission.toLowerCase();
+        String name = permission.toLowerCase(Locale.ROOT);
         Map<Permissible, Boolean> map = permSubs.get(name);
 
         if (map == null) {

@@ -1,5 +1,6 @@
 package org.bukkit.plugin.java;
 
+import java.util.Locale;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -416,11 +417,11 @@ public abstract class JavaPlugin extends PluginBase {
      * @return the plugin command if found, otherwise null
      */
     public PluginCommand getCommand(String name) {
-        String alias = name.toLowerCase();
+        String alias = name.toLowerCase(Locale.ROOT);
         PluginCommand command = getServer().getPluginCommand(alias);
 
         if (command == null || command.getPlugin() != this) {
-            command = getServer().getPluginCommand(description.getName().toLowerCase() + ":" + alias);
+            command = getServer().getPluginCommand(description.getName().toLowerCase(Locale.ROOT) + ":" + alias);
         }
 
         if (command != null && command.getPlugin() == this) {

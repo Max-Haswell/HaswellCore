@@ -54,7 +54,7 @@ public final class CraftChatMessage {
                 appendNewComponent(matcher.start(groupId));
                 switch (groupId) {
                     case 1:
-                        net.minecraft.util.EnumChatFormatting format = formatMap.get(match.toLowerCase().charAt(1));
+                        net.minecraft.util.EnumChatFormatting format = formatMap.get(Character.toLowerCase(match.charAt(1)));
                         if (format == net.minecraft.util.EnumChatFormatting.RESET) {
                             modifier = new net.minecraft.util.ChatStyle();
                         } else if (format.isFancyStyling()) {

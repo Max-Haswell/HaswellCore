@@ -1,5 +1,6 @@
 package org.bukkit;
 
+import java.util.Locale;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -84,7 +85,7 @@ public @interface Warning {
             if (value == null) {
                 return DEFAULT;
             }
-            WarningState state = values.get(value.toLowerCase());
+            WarningState state = values.get(value.toLowerCase(Locale.ROOT));
             if (state == null) {
                 return DEFAULT;
             }

@@ -216,7 +216,7 @@
 +        cserver.detectListNameConflict(p_72377_1_); // CraftBukkit
 +        // this.sendPacketToAllPlayers(new S38PacketPlayerListItem(p_72377_1_.getCommandSenderName(), true, 1000)); // CraftBukkit - replaced with loop below
          this.playerEntityList.add(p_72377_1_);
-+        haswell_pendingLogins.remove(p_72377_1_.getCommandSenderName().toLowerCase(java.util.Locale.ENGLISH)); // HaswellCore - UltramineCore #178: the join completed; free the in-progress slot so the next login for this account is not blocked
++        haswell_pendingLogins.remove(p_72377_1_.getCommandSenderName().toLowerCase(java.util.Locale.ROOT)); // HaswellCore - UltramineCore #178: the join completed; free the in-progress slot so the next login for this account is not blocked
          WorldServer worldserver = this.mcServer.worldServerForDimension(p_72377_1_.dimension);
 +        // CraftBukkit start
 +        PlayerJoinEvent playerJoinEvent = new PlayerJoinEvent(this.cserver.getPlayer(p_72377_1_), "\u00A7e" + p_72377_1_.getCommandSenderName()
@@ -437,7 +437,7 @@
 +        // through attemptLogin..playerLoggedIn is kicked with the standard message. Entries
 +        // older than 15s count as stale (client died between attempt and join) and are taken
 +        // over, so a reconnect after a crash is never locked out for long.
-+        String haswell_loginKey = gameprofile.getName().toLowerCase(java.util.Locale.ENGLISH);
++        String haswell_loginKey = gameprofile.getName().toLowerCase(java.util.Locale.ROOT);
 +        Long haswell_prevLogin = haswell_pendingLogins.putIfAbsent(haswell_loginKey, Long.valueOf(System.currentTimeMillis()));
 +
 +        if (haswell_prevLogin != null && System.currentTimeMillis() - haswell_prevLogin.longValue() < 15000L)

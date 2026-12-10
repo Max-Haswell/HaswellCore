@@ -1,5 +1,6 @@
 package cpw.mods.fml.client;
 
+import java.util.Locale;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL12.*;
 
@@ -106,7 +107,7 @@ public class SplashProgress
 
     private static int getHex(String name, int def)
     {
-        return Integer.decode(getString(name, "0x" + Integer.toString(def, 16).toUpperCase()));
+        return Integer.decode(getString(name, "0x" + Integer.toString(def, 16).toUpperCase(Locale.ROOT)));
     }
 
     public static void start()

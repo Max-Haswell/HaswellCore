@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.text.SimpleDateFormat;
+import java.util.Locale;
 import java.util.logging.Formatter;
 import java.util.logging.LogRecord;
 
@@ -45,7 +46,7 @@ public class ShortConsoleLogFormatter extends Formatter {
 
         builder.append(date.format(record.getMillis()));
         builder.append(" [");
-        builder.append(record.getLevel().getLocalizedName().toUpperCase());
+        builder.append(record.getLevel().getLocalizedName().toUpperCase(Locale.ROOT));
         builder.append("] ");
         builder.append(formatMessage(record));
         builder.append('\n');

@@ -26,7 +26,7 @@ class BackupWorldTests(unittest.TestCase):
             (server / "world" / "level.dat").write_bytes(b"level")
 
             result = subprocess.run(
-                ["bash", str(BACKUP_SH), "server with spaces", "7"],
+                ["bash", str(BACKUP_SH), "server with spaces", "007"],
                 cwd=work,
                 text=True,
                 stdout=subprocess.PIPE,
@@ -48,10 +48,61 @@ class BackupWorldTests(unittest.TestCase):
                     self.assertEqual(members.count(member), 1)
             self.assertFalse((server / "server with spaces" / "backups").exists())
 
+    def test_invalid_retention_counts_fail_before_creating_backups(self):
+        for keep in ("0", "0000", "-1", "abc", "2147483648"):
+            with self.subTest(keep=keep), tempfile.TemporaryDirectory(prefix="haswell invalid retention ") as temporary:
+                server = Path(temporary) / "server"
+                (server / "world").mkdir(parents=True)
+                result = subprocess.run(
+                    ["bash", str(BACKUP_SH), str(server), keep],
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("Количество сохраняемых архивов", result.stderr)
+                self.assertFalse((server / "backups").exists())
+
+    def test_rotation_keeps_latest_archives_without_bash4_mapfile(self):
+        script = BACKUP_SH.read_text(encoding="utf-8")
+        self.assertNotRegex(script, r"(?m)^\s*(?:mapfile|readarray)\b")
+
+        with tempfile.TemporaryDirectory(prefix="haswell backup retention ") as temporary:
+            server = Path(temporary) / "server"
+            (server / "world").mkdir(parents=True)
+            backups = server / "backups"
+            backups.mkdir()
+            oldest = backups / "backup-20000101-000000.tar.gz"
+            newest_old = backups / "backup-20000102-000000.tar.gz"
+            oldest.write_bytes(b"oldest")
+            newest_old.write_bytes(b"newest old")
+
+            result = subprocess.run(
+                ["bash", str(BACKUP_SH), str(server), "2"],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            archives = sorted(backups.glob("backup-*.tar.gz"))
+            self.assertEqual(len(archives), 2)
+            self.assertFalse(oldest.exists())
+            self.assertTrue(newest_old.exists())
+            generated = [archive for archive in archives if archive != newest_old]
+            self.assertEqual(len(generated), 1)
+            self.assertTrue(generated[0].name.startswith("backup-"))
+
     def test_windows_backup_uses_absolute_server_dir_and_relative_archive_target(self):
         script = BACKUP_BAT.read_text(encoding="utf-8")
         self.assertIn('for %%I in ("%SERVER_DIR%") do set "SERVER_DIR=%%~fI"', script)
         self.assertIn('tar -czf "%ARCHIVE_REL%" world', script)
+        self.assertIn("[int]::TryParse($env:KEEP, [ref]$keep)", script)
+        self.assertLess(script.index("[int]::TryParse($env:KEEP"), script.index('mkdir "%SERVER_DIR%\\backups"'))
+        self.assertLess(script.index("[int]::TryParse($env:KEEP"), script.index('tar -czf "%ARCHIVE_REL%" world'))
 
     def test_posix_startup_does_not_require_gnu_version_sort(self):
         real_sort = shutil.which("sort")

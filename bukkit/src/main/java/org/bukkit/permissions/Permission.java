@@ -1,5 +1,6 @@
 package org.bukkit.permissions;
 
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -180,7 +181,7 @@ public class Permission {
      */
     public Permission addParent(String name, boolean value) {
         PluginManager pm = Bukkit.getServer().getPluginManager();
-        String lname = name.toLowerCase();
+        String lname = name.toLowerCase(Locale.ROOT);
 
         Permission perm = pm.getPermission(lname);
 

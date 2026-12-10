@@ -12,6 +12,7 @@
  */
 package cpw.mods.fml.server;
 
+import java.util.Locale;
 import java.io.File;
 import java.util.Iterator;
 import java.util.List;
@@ -180,7 +181,7 @@ public class FMLServerHandler implements IFMLSidedHandler
                 {
                     for (Iterator<ServerCommand> it = GenericIterableFactory.newCastingIterable(dedServer.pendingCommandList, ServerCommand.class).iterator(); it.hasNext(); )
                     {
-                        String cmd = it.next().command.trim().toLowerCase();
+                        String cmd = it.next().command.trim().toLowerCase(Locale.ROOT);
 
                         if (cmd.equals("/fml confirm"))
                         {

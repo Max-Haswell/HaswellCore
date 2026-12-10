@@ -30,7 +30,7 @@
  
 +    public static boolean customCache(WorldChunkManager WCM)
 +    {
-+        return (WCM.getClass().getName().toLowerCase().equals("lotrworldchunkmanager")); // Thermos - LOTR implements its own int cache, so no need for WCM to manage it...
++        return (WCM.getClass().getName().toLowerCase(java.util.Locale.ROOT).equals("lotrworldchunkmanager")); // Thermos - LOTR implements its own int cache, so no need for WCM to manage it...
 +    }
      public List getBiomesToSpawnIn()
      {

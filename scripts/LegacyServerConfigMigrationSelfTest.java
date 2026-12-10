@@ -33,12 +33,15 @@ public final class LegacyServerConfigMigrationSelfTest {
         testDefaultYamlConfigUnderscoreRoundTrip();
         testConfigConverterConstructsNestedConfigs();
         testConfigCollectionsPreserveNullElements();
+        testConfigSectionPathCollisions();
+        testMapFromConfigSupportsDeclaredTypes();
+        testMapConfigSerializationDoesNotMutateSource();
 
         if (failures > 0) {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 11 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 14 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -440,6 +443,234 @@ public final class LegacyServerConfigMigrationSelfTest {
             java.util.Set.class, java.util.Arrays.<Object>asList(null, Collections.emptyMap()), setType);
         check("set config loading preserves null elements beside converted configs",
             loadedConfigSet.size() == 2 && loadedConfigSet.contains(null));
+
+        ParameterizedType wildcardListType = (ParameterizedType) ConfigCollectionHolder.class
+            .getField("wildcardConfigs").getGenericType();
+        java.util.List<?> loadedWildcardList = (java.util.List<?>) listConverter.fromConfig(
+            java.util.List.class, java.util.Arrays.<Object>asList(Collections.emptyMap()), wildcardListType);
+        check("list wildcard upper bounds are converted to their config type",
+            loadedWildcardList.get(0) instanceof StaticNestedYamlConfig);
+
+        ParameterizedType wildcardSetType = (ParameterizedType) ConfigCollectionHolder.class
+            .getField("wildcardConfigSet").getGenericType();
+        java.util.Set<?> loadedWildcardSet = (java.util.Set<?>) setConverter.fromConfig(
+            java.util.Set.class, java.util.Arrays.<Object>asList(Collections.emptyMap()), wildcardSetType);
+        check("set wildcard upper bounds are converted to their config type",
+            loadedWildcardSet.size() == 1 && loadedWildcardSet.iterator().next() instanceof StaticNestedYamlConfig);
+
+        java.util.List<?> copiedList = (java.util.List<?>) listConverter.fromConfig(
+            java.util.List.class, listValues, null);
+        check("list loading copies raw values into a new list", copiedList != listValues && copiedList.equals(listValues));
+        java.util.Set<?> copiedSet = (java.util.Set<?>) setConverter.fromConfig(
+            java.util.Set.class, savedSet, null);
+        check("set loading returns a new set containing the YAML values",
+            copiedSet != (Object) savedSet && copiedSet.containsAll(savedSet));
+        check("null list and set values remain null",
+            listConverter.fromConfig(java.util.List.class, null, listType) == null
+                && setConverter.fromConfig(java.util.Set.class, null, setType) == null);
+
+        try {
+            listConverter.fromConfig(java.util.List.class, "not a list", listType);
+            check("list converter rejects a scalar instead of leaking a cast failure", false);
+        } catch (IllegalArgumentException expected) {
+            check("list converter reports a scalar/list type mismatch",
+                expected.getMessage().contains("Expected a list value"));
+        }
+        try {
+            setConverter.fromConfig(java.util.Set.class, "not a list", setType);
+            check("set converter rejects a scalar instead of leaking a cast failure", false);
+        } catch (IllegalArgumentException expected) {
+            check("set converter reports a scalar/list type mismatch",
+                expected.getMessage().contains("Expected a list value"));
+        }
+
+        ParameterizedType customListType = (ParameterizedType) NoDefaultCollectionHolder.class
+            .getField("list").getGenericType();
+        try {
+            listConverter.fromConfig(NoDefaultList.class, java.util.Arrays.asList("value"), customListType);
+            check("list converter does not silently return an incompatible fallback", false);
+        } catch (IllegalArgumentException expected) {
+            check("list converter identifies an unconstructible target type",
+                expected.getMessage().contains(NoDefaultList.class.getName()));
+        }
+        ParameterizedType customSetType = (ParameterizedType) NoDefaultCollectionHolder.class
+            .getField("set").getGenericType();
+        try {
+            setConverter.fromConfig(NoDefaultSet.class, java.util.Arrays.asList("value"), customSetType);
+            check("set converter does not silently return an incompatible fallback", false);
+        } catch (IllegalArgumentException expected) {
+            check("set converter identifies an unconstructible target type",
+                expected.getMessage().contains(NoDefaultSet.class.getName()));
+        }
+
+        File collectionFile = File.createTempFile("haswell-collection-config-", ".yml");
+        try {
+            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(collectionFile), Charset.forName("UTF-8"));
+            try {
+                writer.write("items:\n");
+                writer.write("  - first\n");
+                writer.write("  - second\n");
+                writer.write("labels:\n");
+                writer.write("  - alpha\n");
+                writer.write("  - beta\n");
+                writer.write("properties:\n");
+                writer.write("  answer: 42\n");
+            } finally {
+                writer.close();
+            }
+
+            CollectionYamlConfig config = new CollectionYamlConfig();
+            config.init(collectionFile);
+            checkEquals("initialized collection fields load list entries", java.util.Arrays.asList("first", "second"), config.items);
+            checkEquals("initialized collection fields load set entries",
+                new LinkedHashSet<String>(java.util.Arrays.asList("alpha", "beta")), config.labels);
+            checkEquals("immutable map defaults load nested values", Integer.valueOf(42), config.properties.get("answer"));
+            check("immutable collection defaults are replaced with compatible mutable implementations",
+                config.items instanceof java.util.ArrayList && config.labels instanceof LinkedHashSet
+                    && config.properties instanceof LinkedHashMap);
+        } finally {
+            collectionFile.delete();
+        }
+    }
+
+    private static void testConfigSectionPathCollisions() throws Exception {
+        ConfigSection root = new ConfigSection();
+        root.set("scalar", "preserved");
+
+        checkEquals("reading through a scalar returns null", null, root.get("scalar.child"));
+        check("reading through a scalar does not mutate or replace it",
+            "preserved".equals(root.getRawMap().get("scalar")) && !root.has("scalar.child"));
+
+        boolean createRejected = false;
+        try {
+            root.create("scalar.child");
+        } catch (IllegalArgumentException expected) {
+            createRejected = true;
+        }
+        check("creating a nested path through a scalar is rejected", createRejected);
+        checkEquals("failed section creation preserves the scalar", "preserved", root.get("scalar"));
+
+        boolean setRejected = false;
+        try {
+            root.set("scalar.child", "not written");
+        } catch (IllegalArgumentException expected) {
+            setRejected = true;
+        }
+        check("setting a nested path through a scalar is rejected", setRejected);
+        checkEquals("failed nested set preserves the scalar", "preserved", root.get("scalar"));
+
+        ConfigSection child = root.create("branch.child");
+        check("creating an existing section is idempotent", root.create("branch") == root.get("branch"));
+        boolean replaceRejected = false;
+        try {
+            root.set("branch", "would discard children");
+        } catch (IllegalArgumentException expected) {
+            replaceRejected = true;
+        }
+        check("setting a scalar over a section is rejected", replaceRejected);
+        check("rejected scalar replacement preserves nested data", root.get("branch.child") == child);
+
+        root.remove("missing.deep");
+        check("removing a missing nested path does not create empty sections", !root.has("missing"));
+
+        boolean mapperCollisionRejected = false;
+        try {
+            new PathCollisionYamlConfig().saveToMap(PathCollisionYamlConfig.class);
+        } catch (IllegalArgumentException expected) {
+            mapperCollisionRejected = true;
+        }
+        check("config field paths cannot silently overwrite a nested section", mapperCollisionRejected);
+    }
+
+    private static void testMapFromConfigSupportsDeclaredTypes() throws Exception {
+        InternalConverter converters = new InternalConverter();
+        io.github.haswellcore.util.config.converter.Map mapConverter =
+            new io.github.haswellcore.util.config.converter.Map(converters);
+
+        Map<String, Object> child = new LinkedHashMap<String, Object>();
+        child.put("enabled", Boolean.TRUE);
+        Map<String, Object> source = new LinkedHashMap<String, Object>();
+        source.put("child", child);
+
+        ParameterizedType configMapType = (ParameterizedType) MapConfigHolder.class
+            .getField("configs").getGenericType();
+        Map<?, ?> loadedConfigs = (Map<?, ?>) mapConverter.fromConfig(Map.class, source, configMapType);
+        check("generic map values are converted to their declared config type",
+            loadedConfigs.get("child") instanceof StaticNestedYamlConfig);
+
+        ParameterizedType wildcardMapType = (ParameterizedType) MapConfigHolder.class
+            .getField("wildcardConfigs").getGenericType();
+        Map<?, ?> loadedWildcardConfigs = (Map<?, ?>) mapConverter.fromConfig(
+            Map.class, source, wildcardMapType);
+        check("wildcard map value bounds are converted to their config type",
+            loadedWildcardConfigs.get("child") instanceof StaticNestedYamlConfig);
+
+        ParameterizedType sortedMapType = (ParameterizedType) MapConfigHolder.class
+            .getField("sorted").getGenericType();
+        Map<String, String> unsorted = new LinkedHashMap<String, String>();
+        unsorted.put("z", "last");
+        unsorted.put("a", "first");
+        Object sortedValue = mapConverter.fromConfig(java.util.SortedMap.class, unsorted, sortedMapType);
+        check("SortedMap fields receive an assignable sorted implementation",
+            sortedValue instanceof java.util.SortedMap
+                && "a".equals(((java.util.SortedMap<?, ?>) sortedValue).firstKey()));
+
+        Map<String, Object> nested = new LinkedHashMap<String, Object>();
+        nested.put("values", source);
+        ConfigSection section = ConfigSection.convertFromMap(nested);
+        Map<?, ?> raw = (Map<?, ?>) mapConverter.fromConfig(Map.class, section, null);
+        check("raw map fields receive ordinary recursively converted maps",
+            raw.get("values") instanceof Map
+                && ((Map<?, ?>) raw.get("values")).get("child") instanceof Map);
+
+        try {
+            mapConverter.fromConfig(Map.class, "not a map", configMapType);
+            check("map converter rejects scalar values with a descriptive exception", false);
+        } catch (IllegalArgumentException expected) {
+            check("map converter reports a scalar/map type mismatch",
+                expected.getMessage().contains("Expected a map value"));
+        }
+
+        ParameterizedType noDefaultMapType = (ParameterizedType) MapConfigHolder.class
+            .getField("noDefaultMap").getGenericType();
+        try {
+            mapConverter.fromConfig(NoDefaultMap.class, source, noDefaultMapType);
+            check("map converter does not silently return an incompatible fallback", false);
+        } catch (IllegalArgumentException expected) {
+            check("map converter identifies an unconstructible target type",
+                expected.getMessage().contains(NoDefaultMap.class.getName()));
+        }
+    }
+
+    private static void testMapConfigSerializationDoesNotMutateSource() throws Exception {
+        InternalConverter converters = new InternalConverter();
+        io.github.haswellcore.util.config.converter.Map mapConverter =
+            new io.github.haswellcore.util.config.converter.Map(converters);
+        MapperDerivedConfig child = new MapperDerivedConfig();
+        child.base_value = "nested";
+
+        Map<String, Object> nested = new LinkedHashMap<String, Object>();
+        nested.put("child", child);
+        java.util.List<Object> list = new java.util.ArrayList<Object>();
+        list.add(child);
+
+        Map<String, Object> source = new LinkedHashMap<String, Object>();
+        source.put("direct", child);
+        source.put("nested", nested);
+        source.put("list", list);
+        source.put("null-value", null);
+
+        Map<?, ?> serialized = (Map<?, ?>) mapConverter.toConfig(Map.class, source, null);
+        check("map serialization returns a detached mapping", serialized != source);
+        check("map serialization leaves root, nested map, and list values untouched",
+            source.get("direct") == child && source.get("nested") == nested && source.get("list") == list
+                && nested.get("child") == child && list.get(0) == child);
+        check("map serialization converts nested configs into mappings",
+            serialized.get("direct") instanceof Map
+                && ((Map<?, ?>) serialized.get("nested")).get("child") instanceof Map
+                && ((java.util.List<?>) serialized.get("list")).get(0) instanceof Map);
+        check("map serialization preserves null-valued keys",
+            serialized.containsKey("null-value") && serialized.get("null-value") == null);
     }
 
     public static class MapperBaseConfig extends YamlConfig {
@@ -474,6 +705,49 @@ public final class LegacyServerConfigMigrationSelfTest {
     public static final class ConfigCollectionHolder {
         public java.util.List<StaticNestedYamlConfig> configs;
         public java.util.Set<StaticNestedYamlConfig> configSet;
+        public java.util.List<? extends StaticNestedYamlConfig> wildcardConfigs;
+        public java.util.Set<? extends StaticNestedYamlConfig> wildcardConfigSet;
+    }
+
+    public static final class NoDefaultCollectionHolder {
+        public NoDefaultList<String> list;
+        public NoDefaultSet<String> set;
+    }
+
+    public static final class NoDefaultList<E> extends java.util.ArrayList<E> {
+        public NoDefaultList(String ignored) {
+        }
+    }
+
+    public static final class NoDefaultSet<E> extends LinkedHashSet<E> {
+        public NoDefaultSet(String ignored) {
+        }
+    }
+
+    public static final class CollectionYamlConfig extends YamlConfig {
+        public java.util.List<String> items = Collections.singletonList("default");
+        public java.util.Set<String> labels = Collections.singleton("default");
+        public Map<String, Object> properties = Collections.emptyMap();
+    }
+
+    public static final class MapConfigHolder {
+        public Map<String, StaticNestedYamlConfig> configs;
+        public Map<String, ? extends StaticNestedYamlConfig> wildcardConfigs;
+        public java.util.SortedMap<String, String> sorted;
+        public Map raw;
+        public NoDefaultMap<String, Object> noDefaultMap;
+    }
+
+    public static final class NoDefaultMap<K, V> extends LinkedHashMap<K, V> {
+        public NoDefaultMap(String ignored) {
+        }
+    }
+
+    public static final class PathCollisionYamlConfig extends YamlConfig {
+        @Path("node")
+        public String scalar = "value";
+        @Path("node.child")
+        public String child = "nested";
     }
 
     public final class NonStaticNestedYamlConfig extends YamlConfig {

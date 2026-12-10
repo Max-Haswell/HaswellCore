@@ -1,5 +1,6 @@
 package org.bukkit;
 
+import java.util.Locale;
 import java.util.Map;
 
 import org.apache.commons.lang.Validate;
@@ -339,6 +340,6 @@ public final class Color implements ConfigurationSerializable {
 
     @Override
     public String toString() {
-        return "Color:[rgb0x" + Integer.toHexString(getRed()).toUpperCase() + Integer.toHexString(getGreen()).toUpperCase() + Integer.toHexString(getBlue()).toUpperCase() + "]";
+        return "Color:[rgb0x" + Integer.toHexString(getRed()).toUpperCase(Locale.ROOT) + Integer.toHexString(getGreen()).toUpperCase(Locale.ROOT) + Integer.toHexString(getBlue()).toUpperCase(Locale.ROOT) + "]";
     }
 }

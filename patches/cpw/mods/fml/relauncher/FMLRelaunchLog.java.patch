@@ -21,6 +21,7 @@
      {
          log.myLog = LogManager.getLogger("FML");
 +        log.ctx = LogManager.getContext(false); // HaswellCore - capture the context
-         ThreadContext.put("side", side.name().toLowerCase(Locale.ENGLISH));
+-        ThreadContext.put("side", side.name().toLowerCase(Locale.ENGLISH));
++        ThreadContext.put("side", side.name().toLowerCase(Locale.ROOT));
          configured = true;
          

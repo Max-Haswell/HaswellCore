@@ -522,10 +522,10 @@ public final class CraftServer implements Server {
         Validate.notNull(name, "Name cannot be null");
 
         Player found = null;
-        String lowerName = name.toLowerCase();
+        String lowerName = name.toLowerCase(Locale.ROOT);
         int delta = Integer.MAX_VALUE;
         for (Player player : getOnlinePlayers()) {
-            if (player.getName().toLowerCase().startsWith(lowerName)) {
+            if (player.getName().toLowerCase(Locale.ROOT).startsWith(lowerName)) {
                 int curDelta = player.getName().length() - lowerName.length();
                 if (curDelta < delta) {
                     found = player;
@@ -542,7 +542,7 @@ public final class CraftServer implements Server {
     public Player getPlayerExact(String name) {
         Validate.notNull(name, "Name cannot be null");
 
-        String lname = name.toLowerCase();
+        String lname = name.toLowerCase(Locale.ROOT);
 
         for (Player player : getOnlinePlayers()) {
             if (player.getName().equalsIgnoreCase(lname)) {
@@ -590,7 +590,7 @@ public final class CraftServer implements Server {
                 matchedPlayers.add(iterPlayer);
                 break;
             }
-            if (iterPlayerName.toLowerCase().contains(partialName.toLowerCase())) {
+            if (iterPlayerName.toLowerCase(Locale.ROOT).contains(partialName.toLowerCase(Locale.ROOT))) {
                 // Partial match
                 matchedPlayers.add(iterPlayer);
             }
@@ -1073,7 +1073,7 @@ public final class CraftServer implements Server {
         }
         MinecraftForge.EVENT_BUS.post(new WorldEvent.Unload(handle)); // Cauldron - fire unload event before removing world
         net.minecraftforge.common.util.FakePlayerFactory.unloadWorld(handle); // HaswellCore (HC-02) - release fake players holding this world; ForgeInternalHandler does the same via the event above, the explicit call keeps the cleanup independent of its registration
-        worlds.remove(world.getName().toLowerCase());
+        worlds.remove(world.getName().toLowerCase(Locale.ROOT));
         DimensionManager.setWorld(handle.provider.dimensionId, null); // Cauldron - remove world from DimensionManager
         return true;
     }
@@ -1086,7 +1086,7 @@ public final class CraftServer implements Server {
     public World getWorld(String name) {
         Validate.notNull(name, "Name cannot be null");
 
-        return worlds.get(name.toLowerCase());
+        return worlds.get(name.toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -1105,7 +1105,7 @@ public final class CraftServer implements Server {
             System.out.println("World " + world.getName() + " is a duplicate of another world and has been prevented from loading. Please delete the uid.dat file from " + world.getName() + "'s world directory if you want to be able to load the duplicate world.");
             return;
         }
-        worlds.put(world.getName().toLowerCase(), world);
+        worlds.put(world.getName().toLowerCase(Locale.ROOT), world);
     }
 
     @Override

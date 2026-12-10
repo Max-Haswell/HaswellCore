@@ -1,5 +1,6 @@
 package org.bukkit;
 
+import java.util.Locale;
 import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.*;
 
@@ -78,7 +79,7 @@ public class MaterialTest {
     @Test
     public void matchMaterialByLowerCaseAndSpaces() {
         for (Material material : Material.values()) {
-            String name = material.toString().replaceAll("_", " ").toLowerCase();
+            String name = material.toString().replaceAll("_", " ").toLowerCase(Locale.ROOT);
             assertThat(Material.matchMaterial(name), is(material));
         }
     }

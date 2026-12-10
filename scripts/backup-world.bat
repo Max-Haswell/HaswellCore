@@ -11,6 +11,11 @@ set "SERVER_DIR=%~1"
 if "%SERVER_DIR%"=="" set "SERVER_DIR=."
 set "KEEP=%~2"
 if "%KEEP%"=="" set "KEEP=7"
+powershell -NoProfile -Command "$keep = 0; if ([int]::TryParse($env:KEEP, [ref]$keep) -and $keep -gt 0) { exit 0 } else { exit 1 }"
+if errorlevel 1 (
+    echo Количество сохраняемых архивов должно быть целым числом от 1 до 2147483647 1>&2
+    exit /b 2
+)
 for %%I in ("%SERVER_DIR%") do set "SERVER_DIR=%%~fI"
 
 if not exist "%SERVER_DIR%\world" (

@@ -16,6 +16,7 @@ import org.bukkit.event.inventory.InventoryType;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 
 public class BukkitEnumHelper {
     private static final Logger logger = LogManager.getLogger();
@@ -34,7 +35,7 @@ public class BukkitEnumHelper {
     {
         WorldType worldType = EnumHelper.addEnum(WorldType.class, name, new Class [] { String.class }, new Object[] { name });
         Map<String, WorldType> BY_NAME = ReflectionHelper.getPrivateValue(WorldType.class, null, "BY_NAME");
-        BY_NAME.put(name.toUpperCase(), worldType);
+        BY_NAME.put(name.toUpperCase(Locale.ROOT), worldType);
 
         return worldType;
     }
@@ -45,13 +46,13 @@ public class BukkitEnumHelper {
 
         // Mappings are rebuilt on every enablePlugins (startup and post-world); hand back the
         // constant plugins already hold instead of minting a second one with the same name.
-        EntityType existing = NAME_MAP.get(name.toLowerCase());
+        EntityType existing = NAME_MAP.get(name.toLowerCase(Locale.ROOT));
         if (existing != null && existing.getTypeId() == (short) typeId) return existing; // EntityType stores the id as a short
 
-        String entityType = name.replace("-", "_").toUpperCase();
+        String entityType = name.replace("-", "_").toUpperCase(Locale.ROOT);
         EntityType bukkitType = EnumHelper.addEnum(EntityType.class, entityType, new Class[] { String.class, Class.class, Integer.TYPE, Boolean.TYPE }, new Object[] { name, clazz, typeId, independent });
 
-        NAME_MAP.put(name.toLowerCase(), bukkitType);
+        NAME_MAP.put(name.toLowerCase(Locale.ROOT), bukkitType);
         ID_MAP.put((short)typeId, bukkitType);
 
 

@@ -1,5 +1,6 @@
 package net.minecraftforge.common;
 
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -180,7 +181,7 @@ public class BiomeManager
         
         public static BiomeType getType(String name)
         {
-            name = name.toUpperCase();
+            name = name.toUpperCase(Locale.ROOT);
             
             for (BiomeType t : values())
             {
