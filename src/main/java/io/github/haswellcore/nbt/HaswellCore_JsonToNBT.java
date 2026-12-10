@@ -253,8 +253,6 @@ public class HaswellCore_JsonToNBT {
             throw this.exception("Expected value");
         } else if (currentChar == 'B') {
             return new NBTTagByteArray(ArrayUtils.toPrimitive((this.readArray((byte) 7, (byte) 1).toArray(new Byte[0]))));
-        } else if (currentChar == 'L') {
-            return new NBTTagIntArray(ArrayUtils.toPrimitive(this.readArray((byte) 11, (byte) 3).toArray(new Integer[0])));
         } else if (currentChar == 'I') {
             return new NBTTagIntArray(ArrayUtils.toPrimitive(this.readArray((byte) 11, (byte) 3).toArray(new Integer[0])));
         } else {

@@ -36,6 +36,25 @@ public class BaseConfig {
 		converter.addCustomConverter(addConverter);
 	}
 
+	/** Returns the configured YAML path for a field, shared by load, save, map, and diagnostics. */
+	protected String configPathFor(Field field) {
+		Path explicitPath = field.getAnnotation(Path.class);
+		if (explicitPath != null) {
+			return explicitPath.value();
+		}
+
+		String fieldName = field.getName();
+		switch (CONFIG_MODE) {
+			case PATH_BY_UNDERSCORE:
+				return fieldName.replace('_', '.');
+			case DEFAULT:
+				return fieldName.indexOf('_') >= 0 ? fieldName.replace('_', '.') : fieldName;
+			case FIELD_IS_KEY:
+			default:
+				return fieldName;
+		}
+	}
+
 	protected boolean doSkip(Field field) {
 		if (Modifier.isTransient(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
 			return true;

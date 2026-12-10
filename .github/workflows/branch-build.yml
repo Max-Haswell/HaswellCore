@@ -388,6 +388,25 @@ jobs:
         javac -encoding UTF-8 -cp "$classpath" -d "$testdir" scripts/LegacyServerConfigMigrationSelfTest.java
         java -cp "$classpath:$testdir" LegacyServerConfigMigrationSelfTest
 
+    - name: Core code regression self-test
+      run: |
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        if [ -z "$jar" ] || [ ! -f "$libs_zip" ]; then
+          echo "::error::core regression self-test: server jar or libraries archive is missing"
+          exit 1
+        fi
+        libdir=/tmp/core-code-regression-libs
+        testdir=/tmp/core-code-regression-test
+        rm -rf "$libdir" "$testdir" && mkdir -p "$libdir" "$testdir"
+        unzip -q "$libs_zip" -d "$libdir"
+        libcp=$(find "$libdir/libraries" -type f -name '*.jar' -print | paste -sd: -)
+        classpath="$jar${libcp:+:$libcp}"
+        fixtures=$(find scripts/fixtures/worldguard -type f -name '*.java' | sort)
+        javac -encoding UTF-8 -cp "$classpath" -d "$testdir" \
+          scripts/HaswellCoreCodeRegressionSelfTest.java $fixtures
+        java -cp "$testdir:$classpath" HaswellCoreCodeRegressionSelfTest
+
     - name: Offline library integrity self-test
       run: |
         jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)

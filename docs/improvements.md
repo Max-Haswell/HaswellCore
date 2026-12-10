@@ -95,11 +95,12 @@ GitHub Releases выполняется асинхронно при запуск�
 (по умолчанию `true`). Стек с `PermissionsEx-1.23.13.jar` и
 `ru.tehkode.libs.net.gravitydevelopment.updater.Updater` относится к собственному асинхронному
 проверяющему обновления PermissionsEx. Теперь HaswellCore до вызова `onLoad` у плагина с именем
-`PermissionsEx` по умолчанию записывает `updater: false` в `plugins/PermissionsEx/config.yml`, чтобы
-плагин не запускал запрос к `dev.bukkit.org`; это управляется ключом
-`haswell.plugins.disablePermissionsExUpdater` в `HaswellCore.yml` (по умолчанию `true`). Если
-проверка нужна, установите этот ключ в `false` и `updater: true` в конфиге PermissionsEx; изменения
-вступят в силу после перезапуска сервера. Уже выключенное значение `updater: false` ядро не меняет.
+`PermissionsEx` по умолчанию оставляет настройку обновлений самого плагина без изменений; это
+управляется ключом `haswell.plugins.disablePermissionsExUpdater` в `HaswellCore.yml`
+(по умолчанию `false`). Только если явно установить `true`, HaswellCore до `onLoad()` запишет
+`updater: false` в `plugins/PermissionsEx/config.yml`, чтобы плагин не запускал запрос к
+`dev.bukkit.org`. Чтобы включить проверки обратно, установите ключ в `false` и `updater: true`
+в конфиге PermissionsEx; изменения вступят в силу после перезапуска сервера.
 
 3.2 **`Metrics` (`org.spigotmc.Metrics`, id 6555)** в `HaswellCoreModContainer` шлёт статистику на
 мёртвый бэкенд. Удалить или заменить на bStats, если статистика нужна.

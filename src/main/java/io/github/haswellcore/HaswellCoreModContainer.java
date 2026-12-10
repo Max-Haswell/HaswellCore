@@ -179,7 +179,7 @@ public class HaswellCoreModContainer extends DummyModContainer implements Plugin
 
                 @Override
                 public Map<Class<? extends Event>, Set<RegisteredListener>> createRegisteredListeners(Listener listener, Plugin plugin) {
-                    return null;
+                    return Collections.<Class<? extends Event>, Set<RegisteredListener>>emptyMap();
                 }
 
                 @Override

@@ -67,20 +67,7 @@ public class ConfigMapper extends BaseConfigMapper {
 
 	/** The same path rule must be used by both nested-config serialization and loading. */
 	private String pathFor(Field field) {
-		if (field.isAnnotationPresent(Path.class)) {
-			return field.getAnnotation(Path.class).value();
-		}
-
-		String fieldName = field.getName();
-		switch (CONFIG_MODE) {
-			case PATH_BY_UNDERSCORE:
-				return fieldName.replace('_', '.');
-			case DEFAULT:
-				return fieldName.indexOf('_') >= 0 ? fieldName.replace('_', '.') : fieldName;
-			case FIELD_IS_KEY:
-			default:
-				return fieldName;
-		}
+		return configPathFor(field);
 	}
 
 	/** Stores dotted config paths as nested map entries so they can be read back the same way. */

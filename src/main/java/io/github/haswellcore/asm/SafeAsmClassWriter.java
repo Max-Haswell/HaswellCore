@@ -99,6 +99,10 @@ public final class SafeAsmClassWriter extends ClassWriter {
     protected String getCommonSuperClass(final String type1, final String type2) {
         if (type1.equals(type2)) return type1;
         if (type1.equals("java/lang/Object") || type2.equals("java/lang/Object")) return "java/lang/Object";
+        if (isArrayType(type1) || isArrayType(type2)) {
+            return isArrayType(type1) && isArrayType(type2)
+                    ? commonArraySuper(type1, type2) : "java/lang/Object";
+        }
 
         // Fast path: both JDK types -> use real reflection (safe; they're loaded & never transformed).
         if (isJdk(type1) && isJdk(type2)) {
@@ -119,6 +123,54 @@ public final class SafeAsmClassWriter extends ClassWriter {
             if (c == null) return "java/lang/Object";
         } while (!c.isAssignableFrom(n2));
         return c.name;
+    }
+
+    private static boolean isArrayType(String type) {
+        return type != null && !type.isEmpty() && type.charAt(0) == '[';
+    }
+
+    /**
+     * Computes the common verifier type for two array descriptors. Reference arrays retain their
+     * array shape (for example String[] + Integer[] -> Object[]); arrays with incompatible
+     * primitive components conservatively merge to Object.
+     */
+    private String commonArraySuper(String type1, String type2) {
+        String component1 = type1.substring(1);
+        String component2 = type2.substring(1);
+        if (component1.equals(component2)) {
+            return type1;
+        }
+        if (isPrimitiveDescriptor(component1) || isPrimitiveDescriptor(component2)) {
+            return "java/lang/Object";
+        }
+
+        String name1 = referenceComponentType(component1);
+        String name2 = referenceComponentType(component2);
+        if (name1 == null || name2 == null) {
+            return "java/lang/Object";
+        }
+        String common = getCommonSuperClass(name1, name2);
+        if (common == null) {
+            return "java/lang/Object";
+        }
+        // A class common type needs an L...; descriptor; an array common type is already a descriptor.
+        String commonComponent = isArrayType(common) ? common : "L" + common + ";";
+        return "[" + commonComponent;
+    }
+
+    private static boolean isPrimitiveDescriptor(String descriptor) {
+        return descriptor.length() == 1 && "ZCBSIFJD".indexOf(descriptor.charAt(0)) >= 0;
+    }
+
+    private static String referenceComponentType(String descriptor) {
+        if (isArrayType(descriptor)) {
+            return descriptor;
+        }
+        if (descriptor.length() >= 2 && descriptor.charAt(0) == 'L'
+                && descriptor.charAt(descriptor.length() - 1) == ';') {
+            return descriptor.substring(1, descriptor.length() - 1);
+        }
+        return null;
     }
 
     /** Common superclass of two JDK types via the real classloader (they can't duplicate-define). */

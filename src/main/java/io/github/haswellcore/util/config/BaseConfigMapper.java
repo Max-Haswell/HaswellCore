@@ -88,13 +88,7 @@ public class BaseConfigMapper extends BaseConfig {
 				if (!Map.class.isAssignableFrom(field.getType())) {
 					continue;
 				}
-				// Match YamlConfig.internalLoad(): DEFAULT and FIELD_IS_KEY use the field name,
-				// while PATH_BY_UNDERSCORE maps underscores to nested paths.
-				String path = CONFIG_MODE.equals(ConfigMode.PATH_BY_UNDERSCORE)
-					? field.getName().replace("_", ".") : field.getName();
-				if (field.isAnnotationPresent(Path.class)) {
-					path = field.getAnnotation(Path.class).value();
-				}
+				String path = configPathFor(field);
 				if (configPath.equals(path)) {
 					return true;
 				}

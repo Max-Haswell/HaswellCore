@@ -1,0 +1,300 @@
+import com.sk89q.worldguard.bukkit.cause.Cause;
+import com.sk89q.worldguard.bukkit.event.DelegateEvent;
+import com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent;
+import io.github.haswellcore.HaswellCoreModContainer;
+import io.github.haswellcore.api.HaswellCoreProtection;
+import io.github.haswellcore.nbt.HaswellCore_JsonToNBT;
+import io.github.haswellcore.asm.SafeAsmClassWriter;
+import io.github.haswellcore.util.SnapshotIteratingArrayList;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.plugin.EventExecutor;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredListener;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+
+import java.io.InputStream;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.Iterator;
+import java.util.UUID;
+import java.util.Map;
+
+/** Regression checks for previously identified core/API correctness defects. Run against the built server jar. */
+public final class HaswellCoreCodeRegressionSelfTest {
+    private static int failures;
+
+    public static void main(String[] args) throws Exception {
+        testSnapshotPreservesNullElements();
+        testNbtArrayMarkers();
+        testArrayCommonSuperTypes();
+        testDamageCacheSeparatesWorlds();
+        testWorldGuardReloadAndRegistrationDispatch();
+        testDummyPluginLoaderReturnsEmptyListenerMap();
+
+        if (failures > 0) {
+            System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
+            System.exit(1);
+        }
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 6 groups passed");
+    }
+
+    private static void testSnapshotPreservesNullElements() {
+        SnapshotIteratingArrayList<String> list = new SnapshotIteratingArrayList<String>();
+        list.add("before");
+        list.add(null);
+        list.add("after");
+
+        Iterator<String> iterator = list.iterator();
+        checkEquals("snapshot iterator keeps the first item", "before", iterator.next());
+        check("snapshot iterator preserves a real null element", iterator.hasNext() && iterator.next() == null);
+        checkEquals("snapshot iterator keeps elements after null", "after", iterator.next());
+        check("snapshot iterator finishes at the expected size", !iterator.hasNext());
+
+        final int[] snapshotCount = new int[1];
+        final boolean[] snapshotSawNull = new boolean[1];
+        list.spliterator().forEachRemaining(new java.util.function.Consumer<String>() {
+            @Override
+            public void accept(String value) {
+                if (snapshotCount[0] == 1) {
+                    snapshotSawNull[0] = value == null;
+                }
+                snapshotCount[0]++;
+            }
+        });
+        check("snapshot spliterator preserves null and surrounding entries",
+                snapshotCount[0] == 3 && snapshotSawNull[0]);
+    }
+
+    private static void testNbtArrayMarkers() throws Exception {
+        NBTTagCompound valid = HaswellCore_JsonToNBT.getTagFromJson("{numbers:[I;1,2]}");
+        check("1.7 SNBT integer-array marker remains supported",
+                valid.getTag("numbers") instanceof NBTTagIntArray);
+
+        boolean rejectedLongArray = false;
+        try {
+            HaswellCore_JsonToNBT.getTagFromJson("{numbers:[L;1,2]}");
+        } catch (NBTException expected) {
+            rejectedLongArray = true;
+        }
+        check("unsupported long-array marker is rejected instead of misread as an int array",
+                rejectedLongArray);
+    }
+
+    private static void testArrayCommonSuperTypes() throws Exception {
+        InputStream input = HaswellCoreCodeRegressionSelfTest.class
+                .getResourceAsStream("/HaswellCoreCodeRegressionSelfTest.class");
+        if (input == null) {
+            throw new IllegalStateException("Could not load this self-test's class bytes for ASM");
+        }
+        ClassReader reader;
+        try {
+            reader = new ClassReader(input);
+        } finally {
+            input.close();
+        }
+        SafeAsmClassWriter writer = new SafeAsmClassWriter(reader, ClassWriter.COMPUTE_FRAMES);
+        Method common = SafeAsmClassWriter.class.getDeclaredMethod(
+                "getCommonSuperClass", String.class, String.class);
+        common.setAccessible(true);
+
+        checkCommon(common, writer, "[Ljava/lang/String;", "[Ljava/lang/Integer;", "[Ljava/lang/Object;",
+                "String[] and Integer[] retain their Object[] common type");
+        checkCommon(common, writer, "[[Ljava/lang/String;", "[[Ljava/lang/Integer;", "[[Ljava/lang/Object;",
+                "two-dimensional reference arrays retain their common array type");
+        checkCommon(common, writer, "[[Ljava/lang/String;", "[Ljava/lang/Object;", "[Ljava/lang/Object;",
+                "different reference-array dimensions merge to Object[] when valid");
+        checkCommon(common, writer, "[[I", "[[J", "[Ljava/lang/Object;",
+                "arrays of incompatible primitive arrays merge to Object[]");
+        checkCommon(common, writer, "[I", "[J", "java/lang/Object",
+                "incompatible primitive arrays conservatively merge to Object");
+    }
+
+    private static void checkCommon(Method method, SafeAsmClassWriter writer,
+                                    String left, String right, String expected, String message) throws Exception {
+        Object actual = method.invoke(writer, left, right);
+        checkEquals(message, expected, actual);
+    }
+
+    private static void testDamageCacheSeparatesWorlds() throws Exception {
+        Method keyFactory = HaswellCoreProtection.class.getDeclaredMethod("damageCacheKey",
+                UUID.class, UUID.class, Object.class, Integer.TYPE, Integer.TYPE, Integer.TYPE);
+        keyFactory.setAccessible(true);
+        UUID victim = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID attacker = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        Object overworld = new Object();
+        Object otherDimension = new Object();
+
+        Object first = keyFactory.invoke(null, victim, attacker, overworld, 12, 64, -8);
+        Object samePosition = keyFactory.invoke(null, victim, attacker, overworld, 12, 64, -8);
+        Object otherWorld = keyFactory.invoke(null, victim, attacker, otherDimension, 12, 64, -8);
+        check("damage cache key remains stable within one world", first.equals(samePosition));
+        check("damage cache key distinguishes worlds at identical coordinates", !first.equals(otherWorld));
+    }
+
+    private static void testWorldGuardReloadAndRegistrationDispatch() throws Exception {
+        Plugin oldPlugin = fakePlugin("WorldGuard-old");
+        Plugin reloadedPlugin = fakePlugin("WorldGuard");
+        HandlerList staleHandlers = new HandlerList();
+        setStaticField("wgPlugin", oldPlugin);
+        setStaticField("mBreakList", staleHandlers);
+        setStaticField("bridgeFailed", Boolean.FALSE);
+
+        check("bridge is usable while bound to its current plugin", invokeBoolean("bridgeUsableFor",
+                new Class<?>[]{Plugin.class}, oldPlugin));
+        check("a replacement plugin instance invalidates the stale bridge", !invokeBoolean("bridgeUsableFor",
+                new Class<?>[]{Plugin.class}, reloadedPlugin));
+        check("WorldGuard reload re-resolves the bridge against the new instance", invokeBoolean("ensureBridgeFor",
+                new Class<?>[]{Plugin.class}, reloadedPlugin));
+        HandlerList activeHandlers = (HandlerList) getStaticField("mBreakList");
+        check("reload replaces the old HandlerList", activeHandlers == BreakBlockEvent.getHandlerList()
+                && activeHandlers != staleHandlers);
+        check("rebound bridge accepts only the new plugin identity", invokeBoolean("bridgeUsableFor",
+                new Class<?>[]{Plugin.class}, reloadedPlugin));
+
+        final CountingListener listener = new CountingListener();
+        final int[] foreignCalls = new int[1];
+        Plugin foreignPlugin = fakePlugin("AnotherPlugin");
+        activeHandlers.register(new RegisteredListener(listener, new EventExecutor() {
+            @Override
+            public void execute(Listener target, Event event) {
+                ((CountingListener) target).onBreak((BreakBlockEvent) event);
+            }
+        }, EventPriority.LOW, reloadedPlugin, false));
+        activeHandlers.register(new RegisteredListener(listener, new EventExecutor() {
+            @Override
+            public void execute(Listener target, Event event) {
+                ((CountingListener) target).onDelegate((DelegateEvent) event);
+            }
+        }, EventPriority.NORMAL, reloadedPlugin, false));
+        activeHandlers.register(new RegisteredListener(listener, new EventExecutor() {
+            @Override
+            public void execute(Listener target, Event event) {
+                foreignCalls[0]++;
+            }
+        }, EventPriority.NORMAL, foreignPlugin, false));
+
+        BreakBlockEvent probe = new BreakBlockEvent(null, new Cause(), null);
+        Method query = HaswellCoreProtection.class.getDeclaredMethod("query", Object.class, HandlerList.class);
+        query.setAccessible(true);
+        Object permitted = query.invoke(null, probe, activeHandlers);
+        check("probe runs each WorldGuard registration exactly once",
+                listener.breakCalls == 1 && listener.delegateCalls == 1);
+        check("probe is not delivered to registrations owned by another plugin", foreignCalls[0] == 0);
+        check("probe remains silent and marked synthetic", probe.isSilent() && probe.isSynthetic());
+        check("uncancelled WorldGuard probe reports permitted", Boolean.TRUE.equals(permitted));
+
+        HandlerList cancellationHandlers = new HandlerList();
+        final int[] ignoredCancelledCalls = new int[1];
+        final int[] acceptedCancelledCalls = new int[1];
+        cancellationHandlers.register(new RegisteredListener(listener, new EventExecutor() {
+            @Override
+            public void execute(Listener target, Event event) {
+                ((DelegateEvent) event).setCancelled(true);
+            }
+        }, EventPriority.LOW, reloadedPlugin, false));
+        cancellationHandlers.register(new RegisteredListener(listener, new EventExecutor() {
+            @Override
+            public void execute(Listener target, Event event) {
+                ignoredCancelledCalls[0]++;
+            }
+        }, EventPriority.NORMAL, reloadedPlugin, true));
+        cancellationHandlers.register(new RegisteredListener(listener, new EventExecutor() {
+            @Override
+            public void execute(Listener target, Event event) {
+                acceptedCancelledCalls[0]++;
+            }
+        }, EventPriority.HIGH, reloadedPlugin, false));
+        Object denied = query.invoke(null, new BreakBlockEvent(null, new Cause(), null), cancellationHandlers);
+        check("ignoreCancelled is honored by RegisteredListener dispatch", ignoredCancelledCalls[0] == 0
+                && acceptedCancelledCalls[0] == 1);
+        check("cancelled WorldGuard probe reports denied", Boolean.FALSE.equals(denied));
+
+        check("unloading WorldGuard clears stale bridge state", !invokeBoolean("ensureBridgeFor",
+                new Class<?>[]{Plugin.class}, (Object) null)
+                && getStaticField("mBreakList") == null && getStaticField("wgPlugin") == null);
+    }
+
+    private static void testDummyPluginLoaderReturnsEmptyListenerMap() {
+        HaswellCoreModContainer container = new HaswellCoreModContainer();
+        Map<?, ?> listeners = container.getPluginLoader().createRegisteredListeners(new Listener() { }, container);
+        check("dummy plugin loader returns an empty listener map rather than null",
+                listeners != null && listeners.isEmpty());
+    }
+
+    private static Plugin fakePlugin(final String name) {
+        return (Plugin) Proxy.newProxyInstance(Plugin.class.getClassLoader(), new Class<?>[]{Plugin.class},
+                new InvocationHandler() {
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        String methodName = method.getName();
+                        if ("getName".equals(methodName)) return name;
+                        if ("isEnabled".equals(methodName)) return Boolean.TRUE;
+                        if ("toString".equals(methodName)) return name;
+                        if ("hashCode".equals(methodName)) return System.identityHashCode(proxy);
+                        if ("equals".equals(methodName)) return proxy == args[0];
+                        Class<?> type = method.getReturnType();
+                        if (type == Boolean.TYPE) return Boolean.FALSE;
+                        if (type == Integer.TYPE) return Integer.valueOf(0);
+                        if (type == Long.TYPE) return Long.valueOf(0L);
+                        if (type == Double.TYPE) return Double.valueOf(0.0D);
+                        if (type == Float.TYPE) return Float.valueOf(0.0F);
+                        if (type == Short.TYPE) return Short.valueOf((short) 0);
+                        if (type == Byte.TYPE) return Byte.valueOf((byte) 0);
+                        if (type == Character.TYPE) return Character.valueOf((char) 0);
+                        return null;
+                    }
+                });
+    }
+
+    private static Object getStaticField(String name) throws Exception {
+        java.lang.reflect.Field field = HaswellCoreProtection.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(null);
+    }
+
+    private static void setStaticField(String name, Object value) throws Exception {
+        java.lang.reflect.Field field = HaswellCoreProtection.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(null, value);
+    }
+
+    private static boolean invokeBoolean(String name, Class<?>[] parameterTypes, Object... args) throws Exception {
+        Method method = HaswellCoreProtection.class.getDeclaredMethod(name, parameterTypes);
+        method.setAccessible(true);
+        return Boolean.TRUE.equals(method.invoke(null, args));
+    }
+
+    private static void check(String message, boolean passed) {
+        if (passed) {
+            System.out.println("PASS " + message);
+        } else {
+            failures++;
+            System.err.println("FAIL " + message);
+        }
+    }
+
+    private static void checkEquals(String message, Object expected, Object actual) {
+        check(message, expected == null ? actual == null : expected.equals(actual));
+    }
+
+    public static final class CountingListener implements Listener {
+        int breakCalls;
+        int delegateCalls;
+
+        @EventHandler
+        public void onBreak(BreakBlockEvent event) {
+            breakCalls++;
+        }
+
+        @EventHandler
+        public void onDelegate(DelegateEvent event) {
+            delegateCalls++;
+        }
+    }
+}

@@ -13,9 +13,9 @@ import java.util.function.Consumer;
  * {@link java.util.ConcurrentModificationException}, not even while another thread adds or removes elements. It is still
  * an {@code ArrayList}, so code that casts the list keeps working.
  * <p>
- * Writes must stay on one thread. A reader on another thread sees the list as it was at some recent point, possibly
- * without the latest change. {@code Iterator.remove} removes the element from the live list; {@code ListIterator.set}
- * and {@code ListIterator.add} are not supported.
+ * Writes must stay on one thread. A reader on another thread gets a best-effort copy; a simultaneous write may be
+ * partially visible, but iteration does not fail fast. {@code Iterator.remove} removes the element from the live list;
+ * {@code ListIterator.set} and {@code ListIterator.add} are not supported.
  */
 public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
 
@@ -46,18 +46,11 @@ public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
         return Spliterators.spliterator(snapshot(), Spliterator.ORDERED);
     }
 
-    // ArrayList.toArray is a single Arrays.copyOf: read off the writer's thread it cannot throw, but it can catch the
-    // backing array mid-growth and pad the copy with nulls, which no caller of this list expects.
+    // ArrayList permits null elements. Do not compact nulls away: a null may be real list data.
+    // As with any unsynchronized ArrayList read, a concurrent write may still make the copy reflect
+    // a transient state; the snapshot iterator's guarantee is that it will not fail fast.
     private Object[] snapshot() {
-        Object[] copy = toArray();
-        int size = 0;
-        for (Object o : copy) {
-            if (o != null) copy[size++] = o;
-        }
-        if (size == copy.length) return copy;
-        Object[] trimmed = new Object[size];
-        System.arraycopy(copy, 0, trimmed, 0, size);
-        return trimmed;
+        return toArray();
     }
 
     private class SnapshotIterator implements ListIterator<E> {

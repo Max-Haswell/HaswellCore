@@ -4,6 +4,8 @@ import io.github.haswellcore.util.config.InternalConverter;
 import io.github.haswellcore.util.config.ConfigSection;
 import io.github.haswellcore.util.config.YamlConfig;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.util.Map;
 
@@ -35,15 +37,20 @@ public class Config implements Converter {
         return obj;
     }
     
-    // recursively handles enclosed classes
+    // Recursively constructs non-static member classes; static nested classes use their no-arg constructor.
     public Object newInstance(Class type) throws Exception {
         Class enclosingClass = type.getEnclosingClass();
-        if (enclosingClass != null) {
+        if (type.isMemberClass() && enclosingClass != null
+                && !Modifier.isStatic(type.getModifiers())) {
             Object instanceOfEnclosingClass = newInstance(enclosingClass);
-            return type.getConstructor(enclosingClass).newInstance(instanceOfEnclosingClass);
-        } else {
-            return type.newInstance();
+            Constructor constructor = type.getDeclaredConstructor(enclosingClass);
+            constructor.setAccessible(true);
+            return constructor.newInstance(instanceOfEnclosingClass);
         }
+
+        Constructor constructor = type.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        return constructor.newInstance();
     }
 
     @Override

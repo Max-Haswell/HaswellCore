@@ -1,5 +1,6 @@
 package io.github.haswellcore;
 
+import co.aikar.timings.MinecraftTimings;
 import co.aikar.timings.Timing;
 import co.aikar.timings.Timings;
 import com.google.common.collect.MapMaker;
@@ -22,8 +23,11 @@ public class HaswellCoreTimings {
     }
 
     public static Timing getPersonalTimingFromTileEntity(TileEntity tileEntity) {
-        //return tileEntity.getPersonalTickTimer(); //TODO: reimplement this, part of EverNife's verbose timing.
-        return null;
+        if (tileEntity == null || tileEntity.worldObj == null) {
+            return null;
+        }
+        return MinecraftTimings.getTileEntityPersonalTimings(
+                tileEntity, MinecraftTimings.getTileEntityTimings(tileEntity));
     }
 
     private static final Map<Class<?>, String> simpleNameMap = new MapMaker().weakKeys().makeMap(); //Class.getSimpleName() is not cached, we need to create one!

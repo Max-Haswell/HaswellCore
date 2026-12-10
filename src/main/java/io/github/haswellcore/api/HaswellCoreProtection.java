@@ -18,6 +18,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredListener;
 
 import io.github.haswellcore.HaswellCoreConfigs;
 
@@ -246,40 +247,70 @@ public final class HaswellCoreProtection {
         return HaswellCoreConfigs.configs.haswell_protection_enabled;
     }
 
-    /** Cheap, non-logging gate: is the bridge live? */
+    /** Cheap, non-logging gate: is the bridge bound to the currently enabled WG instance? */
     private static boolean bridgeUsable() {
-        if (bridgeFailed || mBreakList == null) {
-            return false;
+        return bridgeUsableFor(currentWorldGuardPlugin());
+    }
+
+    private static boolean bridgeUsableFor(Plugin current) {
+        return !bridgeFailed && mBreakList != null && current != null
+                && current.isEnabled() && current == wgPlugin;
+    }
+
+    private static Plugin currentWorldGuardPlugin() {
+        org.bukkit.Server server = Bukkit.getServer();
+        if (server == null || server.getPluginManager() == null) {
+            return null;
         }
-        if (Bukkit.getPluginManager() == null
-                || !Bukkit.getPluginManager().isPluginEnabled(WG_PLUGIN_NAME)) {
-            return false; // WG unloaded (e.g. /reload) - fail open until it is back
-        }
-        return true;
+        return server.getPluginManager().getPlugin(WG_PLUGIN_NAME);
+    }
+
+    /** Clears cached classes, handlers, and decisions so an unloaded/replaced plugin cannot be reused. */
+    private static void resetBridge() {
+        wgPlugin = null;
+        bridgeFailed = false;
+        clearResolvedBridge();
+        CACHE.clear();
+    }
+
+    private static void clearResolvedBridge() {
+        mBreakList = null;
+        mPlaceList = null;
+        mInteractList = null;
+        mDamageList = null;
+        mBreakCtor = null;
+        mPlaceCtor = null;
+        mUseBlockCtor = null;
+        mDamageCtor = null;
+        mCauseCreate = null;
+        mSetSilent = null;
+        mIsCancelled = null;
     }
 
     /**
-     * Resolves the bridge once. Returns true when the internal query machinery is
-     * live. While WorldGuard is not loaded this is a cheap plugin check (retried on
-     * the next call, no log noise); a hard failure (plugin present, API layout
-     * unexpected) is logged once and sticks.
+     * Resolves the bridge for the current WorldGuard instance. A reload replaces the plugin
+     * object/classloader, so no cached HandlerList or reflective member may survive it.
      */
     private static boolean ensureBridge() {
-        if (mBreakList != null) {
-            return true;
-        }
-        if (bridgeFailed) {
-            return false;
-        }
-        Plugin wg = Bukkit.getPluginManager() == null
-                ? null : Bukkit.getPluginManager().getPlugin(WG_PLUGIN_NAME);
-        if (wg == null || !wg.isEnabled()) {
-            return false; // not loaded (yet) - retried on the next call, no log noise
-        }
-        wgPlugin = wg;
+        return ensureBridgeFor(currentWorldGuardPlugin());
+    }
+
+    private static boolean ensureBridgeFor(Plugin wg) {
         synchronized (HaswellCoreProtection.class) {
-            if (mBreakList != null || bridgeFailed) {
-                return mBreakList != null;
+            if (wg == null || !wg.isEnabled()) {
+                if (wgPlugin != null || mBreakList != null || bridgeFailed) {
+                    resetBridge();
+                }
+                return false; // not loaded (yet) - retried on the next call, no log noise
+            }
+            if (wgPlugin != wg) {
+                resetBridge();
+                wgPlugin = wg;
+            } else if (mBreakList != null) {
+                return true;
+            }
+            if (bridgeFailed) {
+                return false;
             }
             try {
                 Class<?> causeClass = Class.forName("com.sk89q.worldguard.bukkit.cause.Cause");
@@ -307,21 +338,22 @@ public final class HaswellCoreProtection {
                 mInteractList = handlerListOf(useBlockEventClass);
                 mDamageList = handlerListOf(damageEventClass);
 
-                Bukkit.getServer().getLogger().info(
-                        "[HaswellCore] Protection API: WorldGuard bridge is live "
-                                + "(canBreak/canPlace/canInteract/canDamage query the region flags silently).");
+                org.bukkit.Server server = Bukkit.getServer();
+                if (server != null) {
+                    server.getLogger().info(
+                            "[HaswellCore] Protection API: WorldGuard bridge is live "
+                                    + "(canBreak/canPlace/canInteract/canDamage query the region flags silently).");
+                }
             } catch (Throwable t) {
                 bridgeFailed = true;
-                mBreakList = null;
-                mPlaceList = null;
-                mInteractList = null;
-                mDamageList = null;
-                mSetSilent = null;
-                mIsCancelled = null;
-                Bukkit.getServer().getLogger().log(Level.WARNING,
-                        "[HaswellCore] Protection API: WorldGuard is loaded but the internal event bridge "
-                                + "failed (" + t + "); protection checks will report 'allowed'. "
-                                + "Expected WorldGuard 6.1 (com.sk89q.worldguard.bukkit.event.*).", t);
+                clearResolvedBridge();
+                org.bukkit.Server server = Bukkit.getServer();
+                if (server != null) {
+                    server.getLogger().log(Level.WARNING,
+                            "[HaswellCore] Protection API: WorldGuard is loaded but the internal event bridge "
+                                    + "failed (" + t + "); protection checks will report 'allowed'. "
+                                    + "Expected WorldGuard 6.1 (com.sk89q.worldguard.bukkit.event.*).", t);
+                }
             }
             return mBreakList != null;
         }
@@ -372,36 +404,21 @@ public final class HaswellCoreProtection {
         mSetSilent.invoke(internalEvent, Boolean.TRUE);
         // HC-10 review 2.5: mark the probe synthetic, the way HaswellCoreAPI.callSyntheticEvent
         // does, so Timings and any synthetic-filtering listeners treat it as a probe.
-        ((Event) internalEvent).setSynthetic(true);
-        Class<?> eventClass = internalEvent.getClass();
-        org.bukkit.plugin.RegisteredListener[] registered = handlers.getRegisteredListeners();
-        for (org.bukkit.plugin.RegisteredListener rl : registered) {
-            // HC-10 review 2.2: only WorldGuard's own listeners may receive the probe -
-            // another plugin registering a listener on a WG event class must not see it.
-            if (rl.getPlugin() != wgPlugin) {
-                continue;
-            }
-            Object listener = rl.getListener(); // public Listener getListener() on the base class
-            Method[] methods = listener.getClass().getMethods();
-            for (Method m : methods) {
-                // HC-10 review 2.4: the handler parameter must be a supertype of the probe -
-                // the old direction silently skipped parent-type handlers (DelegateEvent).
-                if (m.getParameterTypes().length != 1
-                        || !m.getParameterTypes()[0].isAssignableFrom(eventClass)) {
-                    continue;
-                }
-                org.bukkit.event.EventHandler eh = m.getAnnotation(org.bukkit.event.EventHandler.class);
-                if (eh == null) {
-                    continue;
-                }
-                if (eh.ignoreCancelled() && isCancelled(internalEvent)) {
-                    continue; // Bukkit semantics: ignoreCancelled handlers skip cancelled events
-                }
-                m.invoke(listener, internalEvent);
-            }
-        }
+        Event event = (Event) internalEvent;
+        event.setSynthetic(true);
+        dispatchWorldGuardListeners(event, handlers);
         // DelegateEvent implements Cancellable: cancelled == Result.DENY.
         return !isCancelled(internalEvent);
+    }
+
+    /** Invokes each WorldGuard registration exactly once, preserving its executor and priority. */
+    private static void dispatchWorldGuardListeners(Event event, HandlerList handlers) throws Exception {
+        for (RegisteredListener registered : handlers.getRegisteredListeners()) {
+            // Another plugin registering against a WG event class must never see the probe.
+            if (registered.getPlugin() == wgPlugin) {
+                registered.callEvent(event); // preserves per-registration executor and ignoreCancelled
+            }
+        }
     }
 
     /** The DENY verdict: virtual dispatch reaches AbstractBlockEvent's empty-blocks override. */
@@ -513,7 +530,12 @@ public final class HaswellCoreProtection {
         int x = (int) Math.floor(victim.posX);
         int y = (int) Math.floor(victim.posY);
         int z = (int) Math.floor(victim.posZ);
-        return new CacheKey(victimId, attackerId, null, x, y, z, OP_DAMAGE);
+        return damageCacheKey(victimId, attackerId, victim.worldObj, x, y, z);
+    }
+
+    private static CacheKey damageCacheKey(UUID victimId, UUID attackerId, Object world,
+                                           int x, int y, int z) {
+        return new CacheKey(victimId, attackerId, world, x, y, z, OP_DAMAGE);
     }
 
     private static void purgeExpired() {
@@ -533,7 +555,7 @@ public final class HaswellCoreProtection {
         final UUID primary;
         /** Attacker UUID for damage, null otherwise. */
         final UUID secondary;
-        /** NMS World for block ops, null for damage (position is baked into x/y/z). */
+        /** NMS World for block and damage ops; world identity is part of every position key. */
         final Object world;
         final int x;
         final int y;

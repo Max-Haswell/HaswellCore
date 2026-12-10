@@ -47,25 +47,7 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 				continue;
 			}
 
-			String path = "";
-
-			switch (CONFIG_MODE) {
-				case PATH_BY_UNDERSCORE:
-					path = field.getName().replace("_", ".");
-					break;
-				case FIELD_IS_KEY:
-					path = field.getName();
-					break;
-				case DEFAULT:
-				default:
-					String fieldName = field.getName();
-					if (fieldName.contains("_")) {
-						path = field.getName().replace("_", ".");
-					} else {
-						path = field.getName();
-					}
-					break;
-			}
+			String path = configPathFor(field);
 
 			ArrayList<String> comments = new ArrayList<>();
 			for (Annotation annotation : field.getAnnotations()) {
@@ -179,10 +161,7 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 				if (doSkip(field)) {
 					continue;
 				}
-				String path = CONFIG_MODE.equals(ConfigMode.PATH_BY_UNDERSCORE) ? field.getName().replaceAll("_", ".") : field.getName();
-				if (field.isAnnotationPresent(Path.class)) {
-					path = field.getAnnotation(Path.class).value();
-				}
+				String path = configPathFor(field);
 				known.add(path);
 			}
 		}
@@ -242,12 +221,7 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 				continue;
 			}
 
-			String path = (CONFIG_MODE.equals(ConfigMode.PATH_BY_UNDERSCORE)) ? field.getName().replaceAll("_", ".") : field.getName();
-
-			if (field.isAnnotationPresent(Path.class)) {
-				Path path1 = field.getAnnotation(Path.class);
-				path = path1.value();
-			}
+			String path = configPathFor(field);
 
 			if (Modifier.isPrivate(field.getModifiers())) {
 				field.setAccessible(true);

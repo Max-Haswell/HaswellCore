@@ -2,6 +2,7 @@ import io.github.haswellcore.LegacyServerConfigMigrator;
 import io.github.haswellcore.util.config.ConfigMode;
 import io.github.haswellcore.util.config.ConfigSection;
 import io.github.haswellcore.util.config.Path;
+import io.github.haswellcore.util.config.SerializeOptions;
 import io.github.haswellcore.util.config.YamlConfig;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -25,12 +26,15 @@ public final class LegacyServerConfigMigrationSelfTest {
         testYamlLoaderPreservesDottedWorldNames();
         testConfigMapperPreservesDottedDynamicMapKeys();
         testNestedConfigMapperRoundTrip();
+        testDottedBukkitWorldOverrides();
+        testDefaultYamlConfigUnderscoreRoundTrip();
+        testConfigConverterConstructsNestedConfigs();
 
         if (failures > 0) {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 7 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 10 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -314,6 +318,89 @@ public final class LegacyServerConfigMigrationSelfTest {
         source.loadFromMap(Collections.emptyMap(), Object.class);
     }
 
+    private static void testDottedBukkitWorldOverrides() throws Exception {
+        YamlConfiguration configuration = new YamlConfiguration();
+        configuration.loadFromString("world-settings:\n"
+            + "  world.with.dots:\n"
+            + "    enabled: true\n"
+            + "worlds:\n"
+            + "  world.with.dots:\n"
+            + "    generator: LegacyGenerator\n");
+
+        Map<String, Object> modern = new LinkedHashMap<String, Object>();
+        Map<String, Object> worldSettings = new LinkedHashMap<String, Object>();
+        Map<String, Object> worldOverride = new LinkedHashMap<String, Object>();
+        worldOverride.put("enabled", false);
+        worldSettings.put("world.with.dots", worldOverride);
+        modern.put("world-settings", worldSettings);
+
+        Map<String, Object> worlds = new LinkedHashMap<String, Object>();
+        Map<String, Object> generatorOverride = new LinkedHashMap<String, Object>();
+        generatorOverride.put("generator", "ModernGenerator");
+        worlds.put("world.with.dots", generatorOverride);
+        modern.put("worlds", worlds);
+
+        LegacyServerConfigMigrator.BukkitOverrideSnapshot snapshot =
+            LegacyServerConfigMigrator.applyBukkitOverrides(configuration, modern);
+        checkEquals("Bukkit dotted world-settings override applies through Bukkit's path separator", false,
+            configuration.get("world-settings.world.with.dots.enabled"));
+        checkEquals("Bukkit dotted world generator override applies through Bukkit's path separator",
+            "ModernGenerator", configuration.get("worlds.world.with.dots.generator"));
+
+        File persistedFile = File.createTempFile("haswell-dotted-bukkit-world-", ".yml");
+        try {
+            LegacyServerConfigMigrator.saveBukkitConfiguration(configuration, persistedFile, snapshot);
+            YamlConfiguration persisted = new YamlConfiguration();
+            persisted.load(persistedFile);
+            checkEquals("Bukkit save restores dotted world's legacy enabled value", true,
+                persisted.get("world-settings.world.with.dots.enabled"));
+            checkEquals("Bukkit save restores dotted world's legacy generator", "LegacyGenerator",
+                persisted.get("worlds.world.with.dots.generator"));
+            checkEquals("dotted-world overrides stay active in memory after save", false,
+                configuration.get("world-settings.world.with.dots.enabled"));
+        } finally {
+            persistedFile.delete();
+        }
+    }
+
+    private static void testDefaultYamlConfigUnderscoreRoundTrip() throws Exception {
+        File yaml = File.createTempFile("haswell-default-config-mode-", ".yml");
+        try {
+            OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(yaml), Charset.forName("UTF-8"));
+            try {
+                writer.write("plugin:\n");
+                writer.write("  update:\n");
+                writer.write("    check: true\n");
+            } finally {
+                writer.close();
+            }
+
+            DefaultModeYamlConfig config = new DefaultModeYamlConfig();
+            config.init(yaml);
+            check("DEFAULT YamlConfig loads underscored field from dotted nested path", config.plugin_update_check);
+            config.plugin_update_check = false;
+            config.save();
+
+            DefaultModeYamlConfig reloaded = new DefaultModeYamlConfig();
+            reloaded.init(yaml);
+            checkEquals("DEFAULT YamlConfig round-trips false without losing its dotted path", false,
+                reloaded.plugin_update_check);
+        } finally {
+            yaml.delete();
+        }
+    }
+
+    private static void testConfigConverterConstructsNestedConfigs() throws Exception {
+        io.github.haswellcore.util.config.converter.Config converter =
+            new io.github.haswellcore.util.config.converter.Config(null);
+        Object staticNested = converter.newInstance(StaticNestedYamlConfig.class);
+        check("config converter instantiates static nested config with its no-arg constructor",
+            staticNested instanceof StaticNestedYamlConfig);
+        Object nonStaticNested = converter.newInstance(NonStaticNestedYamlConfig.class);
+        check("config converter still constructs non-static inner config with its enclosing instance",
+            nonStaticNested instanceof NonStaticNestedYamlConfig);
+    }
+
     public static class MapperBaseConfig extends YamlConfig {
         public String base_value = "base";
 
@@ -333,6 +420,17 @@ public final class LegacyServerConfigMigrationSelfTest {
         public Map<String, Object> spigot = new LinkedHashMap<String, Object>();
         @Path("cauldron.legacy")
         public Map<String, Object> cauldronLegacy = new LinkedHashMap<String, Object>();
+    }
+
+    @SerializeOptions(configMode = ConfigMode.DEFAULT)
+    public static final class DefaultModeYamlConfig extends YamlConfig {
+        public boolean plugin_update_check = false;
+    }
+
+    public static final class StaticNestedYamlConfig extends YamlConfig {
+    }
+
+    public final class NonStaticNestedYamlConfig extends YamlConfig {
     }
 
     private static void put(Map<String, Object> values, String path, Object value) {
