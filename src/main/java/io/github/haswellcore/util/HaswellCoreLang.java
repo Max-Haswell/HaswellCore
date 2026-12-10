@@ -102,7 +102,7 @@ public final class HaswellCoreLang {
     private static final Pattern TIMESTAMPED_HASWELLCORE_HEAD = Pattern.compile(
         "^(\\[\\d{2}:\\d{2}:\\d{2}\\] )(?=\\[HaswellCore\\])");
     private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
-    private static final String HASWELLCORE_RU_PREFIX = "§9[HaswellCore]§r";
+    private static final String HASWELLCORE_RU_PREFIX = "[§9HaswellCore§r]";
     private static final Pattern SHORT_FORMAT_LEVEL = Pattern.compile(
         "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
     private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(

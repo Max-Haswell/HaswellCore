@@ -30,6 +30,9 @@ public class HaswellCoreConsoleStream extends PrintStream {
         DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
     private static final Pattern EXISTING_CONSOLE_TIMESTAMP =
         Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
+    private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMPS = Pattern.compile(
+        "^(\\[\\d{2}:\\d{2}:\\d{2}\\]) (?:\\[\\d{2}:\\d{2}:\\d{2}\\] )+"
+            + "(?=(?:\\u001B\\[[0-9;]*[A-Za-z])*\\[(?:\\u001B\\[[0-9;]*[A-Za-z])*HaswellCore)");
     private static final Pattern WORLDENGINE_BANNER_SEPARATOR = Pattern.compile("^/{20,}-$");
     private static final Pattern RAW_LEVEL_PREFIX = Pattern.compile(
         "^\\[(?:\\u001B\\[[0-9;]*[A-Za-z])*(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)"
@@ -172,6 +175,10 @@ public class HaswellCoreConsoleStream extends PrintStream {
             || content.startsWith("//#") || content.startsWith("WorldEngine:"));
     }
 
+    private static String collapseDuplicateHaswellCoreTimestamps(String line) {
+        return DUPLICATE_HASWELLCORE_TIMESTAMPS.matcher(line).replaceFirst("$1 ");
+    }
+
     private static String colorConsoleLevel(String level) {
         String color;
         if ("WARN".equals(level)) {
@@ -226,6 +233,9 @@ public class HaswellCoreConsoleStream extends PrintStream {
         }
         try {
             translated = HaswellCoreLang.renderMinecraftFormattingCodes(translated);
+            // Preserve the one-timestamp header even if an outer console route repeats it
+            // after translation; ANSI formatting may already surround the HaswellCore name.
+            translated = collapseDuplicateHaswellCoreTimestamps(translated);
             byte[] bytes = (translated + terminator).getBytes(charset);
             for (int off = 0; off < bytes.length; off += BASE_WRITE_CHUNK) {
                 int len = Math.min(BASE_WRITE_CHUNK, bytes.length - off);
