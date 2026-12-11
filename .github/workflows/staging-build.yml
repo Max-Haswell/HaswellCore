@@ -126,6 +126,8 @@ jobs:
 
           ${{ steps.changelog.outputs.changelog }}
 
+          ---
+
           Это самая свежая доступная сборка.
 
           ## AuthLib GravitLauncher
