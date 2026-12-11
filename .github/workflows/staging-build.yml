@@ -73,8 +73,7 @@ jobs:
     - name: Compute changelog
       id: changelog
       run: |
-        # Both stable and staging releases use the same numbered (# / type / description)
-        # table renderer, including detailed commit bodies and links to the full commits.
+        # Both stable and staging releases use the same compact description / commit table.
         base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
         max_commits=60
         prev=$(git ls-remote --tags origin 'refs/tags/v*' \
@@ -123,7 +122,6 @@ jobs:
           Автоматическая dev-сборка (pre-release).
 
           ## Внесённые изменения
-          Нумерованная сводка с типом и описанием; описание включает детали из тела коммита и ссылку на него:
 
           ${{ steps.changelog.outputs.changelog }}
 

@@ -822,8 +822,8 @@ jobs:
         prev=$(git ls-remote --tags origin 'refs/tags/v*' \
           | sed -nE 's#.*refs/tags/v([0-9]+)$#\1#p' \
           | sort -n | awk -v n="$n" '$1 < n' | tail -n 1)
-        # Render a numbered Markdown table (# / type / description). Descriptions include
-        # the commit subject, useful body text when present, and a link to the full commit.
+        # Render a numbered Markdown table (# / description / commit). Descriptions include
+        # the commit subject and useful body text; the short-SHA link has its own column.
         # The renderer caps the list at 60 and adds a compare link for overflow.
         base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
         max_commits=60
@@ -862,7 +862,6 @@ jobs:
         # instructions. The compatibility matrix remains in the docs and README, not release notes.
         body: |
           ## Внесённые изменения
-          Нумерованная сводка с типом и описанием; описание включает детали из тела коммита и ссылку на него:
 
           ${{ steps.meta.outputs.changelog }}
 
