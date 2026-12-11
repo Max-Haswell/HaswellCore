@@ -307,11 +307,12 @@ jobs:
         testdir=/tmp/event-bus-interface-selftest
         mkdir -p "$testdir"
         unzip -p "$libs_zip" 'libraries/org/ow2/asm/asm/*/asm-*.jar' > "$testdir/asm.jar"
-        if [ ! -s "$testdir/asm.jar" ]; then
-          echo "::error::event bus self-test: ASM runtime jar was not found"
+        unzip -p "$libs_zip" 'libraries/com/google/guava/guava/*/guava-*.jar' > "$testdir/guava.jar"
+        if [ ! -s "$testdir/asm.jar" ] || [ ! -s "$testdir/guava.jar" ]; then
+          echo "::error::event bus self-test: ASM or Guava runtime jar was not found"
           exit 1
         fi
-        classpath="$jar:$testdir/asm.jar"
+        classpath="$jar:$testdir/asm.jar:$testdir/guava.jar"
         javac -encoding UTF-8 -cp "$classpath" -d "$testdir" scripts/EventBusInterfaceSelfTest.java
         java -cp "$classpath:$testdir" EventBusInterfaceSelfTest
 

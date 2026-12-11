@@ -226,7 +226,7 @@ public class HashedArrayList<E> extends ArrayList<E> {
     @Override
     public synchronized List<E> subList(int fromIndex, int toIndex) {
         checkRange(fromIndex, toIndex);
-        return new HashedSubList(fromIndex, toIndex - fromIndex);
+        return new HashedSubList(null, fromIndex, toIndex - fromIndex);
     }
 
     @Override
@@ -440,14 +440,17 @@ public class HashedArrayList<E> extends ArrayList<E> {
     }
 
     private final class HashedSubList extends AbstractList<E> implements RandomAccess {
+        private final HashedSubList parent;
         private final int offset;
         private int length;
         private int expectedModCount;
 
-        private HashedSubList(int offset, int length) {
+        private HashedSubList(HashedSubList parent, int offset, int length) {
+            this.parent = parent;
             this.offset = offset;
             this.length = length;
             this.expectedModCount = HashedArrayList.this.modCount;
+            this.modCount = HashedArrayList.this.modCount;
         }
 
         @Override
@@ -498,8 +501,7 @@ public class HashedArrayList<E> extends ArrayList<E> {
                 int oldSize = HashedArrayList.this.size();
                 HashedArrayList.this.add(offset + index, element);
                 if (HashedArrayList.this.size() != oldSize) {
-                    length++;
-                    updateAfterStructuralChange();
+                    updateAfterStructuralChange(1);
                 }
             }
         }
@@ -512,8 +514,7 @@ public class HashedArrayList<E> extends ArrayList<E> {
                 int oldSize = HashedArrayList.this.size();
                 boolean changed = HashedArrayList.this.addAll(offset + index, values);
                 if (changed) {
-                    length += HashedArrayList.this.size() - oldSize;
-                    updateAfterStructuralChange();
+                    updateAfterStructuralChange(HashedArrayList.this.size() - oldSize);
                 }
                 return changed;
             }
@@ -525,8 +526,7 @@ public class HashedArrayList<E> extends ArrayList<E> {
                 checkForComodification();
                 checkElementIndex(index);
                 E removed = HashedArrayList.this.remove(offset + index);
-                length--;
-                updateAfterStructuralChange();
+                updateAfterStructuralChange(-1);
                 return removed;
             }
         }
@@ -540,8 +540,7 @@ public class HashedArrayList<E> extends ArrayList<E> {
                     return;
                 }
                 HashedArrayList.this.removeRange(offset + fromIndex, offset + toIndex);
-                length -= toIndex - fromIndex;
-                updateAfterStructuralChange();
+                updateAfterStructuralChange(fromIndex - toIndex);
             }
         }
 
@@ -550,13 +549,21 @@ public class HashedArrayList<E> extends ArrayList<E> {
             synchronized (HashedArrayList.this) {
                 checkForComodification();
                 checkRange(fromIndex, toIndex);
-                return new HashedSubList(offset + fromIndex, toIndex - fromIndex);
+                return new HashedSubList(this, offset + fromIndex, toIndex - fromIndex);
             }
         }
 
-        private void updateAfterStructuralChange() {
-            expectedModCount = HashedArrayList.this.modCount;
-            modCount++;
+        /**
+         * Propagates a structural change from this view through every enclosing view.
+         * A child subList is still a view of its parent's range, so a mutation through the child
+         * must update the length and fail-fast counters of all ancestors as well as itself.
+         */
+        private void updateAfterStructuralChange(int sizeDelta) {
+            for (HashedSubList view = this; view != null; view = view.parent) {
+                view.length += sizeDelta;
+                view.expectedModCount = HashedArrayList.this.modCount;
+                view.modCount = HashedArrayList.this.modCount;
+            }
         }
 
         private void checkForComodification() {
@@ -606,9 +613,8 @@ public class HashedArrayList<E> extends ArrayList<E> {
                 delegate.add(element);
                 int added = HashedArrayList.this.size() - oldSize;
                 if (added > 0) {
-                    list.length += added;
                     cursor += added;
-                    list.updateAfterStructuralChange();
+                    list.updateAfterStructuralChange(added);
                 }
                 last = null;
                 lastIndex = -1;
@@ -684,11 +690,10 @@ public class HashedArrayList<E> extends ArrayList<E> {
                     throw new IllegalStateException();
                 }
                 delegate.remove();
-                list.length--;
                 if (lastIndex < cursor) {
                     cursor--;
                 }
-                list.updateAfterStructuralChange();
+                list.updateAfterStructuralChange(-1);
                 last = null;
                 lastIndex = -1;
                 canModify = false;

@@ -1,6 +1,5 @@
 package io.github.haswellcore.eventfactory;
 
-import com.google.common.collect.Maps;
 import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.IEventListener;
 import org.objectweb.asm.ClassWriter;
@@ -11,14 +10,22 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.security.ProtectionDomain;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.objectweb.asm.Opcodes.*;
 
 public class PluginClassLoaderFactory {
     private static final AtomicInteger IDs = new AtomicInteger();
-    private static final HashMap<Method, Class<?>> cache = Maps.newHashMap();
+    // Store generated wrappers with their declaring class rather than in a global strong map.
+    // A global Method -> Class map would retain plugin classes and their classloaders after /reload.
+    private static final ClassValue<ConcurrentHashMap<Method, Class<?>>> cache =
+            new ClassValue<ConcurrentHashMap<Method, Class<?>>>() {
+                @Override
+                protected ConcurrentHashMap<Method, Class<?>> computeValue(Class<?> type) {
+                    return new ConcurrentHashMap<Method, Class<?>>();
+                }
+            };
     private static final String HANDLER_DESC = Type.getInternalName(IEventListener.class);
     private static final String HANDLER_FUNC_DESC = Type.getMethodDescriptor(Type.VOID_TYPE, Type.getType(Event.class));
 
@@ -31,20 +38,31 @@ public class PluginClassLoaderFactory {
     }
 
     public Class<?> createWrapper(Method callback) {
-        if (cache.containsKey(callback)) {
-            return cache.get(callback);
+        if (callback == null) {
+            throw new IllegalArgumentException("callback must not be null");
+        }
+        Class<?>[] parameterTypes = callback.getParameterTypes();
+        if (parameterTypes.length != 1 || !Event.class.isAssignableFrom(parameterTypes[0])) {
+            throw new IllegalArgumentException("Event handler must take exactly one Event argument: " + callback);
+        }
+        ConcurrentHashMap<Method, Class<?>> methodCache = cache.get(callback.getDeclaringClass());
+        Class<?> cached = methodCache.get(callback);
+        if (cached != null) {
+            return cached;
         }
 
         ClassWriter cw = new ClassWriter(0);
         MethodVisitor mv;
 
         boolean isStatic = Modifier.isStatic(callback.getModifiers());
+        boolean isInterface = callback.getDeclaringClass().isInterface();
         String name = getUniqueName(callback);
         String desc = name.replace('.', '/');
         String instType = Type.getInternalName(callback.getDeclaringClass());
         String eventType = Type.getInternalName(callback.getParameterTypes()[0]);
 
-        cw.visit(V1_6, ACC_PUBLIC | ACC_SUPER, desc, null, "java/lang/Object", new String[]{HANDLER_DESC});
+        int classVersion = isStatic && isInterface ? V1_8 : V1_6;
+        cw.visit(classVersion, ACC_PUBLIC | ACC_SUPER, desc, null, "java/lang/Object", new String[]{HANDLER_DESC});
 
         cw.visitSource(".dynamic", null);
         {
@@ -68,14 +86,15 @@ public class PluginClassLoaderFactory {
         {
             mv = cw.visitMethod(ACC_PUBLIC, "invoke", HANDLER_FUNC_DESC, null, null);
             mv.visitCode();
-            mv.visitVarInsn(ALOAD, 0);
             if (!isStatic) {
+                mv.visitVarInsn(ALOAD, 0);
                 mv.visitFieldInsn(GETFIELD, desc, "instance", "Ljava/lang/Object;");
                 mv.visitTypeInsn(CHECKCAST, instType);
             }
             mv.visitVarInsn(ALOAD, 1);
             mv.visitTypeInsn(CHECKCAST, eventType);
-            mv.visitMethodInsn(isStatic ? INVOKESTATIC : INVOKEVIRTUAL, instType, callback.getName(), Type.getMethodDescriptor(callback), false);
+            int invokeOpcode = isStatic ? INVOKESTATIC : (isInterface ? INVOKEINTERFACE : INVOKEVIRTUAL);
+            mv.visitMethodInsn(invokeOpcode, instType, callback.getName(), Type.getMethodDescriptor(callback), isInterface);
             mv.visitInsn(RETURN);
             mv.visitMaxs(2, 2);
             mv.visitEnd();
@@ -85,8 +104,8 @@ public class PluginClassLoaderFactory {
 
         PluginASMClassLoader LOADER = new PluginASMClassLoader(callback.getDeclaringClass().getClassLoader(), callback.getDeclaringClass().getProtectionDomain());
         Class<?> ret = LOADER.define(name, bytes);
-        cache.put(callback, ret);
-        return ret;
+        Class<?> raced = methodCache.putIfAbsent(callback, ret);
+        return raced == null ? ret : raced;
     }
 
     public String getUniqueName(Method callback) {

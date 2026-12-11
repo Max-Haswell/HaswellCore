@@ -1,9 +1,9 @@
 package io.github.haswellcore.util;
 
+import com.google.common.collect.MapMaker;
 import io.github.haswellcore.HaswellCoreConfigs;
 
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
@@ -35,8 +35,8 @@ public final class HaswellCoreEventDiagnostics {
     /** How many non-Bukkit caller frames to include in the warning. */
     private static final int MAX_STACK_FRAMES = 6;
 
-    /** event class -> millis of the last warning, for throttling. */
-    private static final Map<Class<?>, Long> LAST_WARN = new ConcurrentHashMap<Class<?>, Long>();
+    /** Weak class keys avoid retaining plugin classloaders after /reload; MapMaker keeps access concurrent. */
+    private static final Map<Class<?>, Long> LAST_WARN = new MapMaker().weakKeys().makeMap();
 
     /**
      * Call from {@code SimplePluginManager.fireEvent}. Warns (throttled) when a synchronous

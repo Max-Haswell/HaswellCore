@@ -5,6 +5,7 @@ import io.github.haswellcore.util.config.InternalConverter;
 import io.github.haswellcore.util.config.Path;
 import io.github.haswellcore.util.config.SerializeOptions;
 import io.github.haswellcore.util.config.YamlConfig;
+import io.github.haswellcore.util.config.converter.Array;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
@@ -33,6 +34,7 @@ public final class LegacyServerConfigMigrationSelfTest {
         testDefaultYamlConfigUnderscoreRoundTrip();
         testConfigConverterConstructsNestedConfigs();
         testConfigCollectionsPreserveNullElements();
+        testArrayConfigNullHandling();
         testConfigSectionPathCollisions();
         testMapFromConfigSupportsDeclaredTypes();
         testMapConfigSerializationDoesNotMutateSource();
@@ -41,7 +43,7 @@ public final class LegacyServerConfigMigrationSelfTest {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 14 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 15 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -533,6 +535,26 @@ public final class LegacyServerConfigMigrationSelfTest {
         }
     }
 
+    private static void testArrayConfigNullHandling() throws Exception {
+        InternalConverter stack = new InternalConverter();
+        Array arrayConverter = new Array(stack);
+        check("array converter preserves null during loading",
+            arrayConverter.fromConfig(String[].class, null, null) == null);
+        check("array converter preserves null during serialization",
+            arrayConverter.toConfig(String[].class, null, null) == null);
+
+        ArrayYamlConfig missing = new ArrayYamlConfig();
+        missing.loadFromMap(Collections.<String, Object>emptyMap(), ArrayYamlConfig.class);
+        check("map-backed config can omit an array field without throwing", missing.values == null);
+
+        Map<String, Object> values = new LinkedHashMap<String, Object>();
+        values.put("values", java.util.Arrays.asList("first", "second"));
+        ArrayYamlConfig loaded = new ArrayYamlConfig();
+        loaded.loadFromMap(values, ArrayYamlConfig.class);
+        check("array converter still reconstructs populated reference arrays",
+            java.util.Arrays.equals(new String[]{"first", "second"}, loaded.values));
+    }
+
     private static void testConfigSectionPathCollisions() throws Exception {
         ConfigSection root = new ConfigSection();
         root.set("scalar", "preserved");
@@ -728,6 +750,10 @@ public final class LegacyServerConfigMigrationSelfTest {
         public java.util.List<String> items = Collections.singletonList("default");
         public java.util.Set<String> labels = Collections.singleton("default");
         public Map<String, Object> properties = Collections.emptyMap();
+    }
+
+    public static final class ArrayYamlConfig extends YamlConfig {
+        public String[] values = new String[]{"default"};
     }
 
     public static final class MapConfigHolder {

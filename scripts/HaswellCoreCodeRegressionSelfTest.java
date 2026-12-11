@@ -4,6 +4,7 @@ import com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent;
 import io.github.haswellcore.HaswellCoreModContainer;
 import io.github.haswellcore.api.HaswellCoreProtection;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
+import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -34,6 +35,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
     public static void main(String[] args) throws Exception {
         testSnapshotPreservesNullElements();
+        testHashedArrayListNestedSubLists();
         testNbtArrayMarkers();
         testLocaleNeutralCaseHandling();
         testArrayCommonSuperTypes();
@@ -45,7 +47,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 7 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 8 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -89,6 +91,38 @@ public final class HaswellCoreCodeRegressionSelfTest {
         iterator.remove();
         check("snapshot ListIterator removes the returned duplicate, not the first equal value",
                 list.size() == 1 && list.get(0) == first);
+    }
+
+    private static void testHashedArrayListNestedSubLists() {
+        HashedArrayList<String> root = new HashedArrayList<String>();
+        root.addAll(java.util.Arrays.asList("a", "b", "c", "d"));
+        java.util.List<String> outer = root.subList(1, 4);
+        java.util.List<String> inner = outer.subList(1, 2);
+
+        inner.add(1, "x");
+        check("nested subList add updates the parent view length and contents",
+                outer.equals(java.util.Arrays.asList("b", "c", "x", "d"))
+                        && outer.size() == 4 && root.equals(java.util.Arrays.asList("a", "b", "c", "x", "d")));
+
+        java.util.List<String> deep = outer.subList(1, 3);
+        java.util.ListIterator<String> iterator = deep.listIterator();
+        iterator.next();
+        iterator.add("y");
+        check("nested subList iterator add updates every ancestor",
+                outer.equals(java.util.Arrays.asList("b", "c", "y", "x", "d"))
+                        && deep.equals(java.util.Arrays.asList("c", "y", "x")));
+
+        deep.remove(0);
+        check("nested subList remove keeps parent views usable",
+                outer.equals(java.util.Arrays.asList("b", "y", "x", "d"))
+                        && deep.equals(java.util.Arrays.asList("y", "x")));
+
+        deep.addAll(1, java.util.Arrays.asList("m", "n"));
+        deep.subList(1, 3).clear();
+        check("nested subList addAll and range removal propagate size changes",
+                outer.equals(java.util.Arrays.asList("b", "y", "x", "d"))
+                        && deep.equals(java.util.Arrays.asList("y", "x"))
+                        && root.equals(java.util.Arrays.asList("a", "b", "y", "x", "d")));
     }
 
     private static void testNbtArrayMarkers() throws Exception {

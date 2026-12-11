@@ -19,6 +19,9 @@ public class Array implements Converter {
 
     @Override
     public Object toConfig(Class<?> type, Object obj, ParameterizedType parameterizedType) throws Exception {
+        if (obj == null) {
+            return null;
+        }
         Class<?> singleType = type.getComponentType();
         Converter conv = internalConverter.getConverter(singleType);
         if(conv == null)
@@ -32,6 +35,9 @@ public class Array implements Converter {
 
     @Override
     public Object fromConfig(Class type, Object section, ParameterizedType genericType) throws Exception {
+        if (section == null) {
+            return null;
+        }
         Class<?> singleType = type.getComponentType();
         java.util.List values;
 
