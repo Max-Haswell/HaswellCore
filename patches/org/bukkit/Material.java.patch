@@ -78,7 +78,7 @@
          } catch (NumberFormatException ex) {}
  
          if (result == null) {
--            String filtered = name.toUpperCase();
+-            String filtered = name.toUpperCase(Locale.ROOT);
 -
 -            filtered = filtered.replaceAll("\\s+", "_").replaceAll("\\W", "");
 +            // Cauldron start - extract to normalizeName()

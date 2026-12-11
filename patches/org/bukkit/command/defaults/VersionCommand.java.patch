@@ -29,9 +29,9 @@
 -            }
 -
 -            boolean found = false;
--            pluginName = pluginName.toLowerCase();
+-            pluginName = pluginName.toLowerCase(Locale.ROOT);
 -            for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
--                if (plugin.getName().toLowerCase().contains(pluginName)) {
+-                if (plugin.getName().toLowerCase(Locale.ROOT).contains(pluginName)) {
 -                    describeToSender(plugin, sender);
 -                    found = true;
 -                }
@@ -86,8 +86,7 @@
 +  		completions.add("None");return completions;
 +
 +/*        if (args.length == 1) {
--            String toComplete = args[0].toLowerCase();
-+            String toComplete = args[0].toLowerCase(java.util.Locale.ROOT);
+             String toComplete = args[0].toLowerCase(Locale.ROOT);
              for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
                  if (StringUtil.startsWithIgnoreCase(plugin.getName(), toComplete)) {
 @@ -124,6 +103,6 @@

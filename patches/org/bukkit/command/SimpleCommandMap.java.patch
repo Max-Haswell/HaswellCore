@@ -24,10 +24,8 @@
       */
      public boolean register(String label, String fallbackPrefix, Command command) {
 +        command.timings = co.aikar.timings.TimingsManager.getCommandTiming(fallbackPrefix, command); // Paper
--        label = label.toLowerCase().trim();
-+        label = label.toLowerCase(java.util.Locale.ROOT).trim();
--        fallbackPrefix = fallbackPrefix.toLowerCase().trim();
-+        fallbackPrefix = fallbackPrefix.toLowerCase(java.util.Locale.ROOT).trim();
+         label = label.toLowerCase(Locale.ROOT).trim();
+         fallbackPrefix = fallbackPrefix.toLowerCase(Locale.ROOT).trim();
          boolean registered = register(label, command, false, fallbackPrefix);
 @@ -135,6 +139,11 @@
       */
@@ -47,8 +45,7 @@
          }
 -
 +        
--        String sentCommandLabel = args[0].toLowerCase();
-+        String sentCommandLabel = args[0].toLowerCase(java.util.Locale.ROOT);
+         String sentCommandLabel = args[0].toLowerCase(Locale.ROOT);
          Command target = getCommand(sentCommandLabel);
  
          if (target == null) {
