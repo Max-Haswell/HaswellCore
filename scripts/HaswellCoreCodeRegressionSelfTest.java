@@ -40,6 +40,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testLocaleNeutralCaseHandling();
         testArrayCommonSuperTypes();
         testDamageCacheSeparatesWorlds();
+        testLoaderFixResolvesOverloadedMethods();
         testWorldGuardReloadAndRegistrationDispatch();
         testDummyPluginLoaderReturnsEmptyListenerMap();
 
@@ -47,7 +48,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 8 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 9 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -302,6 +303,86 @@ public final class HaswellCoreCodeRegressionSelfTest {
         check("damage cache key distinguishes worlds at identical coordinates", !first.equals(otherWorld));
     }
 
+    private static void testLoaderFixResolvesOverloadedMethods() throws Exception {
+        Class<?> bridgeClass = Class.forName(
+                "io.github.haswellcore.bootstrap.HaswellCoreLoaderFix$Bridge");
+        Method sourceMethod = OverloadedRequest.class.getMethod("request", String.class);
+        Method resolver = bridgeClass.getDeclaredMethod("resolveTargetMethod", Method.class, Class.class);
+        resolver.setAccessible(true);
+        Method selected = (Method) resolver.invoke(null, sourceMethod, OverloadedRequestTarget.class);
+        check("LoaderFix selects the overload with matching parameter types",
+                selected.getParameterTypes().length == 1
+                        && selected.getParameterTypes()[0] == String.class);
+
+        java.lang.reflect.Constructor<?> constructor = bridgeClass.getDeclaredConstructor(
+                Object.class, ClassLoader.class, ClassLoader.class);
+        constructor.setAccessible(true);
+        ClassLoader loader = HaswellCoreCodeRegressionSelfTest.class.getClassLoader();
+        InvocationHandler bridge = (InvocationHandler) constructor.newInstance(
+                new OverloadedRequestTarget(), loader, loader);
+        Object result = bridge.invoke(null, sourceMethod, new Object[]{"session-id"});
+        checkEquals("LoaderFix forwards to the matching overloaded request method",
+                "string:session-id", result);
+
+        Method genericSourceMethod = GenericRequest.class.getMethod("value");
+        Method bridgeSelected = (Method) resolver.invoke(null, genericSourceMethod, CovariantRequestTarget.class);
+        check("LoaderFix prefers the exact-return bridge for a covariant implementation",
+                bridgeSelected.isBridge() && bridgeSelected.getReturnType() == Object.class);
+        InvocationHandler covariantBridge = (InvocationHandler) constructor.newInstance(
+                new CovariantRequestTarget(), loader, loader);
+        checkEquals("LoaderFix invokes a covariant implementation through its compiler bridge",
+                "covariant-result", covariantBridge.invoke(null, genericSourceMethod, null));
+
+        ClassLoader duplicateLoader = new ClassLoader(loader) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (!name.equals(CrossLoaderRequest.class.getName())
+                        && !name.equals(LoaderFixPayload.class.getName())) {
+                    return super.loadClass(name, resolve);
+                }
+                synchronized (getClassLoadingLock(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    if (loaded == null) {
+                        String resource = name.replace('.', '/') + ".class";
+                        try (InputStream input = getParent().getResourceAsStream(resource)) {
+                            if (input == null) {
+                                throw new ClassNotFoundException(name);
+                            }
+                            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                            byte[] buffer = new byte[4096];
+                            int count;
+                            while ((count = input.read(buffer)) != -1) {
+                                bytes.write(buffer, 0, count);
+                            }
+                            byte[] definition = bytes.toByteArray();
+                            loaded = defineClass(name, definition, 0, definition.length);
+                        } catch (java.io.IOException failure) {
+                            throw new ClassNotFoundException(name, failure);
+                        }
+                    }
+                    if (resolve) {
+                        resolveClass(loaded);
+                    }
+                    return loaded;
+                }
+            }
+        };
+        Class<?> isolatedApi = duplicateLoader.loadClass(CrossLoaderRequest.class.getName());
+        Class<?> isolatedPayload = duplicateLoader.loadClass(LoaderFixPayload.class.getName());
+        Method isolatedMethod = isolatedApi.getMethod("request", isolatedPayload);
+        Method isolatedMatch = (Method) resolver.invoke(null, isolatedMethod, CrossLoaderRequestTarget.class);
+        check("LoaderFix matches duplicate parameter classes by binary name across classloaders",
+                isolatedMatch.getParameterTypes()[0] == LoaderFixPayload.class);
+
+        Object payload = isolatedPayload.getDeclaredConstructor().newInstance();
+        isolatedPayload.getField("value").set(payload, "cross-loader");
+        InvocationHandler crossLoaderBridge = (InvocationHandler) constructor.newInstance(
+                new CrossLoaderRequestTarget(), loader, duplicateLoader);
+        Object crossLoaderResult = crossLoaderBridge.invoke(null, isolatedMethod, new Object[]{payload});
+        checkEquals("LoaderFix converts and invokes the matching cross-loader overload",
+                "payload:cross-loader", crossLoaderResult);
+    }
+
     private static void testWorldGuardReloadAndRegistrationDispatch() throws Exception {
         Plugin oldPlugin = fakePlugin("WorldGuard-old");
         Plugin reloadedPlugin = fakePlugin("WorldGuard");
@@ -446,6 +527,49 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
     private static void checkEquals(String message, Object expected, Object actual) {
         check(message, expected == null ? actual == null : expected.equals(actual));
+    }
+
+    public interface OverloadedRequest {
+        String request(String value);
+    }
+
+    public interface CrossLoaderRequest {
+        String request(LoaderFixPayload value);
+    }
+
+    public interface GenericRequest<T> {
+        T value();
+    }
+
+    public static final class CovariantRequestTarget implements GenericRequest<String> {
+        @Override
+        public String value() {
+            return "covariant-result";
+        }
+    }
+
+    public static final class LoaderFixPayload {
+        public String value;
+    }
+
+    public static final class CrossLoaderRequestTarget {
+        public String request(Integer value) {
+            return "integer:" + value;
+        }
+
+        public String request(LoaderFixPayload value) {
+            return "payload:" + value.value;
+        }
+    }
+
+    public static final class OverloadedRequestTarget {
+        public String request(Integer value) {
+            return "integer:" + value;
+        }
+
+        public String request(String value) {
+            return "string:" + value;
+        }
     }
 
     private static final class EqualValue {

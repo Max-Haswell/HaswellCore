@@ -4,7 +4,6 @@ import io.github.haswellcore.util.config.InternalConverter;
 
 import java.lang.reflect.ParameterizedType;
 import java.util.ArrayList;
-import java.util.Collections;
 
 /**
  * @author geNAZt (fabian.fassbender42@googlemail.com)
@@ -35,17 +34,27 @@ public class Array implements Converter {
 
     @Override
     public Object fromConfig(Class type, Object section, ParameterizedType genericType) throws Exception {
+        if (type == null || !type.isArray()) {
+            throw new IllegalArgumentException("Cannot create an array for non-array type "
+                + (type == null ? "null" : type.getName()));
+        }
         if (section == null) {
             return null;
         }
+
         Class<?> singleType = type.getComponentType();
         java.util.List values;
 
-        if(section instanceof java.util.List)
+        if (section instanceof java.util.List) {
             values = (java.util.List) section;
-        else {
-            values = new ArrayList();
-            Collections.addAll(values, (Object[]) section);
+        } else if (section.getClass().isArray()) {
+            values = new ArrayList(java.lang.reflect.Array.getLength(section));
+            for (int i = 0; i < java.lang.reflect.Array.getLength(section); i++) {
+                values.add(java.lang.reflect.Array.get(section, i));
+            }
+        } else {
+            throw new IllegalArgumentException("Expected a list or array value for " + type.getName()
+                + ", got " + section.getClass().getName());
         }
 
         Object ret = java.lang.reflect.Array.newInstance(singleType, values.size());

@@ -353,16 +353,7 @@ public final class HaswellCoreLoaderFix {
             }
             int argc = args == null ? 0 : args.length;
             try {
-                Method targetMethod = null;
-                for (Method candidate : target.getClass().getMethods()) {
-                    if (candidate.getName().equals(name) && candidate.getParameterTypes().length == argc) {
-                        targetMethod = candidate;
-                        break;
-                    }
-                }
-                if (targetMethod == null) {
-                    throw new NoSuchMethodException(name + "/" + argc);
-                }
+                Method targetMethod = resolveTargetMethod(method, target.getClass());
                 targetMethod.setAccessible(true);
                 Object[] converted = null;
                 if (args != null) {
@@ -396,6 +387,54 @@ public final class HaswellCoreLoaderFix {
                 dump(bridgeError);
                 throw new RuntimeException("LoaderFix: bridge error " + name, bridgeError);
             }
+        }
+
+        /**
+         * Resolves the wrapper-side overload corresponding to the game-side proxy method.
+         * Class identity cannot be compared across the two loaders, so parameter and return
+         * types are matched by binary name. Prefer an exact return type when compiler bridge
+         * methods for a covariant override are also present.
+         */
+        private static Method resolveTargetMethod(Method sourceMethod, Class<?> targetClass)
+                throws NoSuchMethodException {
+            Class<?>[] sourceParameters = sourceMethod.getParameterTypes();
+            Method best = null;
+            int bestScore = Integer.MIN_VALUE;
+            for (Method candidate : targetClass.getMethods()) {
+                if (!candidate.getName().equals(sourceMethod.getName())
+                        || candidate.getParameterTypes().length != sourceParameters.length) {
+                    continue;
+                }
+
+                Class<?>[] candidateParameters = candidate.getParameterTypes();
+                boolean sameParameters = true;
+                for (int i = 0; i < sourceParameters.length; i++) {
+                    if (!sourceParameters[i].getName().equals(candidateParameters[i].getName())) {
+                        sameParameters = false;
+                        break;
+                    }
+                }
+                if (!sameParameters) {
+                    continue;
+                }
+
+                int score = candidate.getReturnType().getName().equals(sourceMethod.getReturnType().getName())
+                        ? 4 : 0;
+                if (!candidate.isBridge()) {
+                    score += 2;
+                }
+                if (!candidate.isSynthetic()) {
+                    score++;
+                }
+                if (score > bestScore) {
+                    best = candidate;
+                    bestScore = score;
+                }
+            }
+            if (best == null) {
+                throw new NoSuchMethodException(sourceMethod.toGenericString() + " on " + targetClass.getName());
+            }
+            return best;
         }
 
         private static String cls(Object value) {

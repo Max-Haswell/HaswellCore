@@ -542,6 +542,9 @@ public final class LegacyServerConfigMigrationSelfTest {
             arrayConverter.fromConfig(String[].class, null, null) == null);
         check("array converter preserves null during serialization",
             arrayConverter.toConfig(String[].class, null, null) == null);
+        int[] primitiveArray = (int[]) arrayConverter.fromConfig(int[].class, new int[]{4, 5}, null);
+        check("array converter accepts an already-materialized primitive array",
+            java.util.Arrays.equals(new int[]{4, 5}, primitiveArray));
 
         ArrayYamlConfig missing = new ArrayYamlConfig();
         missing.loadFromMap(Collections.<String, Object>emptyMap(), ArrayYamlConfig.class);
