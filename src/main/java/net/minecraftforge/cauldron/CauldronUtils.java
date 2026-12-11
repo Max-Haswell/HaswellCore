@@ -67,9 +67,7 @@ public class CauldronUtils {
                 MinecraftServer.getServer().logInfo("---- Migration of old " + worldType + " folder failed ----");
                 result = false;
             } else if (newWorld.getParentFile().mkdirs() || newWorld.getParentFile().exists()) {
-                MinecraftServer.getServer().logInfo("Success! To restore " + worldType + " in the future, simply move " + newWorld + " to " + oldWorld);
-
-                // Migrate world data
+                // Migrate world data before telling the caller that the new save path is usable.
                 try {
                     com.google.common.io.Files.move(oldWorld, newWorld);
                 } catch (IOException exception) {
@@ -77,14 +75,26 @@ public class CauldronUtils {
                     exception.printStackTrace();
                     result = false;
                 }
-                try {
-                    com.google.common.io.Files.copy(new File(oldWorld.getParent(), "level.dat"), new File(newWorld, "level.dat"));
-                } catch (IOException exception) {
-                    MinecraftServer.getServer().logSevere("Unable to migrate world level.dat.");
+                if (result) {
+                    try {
+                        com.google.common.io.Files.copy(new File(oldWorld.getParent(), "level.dat"), new File(newWorld, "level.dat"));
+                    } catch (IOException exception) {
+                        MinecraftServer.getServer().logSevere("Unable to migrate world level.dat.");
+                        exception.printStackTrace();
+                        result = false;
+                    }
                 }
 
-                MinecraftServer.getServer().logInfo("---- Migration of old " + worldType + " folder complete ----");
-            } else result = false;
+                if (result) {
+                    MinecraftServer.getServer().logInfo("Success! To restore " + worldType + " in the future, simply move " + newWorld + " to " + oldWorld);
+                    MinecraftServer.getServer().logInfo("---- Migration of old " + worldType + " folder complete ----");
+                } else {
+                    MinecraftServer.getServer().logSevere("---- Migration of old " + worldType + " folder failed ----");
+                }
+            } else {
+                MinecraftServer.getServer().logSevere("Could not create the parent directory for " + newWorld);
+                result = false;
+            }
         }
         return result;
     }

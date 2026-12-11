@@ -26,6 +26,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventException;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.server.PluginEnableEvent;
@@ -63,8 +64,6 @@ public class HaswellCoreModPlugin implements Plugin {
 
     /** Programmatic description of this mod plugin; never null after construction. */
     private final PluginDescriptionFile description;
-    /** Server handle captured at construction time. */
-    private final Server server;
     /** Stub loader giving this plugin a working Bukkit lifecycle. */
     private final ModPluginLoader loader = new ModPluginLoader();
     private final File dataFolder;
@@ -98,7 +97,6 @@ public class HaswellCoreModPlugin implements Plugin {
             throw new IllegalArgumentException("description must not be null");
         }
         this.description = description;
-        this.server = Bukkit.getServer();
         this.dataFolder = new File(pluginsFolder(), description.getName());
         this.configFile = new File(dataFolder, "config.yml");
         if (!dataFolder.exists()) {
@@ -141,7 +139,10 @@ public class HaswellCoreModPlugin implements Plugin {
 
     @Override
     public Server getServer() {
-        return server;
+        // Mod instances are often constructed during FML preInit, before CraftServer exists.
+        // Resolve the live Bukkit server when the plugin API is used instead of freezing null
+        // into the instance at construction time.
+        return Bukkit.getServer();
     }
 
     @Override
@@ -462,13 +463,38 @@ public class HaswellCoreModPlugin implements Plugin {
             if (plugin.isEnabled()) {
                 plugin.getLogger().info("Disabling " + plugin.getDescription().getFullName());
                 // Same ordering as JavaPluginLoader: event first, then onDisable.
-                Bukkit.getServer().getPluginManager().callEvent(new PluginDisableEvent(plugin));
                 try {
-                    ((HaswellCoreModPlugin) plugin).setEnabled(false);
-                } catch (Throwable ex) {
-                    Bukkit.getServer().getLogger().log(Level.SEVERE,
-                            "Error occurred while disabling " + plugin.getDescription().getFullName()
-                                    + " (Is it up to date?)", ex);
+                    Bukkit.getServer().getPluginManager().callEvent(new PluginDisableEvent(plugin));
+                } finally {
+                    try {
+                        ((HaswellCoreModPlugin) plugin).setEnabled(false);
+                    } catch (Throwable ex) {
+                        Bukkit.getServer().getLogger().log(Level.SEVERE,
+                                "Error occurred while disabling " + plugin.getDescription().getFullName()
+                                        + " (Is it up to date?)", ex);
+                    } finally {
+                        // JavaPluginLoader performs these cleanup steps after onDisable. Mod
+                        // plugins use a different loader, so the manager cannot do them for us.
+                        // Nest finally blocks so one failing cleanup does not leak the rest.
+                        final Server server = plugin.getServer();
+                        try {
+                            server.getScheduler().cancelTasks(plugin);
+                        } finally {
+                            try {
+                                server.getServicesManager().unregisterAll(plugin);
+                            } finally {
+                                try {
+                                    HandlerList.unregisterAll(plugin);
+                                } finally {
+                                    try {
+                                        server.getMessenger().unregisterIncomingPluginChannel(plugin);
+                                    } finally {
+                                        server.getMessenger().unregisterOutgoingPluginChannel(plugin);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

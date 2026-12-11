@@ -2,10 +2,23 @@ import com.sk89q.worldguard.bukkit.cause.Cause;
 import com.sk89q.worldguard.bukkit.event.DelegateEvent;
 import com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent;
 import io.github.haswellcore.HaswellCoreModContainer;
+import io.github.haswellcore.api.HaswellCoreModPlugin;
 import io.github.haswellcore.api.HaswellCoreProtection;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
+import net.minecraftforge.cauldron.CauldronHooks;
+import net.minecraftforge.cauldron.api.WeightedRandomFishable;
+import net.minecraftforge.cauldron.command.CauldronCommand;
+import net.minecraftforge.cauldron.command.SushchestvoCommand;
+import net.minecraftforge.cauldron.command.TileEntityCommand;
+import net.minecraftforge.cauldron.configuration.ConfigBase;
+import net.minecraftforge.cauldron.configuration.IntSetting;
+import net.minecraftforge.cauldron.configuration.Setting;
+import net.minecraftforge.cauldron.apiimpl.inventory.OreDictionaryInterface;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
+import org.bukkit.command.CommandSender;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -13,10 +26,18 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredListener;
+import org.bukkit.plugin.ServicesManager;
+import org.bukkit.plugin.messaging.Messenger;
+import org.bukkit.scheduler.BukkitScheduler;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
+import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -24,8 +45,10 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -43,12 +66,18 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testLoaderFixResolvesOverloadedMethods();
         testWorldGuardReloadAndRegistrationDispatch();
         testDummyPluginLoaderReturnsEmptyListenerMap();
+        testModPluginLateServerAndDisableCleanup();
+        testFishingDamageFractionIsStored();
+        testTickCachesSeparateWorlds();
+        testConfigCommandPreservesSettingTypes();
+        testCommandTabCompletionStopsAfterValue();
+        testOreDefinitionsAreDefensiveCopies();
 
         if (failures > 0) {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 9 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 15 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -471,6 +500,331 @@ public final class HaswellCoreCodeRegressionSelfTest {
         Map<?, ?> listeners = container.getPluginLoader().createRegisteredListeners(new Listener() { }, container);
         check("dummy plugin loader returns an empty listener map rather than null",
                 listeners != null && listeners.isEmpty());
+    }
+
+    private static void testModPluginLateServerAndDisableCleanup() throws Exception {
+        Field bukkitServerField = Bukkit.class.getDeclaredField("server");
+        bukkitServerField.setAccessible(true);
+        Server previousServer = (Server) bukkitServerField.get(null);
+        File dataFolder = null;
+        try {
+            bukkitServerField.set(null, null);
+            String name = "HCCoreLifecycleProbe" + Long.toHexString(System.nanoTime());
+            LifecycleProbePlugin plugin = new LifecycleProbePlugin(name);
+            dataFolder = plugin.getDataFolder();
+
+            final Map<String, Integer> calls = new HashMap<String, Integer>();
+            final PluginManager manager = recordingProxy(PluginManager.class, calls, "manager:");
+            final BukkitScheduler scheduler = recordingProxy(BukkitScheduler.class, calls, "scheduler:");
+            final ServicesManager services = recordingProxy(ServicesManager.class, calls, "services:");
+            final Messenger messenger = recordingProxy(Messenger.class, calls, "messenger:");
+            Server lateServer = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(),
+                    new Class<?>[]{Server.class}, new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if ("getPluginManager".equals(method.getName())) return manager;
+                            if ("getScheduler".equals(method.getName())) return scheduler;
+                            if ("getServicesManager".equals(method.getName())) return services;
+                            if ("getMessenger".equals(method.getName())) return messenger;
+                            if ("getLogger".equals(method.getName())) {
+                                return java.util.logging.Logger.getLogger("HaswellCoreLifecycleProbe");
+                            }
+                            return defaultProxyValue(method.getReturnType());
+                        }
+                    });
+            bukkitServerField.set(null, lateServer);
+
+            check("mod plugin resolves Bukkit server initialized after its constructor",
+                    plugin.getServer() == lateServer);
+
+            final Listener listener = new Listener() { };
+            HandlerList handlers = BreakBlockEvent.getHandlerList();
+            handlers.register(new RegisteredListener(listener, new EventExecutor() {
+                @Override
+                public void execute(Listener target, Event event) {
+                    // The handler is only a marker for unregisterAll(plugin).
+                }
+            }, EventPriority.NORMAL, plugin, false));
+
+            plugin.getPluginLoader().enablePlugin(plugin);
+            plugin.getPluginLoader().disablePlugin(plugin);
+
+            check("mod plugin loader fires enable and disable lifecycle events",
+                    count(calls, "event:PluginEnableEvent") == 1
+                            && count(calls, "event:PluginDisableEvent") == 1);
+            check("mod plugin disable invokes the callback and clears enabled state",
+                    plugin.disableCalls == 1 && !plugin.isEnabled());
+            check("mod plugin disable cancels its scheduler tasks",
+                    count(calls, "scheduler:cancelTasks") == 1);
+            check("mod plugin disable unregisters services",
+                    count(calls, "services:unregisterAll") == 1);
+            check("mod plugin disable unregisters incoming and outgoing channels",
+                    count(calls, "messenger:unregisterIncomingPluginChannel") == 1
+                            && count(calls, "messenger:unregisterOutgoingPluginChannel") == 1);
+            boolean listenerStillRegistered = false;
+            for (RegisteredListener registered : handlers.getRegisteredListeners()) {
+                if (registered.getPlugin() == plugin) {
+                    listenerStillRegistered = true;
+                    break;
+                }
+            }
+            check("mod plugin disable unregisters its event listeners", !listenerStillRegistered);
+        } finally {
+            bukkitServerField.set(null, previousServer);
+            deleteRecursively(dataFolder);
+        }
+    }
+
+    private static void testFishingDamageFractionIsStored() {
+        WeightedRandomFishable fishable = new WeightedRandomFishable(null, 3);
+        WeightedRandomFishable chained = fishable.withDamageFraction(0.625F);
+        check("fishing damage fraction setter stores its argument",
+                chained == fishable && Float.compare(fishable.getDamageFraction(), 0.625F) == 0);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void testTickCachesSeparateWorlds() throws Exception {
+        String mainWorld = "HCCoreMain" + Long.toHexString(System.nanoTime());
+        String netherWorld = "HCCoreNether" + Long.toHexString(System.nanoTime());
+        String normalizedMainWorld = mainWorld.toLowerCase(Locale.ROOT);
+        String normalizedNetherWorld = netherWorld.toLowerCase(Locale.ROOT);
+        Class<?> markerClass = String.class;
+
+        net.minecraftforge.cauldron.SushchestvoCache overworldEntityCache =
+                new net.minecraftforge.cauldron.SushchestvoCache(
+                        null, normalizedMainWorld, "entity", false, false, 1);
+        net.minecraftforge.cauldron.SushchestvoCache netherEntityCache =
+                new net.minecraftforge.cauldron.SushchestvoCache(
+                        null, normalizedNetherWorld, "entity", true, false, 2);
+        net.minecraftforge.cauldron.TileEntityCache overworldTileCache =
+                new net.minecraftforge.cauldron.TileEntityCache(
+                        null, normalizedMainWorld, "tile", false, 1);
+        net.minecraftforge.cauldron.TileEntityCache netherTileCache =
+                new net.minecraftforge.cauldron.TileEntityCache(
+                        null, normalizedNetherWorld, "tile", true, 2);
+
+        Map<String, net.minecraftforge.cauldron.SushchestvoCache> entityWorldCaches =
+                new HashMap<String, net.minecraftforge.cauldron.SushchestvoCache>();
+        entityWorldCaches.put(normalizedMainWorld, overworldEntityCache);
+        entityWorldCaches.put(normalizedNetherWorld, netherEntityCache);
+        Map<String, net.minecraftforge.cauldron.TileEntityCache> tileWorldCaches =
+                new HashMap<String, net.minecraftforge.cauldron.TileEntityCache>();
+        tileWorldCaches.put(normalizedMainWorld, overworldTileCache);
+        tileWorldCaches.put(normalizedNetherWorld, netherTileCache);
+
+        Map entityCacheMap = CauldronHooks.sushchestvoCache;
+        Map tileCacheMap = CauldronHooks.tileEntityCache;
+        Map<String, net.minecraftforge.cauldron.SushchestvoCache> previousEntityCaches =
+                (Map<String, net.minecraftforge.cauldron.SushchestvoCache>) entityCacheMap.put(markerClass, entityWorldCaches);
+        Map<String, net.minecraftforge.cauldron.TileEntityCache> previousTileCaches =
+                (Map<String, net.minecraftforge.cauldron.TileEntityCache>) tileCacheMap.put(markerClass, tileWorldCaches);
+        try {
+            Map<String, net.minecraftforge.cauldron.SushchestvoCache> currentEntityCaches =
+                    (Map<String, net.minecraftforge.cauldron.SushchestvoCache>) entityCacheMap.get(markerClass);
+            Map<String, net.minecraftforge.cauldron.TileEntityCache> currentTileCaches =
+                    (Map<String, net.minecraftforge.cauldron.TileEntityCache>) tileCacheMap.get(markerClass);
+            check("entity tick caches retain independent settings for the same class in different worlds",
+                    currentEntityCaches.get(normalizedMainWorld) == overworldEntityCache
+                            && currentEntityCaches.get(normalizedNetherWorld) == netherEntityCache);
+            check("tile-entity tick caches retain independent settings for the same class in different worlds",
+                    currentTileCaches.get(normalizedMainWorld) == overworldTileCache
+                            && currentTileCaches.get(normalizedNetherWorld) == netherTileCache);
+            Method normalizeWorldName = CauldronHooks.class.getDeclaredMethod("normalizeWorldName", String.class);
+            normalizeWorldName.setAccessible(true);
+            Locale previousLocale = Locale.getDefault();
+            try {
+                Locale.setDefault(new Locale("tr", "TR"));
+                check("tick cache world-name normalization is independent of the default locale",
+                        "iworld".equals(normalizeWorldName.invoke(null, "IWorld")));
+            } finally {
+                Locale.setDefault(previousLocale);
+            }
+        } finally {
+            if (previousEntityCaches == null) {
+                entityCacheMap.remove(markerClass);
+            } else {
+                entityCacheMap.put(markerClass, previousEntityCaches);
+            }
+            if (previousTileCaches == null) {
+                tileCacheMap.remove(markerClass);
+            } else {
+                tileCacheMap.put(markerClass, previousTileCaches);
+            }
+        }
+    }
+
+    private static void testOreDefinitionsAreDefensiveCopies() throws Exception {
+        InputStream input = OreDictionaryInterface.class.getResourceAsStream("OreDictionaryInterface.class");
+        if (input == null) {
+            throw new IllegalStateException("Could not load OreDictionaryInterface bytecode for the regression check");
+        }
+        ClassReader reader;
+        try {
+            reader = new ClassReader(input);
+        } finally {
+            input.close();
+        }
+
+        final boolean[] usesBukkitCopy = new boolean[1];
+        final boolean[] usesCraftMirror = new boolean[1];
+        reader.accept(new ClassVisitor(Opcodes.ASM5) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor,
+                                             String signature, String[] exceptions) {
+                if (!"getDefinitions".equals(name)) {
+                    return null;
+                }
+                return new MethodVisitor(Opcodes.ASM5) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String methodName,
+                                                String methodDescriptor, boolean isInterface) {
+                        if (!"org/bukkit/craftbukkit/v1_7_R4/inventory/CraftItemStack".equals(owner)) {
+                            return;
+                        }
+                        if ("asBukkitCopy".equals(methodName)) {
+                            usesBukkitCopy[0] = true;
+                        } else if ("asCraftMirror".equals(methodName)) {
+                            usesCraftMirror[0] = true;
+                        }
+                    }
+                };
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+        check("OreDictionary definitions use defensive Bukkit copies, not inventory mirrors",
+                usesBukkitCopy[0] && !usesCraftMirror[0]);
+    }
+
+    private static void testConfigCommandPreservesSettingTypes() throws Exception {
+        File file = File.createTempFile("hccore-config-test", ".yml");
+        try {
+            ProbeConfig config = new ProbeConfig(file);
+            config.set("settings.tick-interval", Integer.valueOf(4));
+            config.set("settings.enabled", Boolean.TRUE);
+            config.set("settings.label", "keep-this-string");
+
+            Setting interval = config.getOrCreateSetting("settings.tick-interval");
+            check("dynamic integer config path becomes an IntSetting",
+                    interval instanceof IntSetting && Integer.valueOf(4).equals(interval.getValue()));
+            interval.setValue("9");
+            check("setting an integer config path preserves and updates its numeric value",
+                    config.getInt("settings.tick-interval", 0) == 9);
+
+            Setting enabled = config.getOrCreateSetting("settings.enabled");
+            check("dynamic boolean config path remains a BoolSetting",
+                    enabled != null && Boolean.TRUE.equals(enabled.getValue()));
+            check("non-scalar config paths are not silently coerced into booleans",
+                    config.getOrCreateSetting("settings.label") == null
+                            && "keep-this-string".equals(config.getString("settings.label", null)));
+        } finally {
+            file.delete();
+        }
+    }
+
+    private static void testCommandTabCompletionStopsAfterValue() {
+        final CommandSender sender = (CommandSender) Proxy.newProxyInstance(
+                CommandSender.class.getClassLoader(), new Class<?>[]{CommandSender.class},
+                new InvocationHandler() {
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        return defaultProxyValue(method.getReturnType());
+                    }
+                });
+        try {
+            String[] settingAndValue = new String[]{"set", "settings.test", "7"};
+            List<String> cauldron = new CauldronCommand().tabComplete(sender, "cauldron", settingAndValue);
+            List<String> tileEntities = new TileEntityCommand().tabComplete(sender, "cauldron_te", settingAndValue);
+            List<String> entities = new SushchestvoCommand().tabComplete(sender, "cauldron_e", settingAndValue);
+            check("Cauldron commands stop suggesting setting names after the value argument",
+                    cauldron.isEmpty() && tileEntities.isEmpty() && entities.isEmpty());
+        } catch (Throwable failure) {
+            check("Cauldron commands stop suggesting setting names after the value argument", false);
+            failure.printStackTrace(System.err);
+        }
+    }
+
+    private static <T> T recordingProxy(final Class<T> type, final Map<String, Integer> calls,
+                                        final String prefix) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                new InvocationHandler() {
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        String name = method.getName();
+                        if ("toString".equals(name)) return "LifecycleProbe[" + type.getSimpleName() + "]";
+                        if ("hashCode".equals(name)) return Integer.valueOf(System.identityHashCode(proxy));
+                        if ("equals".equals(name)) return Boolean.valueOf(proxy == args[0]);
+                        increment(calls, prefix + name);
+                        if ("callEvent".equals(name) && args != null && args.length == 1 && args[0] != null) {
+                            increment(calls, "event:" + args[0].getClass().getSimpleName());
+                        }
+                        return defaultProxyValue(method.getReturnType());
+                    }
+                }));
+    }
+
+    private static Object defaultProxyValue(Class<?> type) {
+        if (!type.isPrimitive()) {
+            return null;
+        }
+        if (type == Boolean.TYPE) return Boolean.FALSE;
+        if (type == Integer.TYPE) return Integer.valueOf(0);
+        if (type == Long.TYPE) return Long.valueOf(0L);
+        if (type == Double.TYPE) return Double.valueOf(0.0D);
+        if (type == Float.TYPE) return Float.valueOf(0.0F);
+        if (type == Short.TYPE) return Short.valueOf((short) 0);
+        if (type == Byte.TYPE) return Byte.valueOf((byte) 0);
+        if (type == Character.TYPE) return Character.valueOf((char) 0);
+        return null;
+    }
+
+    private static int count(Map<String, Integer> counts, String name) {
+        Integer value = counts.get(name);
+        return value == null ? 0 : value.intValue();
+    }
+
+    private static void increment(Map<String, Integer> counts, String name) {
+        Integer value = counts.get(name);
+        counts.put(name, Integer.valueOf(value == null ? 1 : value.intValue() + 1));
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteRecursively(child);
+            }
+        }
+        file.delete();
+    }
+
+    private static final class LifecycleProbePlugin extends HaswellCoreModPlugin {
+        int disableCalls;
+
+        LifecycleProbePlugin(String name) {
+            super(name, "1.0");
+        }
+
+        @Override
+        public void onDisable() {
+            disableCalls++;
+        }
+    }
+
+    private static final class ProbeConfig extends ConfigBase {
+        ProbeConfig(File file) {
+            super(file.getAbsolutePath(), "probe");
+        }
+
+        @Override
+        protected void addCommands() {
+        }
+
+        @Override
+        protected void load() {
+        }
     }
 
     private static Plugin fakePlugin(final String name) {

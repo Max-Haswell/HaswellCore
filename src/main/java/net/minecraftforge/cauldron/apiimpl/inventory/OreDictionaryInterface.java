@@ -70,7 +70,7 @@ public class OreDictionaryInterface implements BukkitOreDictionary {
 
         ImmutableList.Builder<ItemStack> builder = ImmutableList.builder();
         for (net.minecraft.item.ItemStack nmsItem : items) {
-            builder.add(CraftItemStack.asCraftMirror(nmsItem));
+            builder.add(CraftItemStack.asBukkitCopy(nmsItem));
         }
 
         return builder.build();

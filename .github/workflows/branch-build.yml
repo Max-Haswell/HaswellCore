@@ -55,6 +55,12 @@ jobs:
     - name: Test legacy NBT array markers
       run: python3 -m unittest discover -s scripts -p 'test_nbt_array_markers.py'
 
+    - name: Test Cauldron chunk dump JSON keys
+      run: python3 -m unittest discover -s scripts -p 'test_cauldron_chunk_dump.py'
+
+    - name: Test Cauldron world migration failure handling
+      run: python3 -m unittest discover -s scripts -p 'test_cauldron_world_migration.py'
+
     - name: Compute build version
       id: version
       run: |

@@ -35,10 +35,26 @@ public class CauldronHooks {
     public static boolean craftWorldLoading = false;
     public static int tickingDimension = 0;
     public static ChunkCoordIntPair tickingChunk = null;
-    public static Map<Class<? extends TileEntity>, TileEntityCache> tileEntityCache = new HashMap<Class<? extends TileEntity>, TileEntityCache>();
-    public static Map<Class<? extends Entity>, SushchestvoCache> sushchestvoCache = new HashMap<Class<? extends Entity>, SushchestvoCache>();
+    public static Map<Class<? extends TileEntity>, Map<String, TileEntityCache>> tileEntityCache =
+            new HashMap<Class<? extends TileEntity>, Map<String, TileEntityCache>>();
+    public static Map<Class<? extends Entity>, Map<String, SushchestvoCache>> sushchestvoCache =
+            new HashMap<Class<? extends Entity>, Map<String, SushchestvoCache>>();
+    private static final Map<World, String> normalizedWorldNames = new WeakHashMap<World, String>();
 
     private static final TObjectLongHashMap<CollisionWarning> recentWarnings = new TObjectLongHashMap<CollisionWarning>();
+
+    private static String normalizeWorldName(String worldName) {
+        return worldName.toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizedWorldName(World world) {
+        String worldName = normalizedWorldNames.get(world);
+        if (worldName == null) {
+            worldName = normalizeWorldName(world.getWorldInfo().getWorldName());
+            normalizedWorldNames.put(world, worldName);
+        }
+        return worldName;
+    }
 
     public static void logInfo(String msg, Object... args) {
         MinecraftServer.getServer().logInfo(MessageFormat.format(msg, args));
@@ -227,12 +243,18 @@ public class CauldronHooks {
 
         int cX = net.minecraft.util.MathHelper.floor_double(entity.posX) >> 4, cZ = net.minecraft.util.MathHelper.floor_double(entity.posZ) >> 4;
         int iX = net.minecraft.util.MathHelper.floor_double(entity.posX), iZ = net.minecraft.util.MathHelper.floor_double(entity.posZ);
-        SushchestvoCache seCache = sushchestvoCache.get(entity.getClass());
+        String worldName = normalizedWorldName(world);
+        Map<String, SushchestvoCache> worldCaches = sushchestvoCache.get(entity.getClass());
+        if (worldCaches == null) {
+            worldCaches = new HashMap<String, SushchestvoCache>();
+            sushchestvoCache.put(entity.getClass(), worldCaches);
+        }
+        SushchestvoCache seCache = worldCaches.get(worldName);
         if (seCache == null) {
             String seConfigPath = entity.getClass().getName().replace(".", "-");
             seConfigPath = seConfigPath.replaceAll("[^A-Za-z0-9\\-]", ""); // Fix up odd class names to prevent YAML errors
-            seCache = new SushchestvoCache(entity.getClass(), world.getWorldInfo().getWorldName().toLowerCase(Locale.ROOT), seConfigPath, world.sushchestvoConfig.getBoolean(seConfigPath + ".tick-no-players", false), world.sushchestvoConfig.getBoolean(seConfigPath + ".never-ever-tick", false), world.sushchestvoConfig.getInt(seConfigPath + ".tick-interval", 1));
-            sushchestvoCache.put(entity.getClass(), seCache);
+            seCache = new SushchestvoCache(entity.getClass(), worldName, seConfigPath, world.sushchestvoConfig.getBoolean(seConfigPath + ".tick-no-players", false), world.sushchestvoConfig.getBoolean(seConfigPath + ".never-ever-tick", false), world.sushchestvoConfig.getInt(seConfigPath + ".tick-interval", 1));
+            worldCaches.put(worldName, seCache);
         }
 
         if (seCache.neverEverTick) {
@@ -268,12 +290,18 @@ public class CauldronHooks {
     public static boolean canTileEntityTick(TileEntity tileEntity, World world) {
         if (tileEntity == null || world.tileentityConfig == null) return false;
         if (MinecraftServer.tileEntityConfig.skipTileEntityTicks.getValue()) {
-            TileEntityCache teCache = tileEntityCache.get(tileEntity.getClass());
+            String worldName = normalizedWorldName(world);
+            Map<String, TileEntityCache> worldCaches = tileEntityCache.get(tileEntity.getClass());
+            if (worldCaches == null) {
+                worldCaches = new HashMap<String, TileEntityCache>();
+                tileEntityCache.put(tileEntity.getClass(), worldCaches);
+            }
+            TileEntityCache teCache = worldCaches.get(worldName);
             if (teCache == null) {
                 String teConfigPath = tileEntity.getClass().getName().replace(".", "-");
                 teConfigPath = teConfigPath.replaceAll("[^A-Za-z0-9\\-]", ""); // Fix up odd class names to prevent YAML errors
-                teCache = new TileEntityCache(tileEntity.getClass(), world.getWorldInfo().getWorldName().toLowerCase(Locale.ROOT), teConfigPath, world.tileentityConfig.getBoolean(teConfigPath + ".tick-no-players", false), world.tileentityConfig.getInt(teConfigPath + ".tick-interval", 1));
-                tileEntityCache.put(tileEntity.getClass(), teCache);
+                teCache = new TileEntityCache(tileEntity.getClass(), worldName, teConfigPath, world.tileentityConfig.getBoolean(teConfigPath + ".tick-no-players", false), world.tileentityConfig.getInt(teConfigPath + ".tick-interval", 1));
+                worldCaches.put(worldName, teCache);
             }
 
             // Tick with no players near?
@@ -325,7 +353,7 @@ public class CauldronHooks {
                 writer.name("loadedChunks").value(world.theChunkProviderServer.loadedChunkHashMap_KC.size());
                 writer.name("activeChunks").value(world.activeChunkSet.size());
                 writer.name("entities").value(world.loadedEntityList.size());
-                writer.name("tiles").value(world.loadedTileEntityList.size());
+                writer.name("tileCount").value(world.loadedTileEntityList.size());
 
                 TObjectIntHashMap<ChunkCoordIntPair> chunkEntityCounts = new TObjectIntHashMap<ChunkCoordIntPair>();
                 TObjectIntHashMap<Class> classEntityCounts = new TObjectIntHashMap<Class>();
@@ -406,9 +434,10 @@ public class CauldronHooks {
         int i = 0;
         writer.name(name).beginArray();
         for (T key : sortedCoords) {
-            if ((max > 0) && (i++ > max)) {
+            if ((max > 0) && (i >= max)) {
                 break;
             }
+            i++;
             if (map.get(key) < 5) {
                 continue;
             }

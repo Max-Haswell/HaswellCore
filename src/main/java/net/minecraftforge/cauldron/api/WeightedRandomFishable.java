@@ -24,7 +24,7 @@ public class WeightedRandomFishable {
      * @return this WeightedRandomFishable, for chaining
      */
     public final WeightedRandomFishable withDamageFraction(float damageFraction) {
-        damageFraction = damageFraction;
+        this.damageFraction = damageFraction;
         return this;
     }
 

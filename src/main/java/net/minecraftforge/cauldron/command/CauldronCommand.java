@@ -3,8 +3,6 @@ package net.minecraftforge.cauldron.command;
 import com.google.common.collect.ImmutableList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.cauldron.CauldronHooks;
-import net.minecraftforge.cauldron.configuration.BoolSetting;
-import net.minecraftforge.cauldron.configuration.IntSetting;
 import net.minecraftforge.cauldron.configuration.Setting;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang.Validate;
@@ -121,19 +119,7 @@ public class CauldronCommand extends Command {
 
     private boolean getToggle(CommandSender sender, String[] args) {
         try {
-            Setting toggle = MinecraftServer.cauldronConfig.getSettings().get(args[1]);
-            // check config directly
-            if (toggle == null && MinecraftServer.cauldronConfig.isSet(args[1])) {
-                if (MinecraftServer.cauldronConfig.isBoolean(args[1])) {
-                    toggle = new BoolSetting(MinecraftServer.cauldronConfig, args[1], MinecraftServer.cauldronConfig.getBoolean(args[1], false), "");
-                } else if (MinecraftServer.cauldronConfig.isInt(args[1])) {
-                    toggle = new IntSetting(MinecraftServer.cauldronConfig, args[1], MinecraftServer.cauldronConfig.getInt(args[1], 1), "");
-                }
-                if (toggle != null) {
-                    MinecraftServer.cauldronConfig.getSettings().put(toggle.path, toggle);
-                    MinecraftServer.cauldronConfig.load();
-                }
-            }
+            Setting toggle = MinecraftServer.cauldronConfig.getOrCreateSetting(args[1]);
             if (toggle == null) {
                 sender.sendMessage(ChatColor.RED + "Could not find option: " + args[1]);
                 return false;
@@ -161,13 +147,7 @@ public class CauldronCommand extends Command {
 
     private boolean setToggle(CommandSender sender, String[] args) {
         try {
-            Setting toggle = MinecraftServer.cauldronConfig.getSettings().get(args[1]);
-            // check config directly
-            if (toggle == null && MinecraftServer.cauldronConfig.isSet(args[1])) {
-                toggle = new BoolSetting(MinecraftServer.cauldronConfig, args[1], MinecraftServer.cauldronConfig.getBoolean(args[1], false), "");
-                MinecraftServer.cauldronConfig.getSettings().put(toggle.path, toggle);
-                MinecraftServer.cauldronConfig.load();
-            }
+            Setting toggle = MinecraftServer.cauldronConfig.getOrCreateSetting(args[1]);
             if (toggle == null) {
                 sender.sendMessage(ChatColor.RED + "Could not find option: " + args[1]);
                 return false;
@@ -203,7 +183,7 @@ public class CauldronCommand extends Command {
         if (args.length == 1) {
             return StringUtil.copyPartialMatches(args[0], COMMANDS, new ArrayList<String>(COMMANDS.size()));
         }
-        if (((args.length == 2) && "get".equalsIgnoreCase(args[0])) || "set".equalsIgnoreCase(args[0])) {
+        if ((args.length == 2) && ("get".equalsIgnoreCase(args[0]) || "set".equalsIgnoreCase(args[0]))) {
             return StringUtil.copyPartialMatches(args[1], MinecraftServer.cauldronConfig.getSettings().keySet(), new ArrayList<String>(MinecraftServer.cauldronConfig.getSettings().size()));
         } else if ((args.length == 2) && "chunks".equalsIgnoreCase(args[0])) {
             return StringUtil.copyPartialMatches(args[1], CHUNK_COMMANDS, new ArrayList<String>(CHUNK_COMMANDS.size()));

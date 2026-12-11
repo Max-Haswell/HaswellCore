@@ -6,6 +6,8 @@ import net.minecraftforge.cauldron.TileEntityCache;
 import net.minecraftforge.cauldron.command.TileEntityCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.util.Map;
+
 public class TileEntityConfig extends ConfigBase {
     /* ======================================================================== */
     public final BoolSetting skipTileEntityTicks = new BoolSetting(this, "settings.skip-tileentity-ticks", true, "If enabled, turns on tileentity tick skip feature when no players are near.");
@@ -55,9 +57,11 @@ public class TileEntityConfig extends ConfigBase {
             version = getInt("config-version", 1);
             set("config-version", 1);
 
-            for (TileEntityCache teCache : CauldronHooks.tileEntityCache.values()) {
-                teCache.tickNoPlayers = config.getBoolean("world-settings." + teCache.worldName + "." + teCache.configPath + ".tick-no-players", config.getBoolean("world-settings.default." + teCache.configPath + ".tick-no-players"));
-                teCache.tickInterval = config.getInt("world-settings." + teCache.worldName + "." + teCache.configPath + ".tick-interval", config.getInt("world-settings.default." + teCache.configPath + ".tick-interval"));
+            for (Map<String, TileEntityCache> worldCaches : CauldronHooks.tileEntityCache.values()) {
+                for (TileEntityCache teCache : worldCaches.values()) {
+                    teCache.tickNoPlayers = config.getBoolean("world-settings." + teCache.worldName + "." + teCache.configPath + ".tick-no-players", config.getBoolean("world-settings.default." + teCache.configPath + ".tick-no-players"));
+                    teCache.tickInterval = config.getInt("world-settings." + teCache.worldName + "." + teCache.configPath + ".tick-interval", config.getInt("world-settings.default." + teCache.configPath + ".tick-interval"));
+                }
             }
             this.saveWorldConfigs();
             this.save();

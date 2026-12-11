@@ -206,7 +206,9 @@
 +        if (!MinecraftServer.getServer().cauldronConfig.getBoolean("world-environment-settings." + worldType + ".enabled", true))
 +            return;
 +
-+        CauldronUtils.migrateWorlds(worldType, oldName, overworld.getWorldInfo().getWorldName(), name); // Cauldron
++        if (!CauldronUtils.migrateWorlds(worldType, oldName, overworld.getWorldInfo().getWorldName(), name)) {
++            return; // Do not expose a fresh/empty dimension when its legacy data could not be migrated.
++        }
 +        ChunkGenerator gen = mcServer.server.getGenerator(name);
 +        if (mcServer instanceof DedicatedServer) {
 +            worldSettings.func_82750_a(((DedicatedServer) mcServer).getStringProperty("generator-settings", ""));

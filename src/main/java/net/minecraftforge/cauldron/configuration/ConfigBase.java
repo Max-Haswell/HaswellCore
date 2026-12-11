@@ -39,6 +39,30 @@ public abstract class ConfigBase {
         return settings;
     }
 
+    /**
+     * Return a registered setting or create a typed setting for a scalar value already
+     * present in the configuration. Unknown and non-scalar values are not writable through
+     * the simple Cauldron commands.
+     */
+    public Setting getOrCreateSetting(String path) {
+        Setting setting = settings.get(path);
+        if (setting != null || !isSet(path)) {
+            return setting;
+        }
+
+        if (isBoolean(path)) {
+            setting = new BoolSetting(this, path, getBoolean(path, false), "");
+        } else if (isInt(path)) {
+            setting = new IntSetting(this, path, getInt(path, 1), "");
+        }
+
+        if (setting != null) {
+            settings.put(path, setting);
+            load();
+        }
+        return setting;
+    }
+
     public void registerCommands() {
         for (Map.Entry<String, Command> entry : commands.entrySet()) {
             MinecraftServer.getServer().server.getCommandMap().register(entry.getKey(), this.commandName, entry.getValue());

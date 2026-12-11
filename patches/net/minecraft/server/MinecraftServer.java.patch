@@ -321,7 +321,9 @@
 +                worldsettings = new WorldSettings(p_71247_3_, this.getGameType(), this.canStructuresSpawn(), this.isHardcore(), p_71247_5_);
 +                worldsettings.func_82750_a(p_71247_6_);
 +
-+                CauldronUtils.migrateWorlds(worldType, oldName, p_71247_1_, name);
++                if (!CauldronUtils.migrateWorlds(worldType, oldName, p_71247_1_, name)) {
++                    continue; // Do not load a fresh/empty save folder after a failed migration.
++                }
 +
 +                this.setUserMessage(name);
 +            }

@@ -6,6 +6,8 @@ import net.minecraftforge.cauldron.SushchestvoCache;
 import net.minecraftforge.cauldron.command.SushchestvoCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.util.Map;
+
 public class SushchestvoConfig extends ConfigBase {
     /* ======================================================================== */
     public final BoolSetting skipEntityTicks = new BoolSetting(this, "settings.skip-entity-ticks", true, "If enabled, allows the default entity tick skip feature when no players are near.");
@@ -51,10 +53,12 @@ public class SushchestvoConfig extends ConfigBase {
             version = getInt("config-version", 1);
             set("config-version", 1);
 
-            for (SushchestvoCache seCache : CauldronHooks.sushchestvoCache.values()) {
-                seCache.tickNoPlayers = config.getBoolean("world-settings." + seCache.worldName + "." + seCache.configPath + ".tick-no-players", config.getBoolean("world-settings.default." + seCache.configPath + ".tick-no-players"));
-                seCache.neverEverTick = config.getBoolean("world-settings." + seCache.worldName + "." + seCache.configPath + ".never-ever-tick", config.getBoolean("world-settings.default." + seCache.configPath + ".never-ever-tick"));
-                seCache.tickInterval = config.getInt("world-settings." + seCache.worldName + "." + seCache.configPath + ".tick-interval", config.getInt("world-settings.default." + seCache.configPath + ".tick-interval"));
+            for (Map<String, SushchestvoCache> worldCaches : CauldronHooks.sushchestvoCache.values()) {
+                for (SushchestvoCache seCache : worldCaches.values()) {
+                    seCache.tickNoPlayers = config.getBoolean("world-settings." + seCache.worldName + "." + seCache.configPath + ".tick-no-players", config.getBoolean("world-settings.default." + seCache.configPath + ".tick-no-players"));
+                    seCache.neverEverTick = config.getBoolean("world-settings." + seCache.worldName + "." + seCache.configPath + ".never-ever-tick", config.getBoolean("world-settings.default." + seCache.configPath + ".never-ever-tick"));
+                    seCache.tickInterval = config.getInt("world-settings." + seCache.worldName + "." + seCache.configPath + ".tick-interval", config.getInt("world-settings.default." + seCache.configPath + ".tick-interval"));
+                }
             }
             this.saveWorldConfigs();
             this.save();
