@@ -349,15 +349,13 @@ public class HashedArrayList<E> extends ArrayList<E> {
         public void add(E element) {
             synchronized (HashedArrayList.this) {
                 canModify = false;
-                if (!hashed.add(element)) {
+                // ArrayList.ListItr.add dispatches to HashedArrayList.add(int, E), which owns
+                // the set/list update. Pre-adding here makes that override see a duplicate and
+                // silently skip the actual insertion.
+                if (hashed.contains(element)) {
                     return;
                 }
-                try {
-                    delegate.add(element);
-                } catch (RuntimeException | Error failure) {
-                    hashed.remove(element);
-                    throw failure;
-                }
+                delegate.add(element);
             }
         }
 

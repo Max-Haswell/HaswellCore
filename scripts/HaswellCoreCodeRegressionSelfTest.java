@@ -94,6 +94,13 @@ public final class HaswellCoreCodeRegressionSelfTest {
     }
 
     private static void testHashedArrayListNestedSubLists() {
+        HashedArrayList<String> iteratorList = new HashedArrayList<String>();
+        iteratorList.addAll(java.util.Arrays.asList("left", "right"));
+        iteratorList.listIterator(1).add("middle");
+        check("root listIterator add updates list and uniqueness set",
+                iteratorList.equals(java.util.Arrays.asList("left", "middle", "right"))
+                        && iteratorList.contains("middle"));
+
         HashedArrayList<String> root = new HashedArrayList<String>();
         root.addAll(java.util.Arrays.asList("a", "b", "c", "d"));
         java.util.List<String> outer = root.subList(1, 4);
