@@ -126,6 +126,14 @@ class ReleaseChangelogTests(unittest.TestCase):
                     else "steps.changelog.outputs.changelog"
                 )
                 self.assertIn(f"${{{{ {changelog_step} }}}}\n\n          ---\n", body)
+                sections = (
+                    ("Офлайн-запуск без скачивания библиотек", "AuthLib GravitLauncher")
+                    if workflow == "branch-build.yml"
+                    else ("AuthLib GravitLauncher",)
+                )
+                for section in sections:
+                    with self.subTest(section=section):
+                        self.assertIn(f"\n\n          ---\n\n          ## {section}", body)
 
 
 if __name__ == "__main__":
