@@ -133,7 +133,8 @@ class ReleaseChangelogTests(unittest.TestCase):
                 )
                 for section in sections:
                     with self.subTest(section=section):
-                        self.assertIn(f"\n\n          ---\n\n          ## {section}", body)
+                        self.assertIn(f"\n\n          ---\n\n          ### {section}", body)
+                        self.assertNotIn(f"\n          ## {section}", body)
 
 
 if __name__ == "__main__":
