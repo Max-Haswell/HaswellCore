@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Render release commits as a numbered Russian change table."""
+"""Render release commits as a Russian numbered change table.
+
+Each entry must have a Russian subject, a known translated subject, or a
+``Release-Note-RU:`` trailer in the commit body. This prevents publishing
+English change descriptions in release notes.
+"""
 
 import argparse
 import re
@@ -10,7 +15,8 @@ PREFIX = re.compile(
     r"^(feat|fix|docs|ci|perf|refactor|test|build|chore|revert)(?:\([^)]*\))?!?:\s*",
     re.IGNORECASE,
 )
-TRAILER = re.compile(r"^(?:Co-authored-by|Signed-off-by):\s*", re.IGNORECASE)
+RELEASE_NOTE_RU = re.compile(r"^(?:Release-Note-RU|Описание изменения):\s*(.+)$", re.IGNORECASE)
+CYRILLIC = re.compile(r"[А-Яа-яЁё]")
 AUTO_TRANSLATED_SUBJECTS = {
     # GitHub's web upload UI writes this fixed English subject for uploaded files.
     "add files via upload": "Загружены файлы через интерфейс GitHub",
@@ -43,27 +49,29 @@ def read_commits(revision_range, fallback_limit):
     return commits
 
 
-def _description_text(subject, body):
-    match = PREFIX.match(subject)
-    if match:
-        display_subject = subject[match.end():].strip() or subject.strip()
-    else:
-        display_subject = subject.strip()
-    display_subject = AUTO_TRANSLATED_SUBJECTS.get(display_subject.casefold(), display_subject)
+def _description_text(subject, body, full_hash):
+    display_subject = None
+    for line in body.splitlines():
+        match = RELEASE_NOTE_RU.match(line.strip())
+        if match:
+            display_subject = match.group(1).strip()
+            break
 
-    body_lines = [line.rstrip() for line in body.splitlines()]
-    while body_lines and not body_lines[-1].strip():
-        body_lines.pop()
-    body_lines = [line for line in body_lines if not TRAILER.match(line.strip())]
-    while body_lines and not body_lines[-1].strip():
-        body_lines.pop()
+    if not display_subject:
+        match = PREFIX.match(subject)
+        if match:
+            display_subject = subject[match.end():].strip() or subject.strip()
+        else:
+            display_subject = subject.strip()
+        display_subject = AUTO_TRANSLATED_SUBJECTS.get(display_subject.casefold(), display_subject)
 
-    description = display_subject.replace("|", "\\|")
-    if body_lines:
-        details = "<br>".join(line.strip().replace("|", r"\|") for line in body_lines)
-        if details:
-            description += f" — {details}"
-    return description
+    if not CYRILLIC.search(display_subject):
+        raise ValueError(
+            f"commit {full_hash[:8]} has no Russian release description; "
+            "write the subject in Russian or add a 'Release-Note-RU: ...' trailer"
+        )
+
+    return display_subject.replace("|", r"\|")
 
 
 def render(commits, base_url, max_commits, compare_base):
@@ -84,7 +92,7 @@ def render(commits, base_url, max_commits, compare_base):
             body = ""
         else:
             full_hash, subject, body = commit
-        description = _description_text(subject, body)
+        description = _description_text(subject, body, full_hash)
         short_hash = full_hash[:8]
         commit_link = f"[{short_hash}]({base_url}/commit/{full_hash})"
         rows.append(f"| {number} | {description} | {commit_link} |")
@@ -116,11 +124,15 @@ def main():
 
     try:
         commits = read_commits(args.revision_range, args.fallback_limit)
+        changelog = render(commits, args.base_url, args.max_commits, args.compare_base)
     except subprocess.CalledProcessError as exc:
         print(f"git log failed with exit code {exc.returncode}", file=sys.stderr)
         return exc.returncode or 1
+    except ValueError as exc:
+        print(f"invalid release description: {exc}", file=sys.stderr)
+        return 1
 
-    print(render(commits, args.base_url, args.max_commits, args.compare_base))
+    print(changelog)
     return 0
 
 

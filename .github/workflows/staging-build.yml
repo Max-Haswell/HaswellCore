@@ -73,7 +73,8 @@ jobs:
     - name: Compute changelog
       id: changelog
       run: |
-        # Both stable and staging releases use the same compact description / commit table.
+        # Both releases use the same compact table and require Russian subjects or a
+        # Release-Note-RU body trailer for English subjects.
         base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
         max_commits=60
         prev=$(git ls-remote --tags origin 'refs/tags/v*' \
@@ -121,7 +122,7 @@ jobs:
         body: |
           Автоматическая dev-сборка (pre-release).
 
-          ## Внесённые изменения
+          ### Внесённые изменения
 
           ${{ steps.changelog.outputs.changelog }}
 

@@ -822,8 +822,8 @@ jobs:
         prev=$(git ls-remote --tags origin 'refs/tags/v*' \
           | sed -nE 's#.*refs/tags/v([0-9]+)$#\1#p' \
           | sort -n | awk -v n="$n" '$1 < n' | tail -n 1)
-        # Render a numbered Markdown table (# / description / commit). Descriptions include
-        # the commit subject and useful body text; the short-SHA link has its own column.
+        # Render a numbered Markdown table (# / description / commit). Entries must be
+        # Russian; English subjects need a Release-Note-RU commit-body trailer.
         # The renderer caps the list at 60 and adds a compare link for overflow.
         base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
         max_commits=60
@@ -861,7 +861,7 @@ jobs:
         # Body layout: numbered change table, Russian-console instructions, and offline-launch
         # instructions. The compatibility matrix remains in the docs and README, not release notes.
         body: |
-          ## Внесённые изменения
+          ### Внесённые изменения
 
           ${{ steps.meta.outputs.changelog }}
 
