@@ -95,6 +95,9 @@ public final class ConsoleAppender extends AbstractOutputStreamAppender {
 
     private static OutputStream getOutputStream(final boolean follow, final Target target) {
         final String enc = Charset.defaultCharset().name();
+        final String rawDefaultLevel = target == Target.SYSTEM_ERR ? "ERROR" : "INFO";
+        final String encodingProperty = target == Target.SYSTEM_ERR
+                ? "sun.stderr.encoding" : "sun.stdout.encoding";
         PrintStream printStream = null;
         try {
             printStream = target == Target.SYSTEM_OUT ?
@@ -106,14 +109,15 @@ public final class ConsoleAppender extends AbstractOutputStreamAppender {
         final PropertiesUtil propsUtil = PropertiesUtil.getProperties();
         if (!propsUtil.getStringProperty("os.name").startsWith("Windows") ||
                 propsUtil.getBooleanProperty("log4j.skipJansi")) {
-            return wrapInConsoleTranslator(printStream);
+            return wrapInConsoleTranslator(printStream, rawDefaultLevel, encodingProperty);
         }
         try {
             final ClassLoader loader = Loader.getClassLoader();
             // We type the parameter as a wildcard to avoid a hard reference to Jansi.
             final Class<?> clazz = loader.loadClass(JANSI_CLASS);
             final Constructor<?> constructor = clazz.getConstructor(OutputStream.class);
-            return wrapInConsoleTranslator((OutputStream) constructor.newInstance(printStream));
+            return wrapInConsoleTranslator((OutputStream) constructor.newInstance(printStream),
+                    rawDefaultLevel, encodingProperty);
         } catch (final ClassNotFoundException cnfe) {
             LOGGER.debug("Jansi is not installed, cannot find {}", JANSI_CLASS);
         } catch (final NoSuchMethodException nsme) {
@@ -121,7 +125,7 @@ public final class ConsoleAppender extends AbstractOutputStreamAppender {
         } catch (final Throwable ex) { // CraftBukkit - Exception -> Throwable
             LOGGER.warn("Unable to instantiate {}", JANSI_CLASS);
         }
-        return wrapInConsoleTranslator(printStream);
+        return wrapInConsoleTranslator(printStream, rawDefaultLevel, encodingProperty);
     }
 
     /**
@@ -135,12 +139,14 @@ public final class ConsoleAppender extends AbstractOutputStreamAppender {
      * makes translation independent of who owns System.out; translating twice is a
      * no-op because translated lines match no rule and pass through byte-for-byte.
      */
-    private static OutputStream wrapInConsoleTranslator(final OutputStream os) {
+    private static OutputStream wrapInConsoleTranslator(final OutputStream os, final String rawDefaultLevel,
+                                                          final String encodingProperty) {
         try {
             final PrintStream base = (os instanceof PrintStream)
                     ? (PrintStream) os
                     : new PrintStream(os, true);
-            return new io.github.haswellcore.bootstrap.HaswellCoreConsoleStream(base, "sun.stdout.encoding");
+            return new io.github.haswellcore.bootstrap.HaswellCoreConsoleStream(
+                    base, encodingProperty, rawDefaultLevel);
         } catch (final Throwable t) {
             return os;
         }

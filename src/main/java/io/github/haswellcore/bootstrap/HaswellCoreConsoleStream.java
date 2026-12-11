@@ -16,13 +16,12 @@ import java.util.regex.Pattern;
  *
  * <p>Installed by the bootstrap before log4j2 configures its console appenders, so
  * every log line (FML, Forge, Bukkit, HaswellCore bootstrap) flows through it. Bytes are
- * buffered until a newline, decoded with the stream's own charset, translated, converted
- * from Minecraft section-sign formatting to ANSI, and re-encoded - which keeps the console
- * code page handling of Java 8 intact. In Russian mode, direct HaswellCore stdout diagnostics
- * get a timestamp without a redundant default INFO token; stderr keeps its ERROR level. Third-party
- * lines are headed when they carry an explicit severity; the known GalaxySpace WorldEngine banner
- * and diagnostics receive a timestamp only, without guessing a severity. Other unheaded third-party
- * lines pass through unchanged. File logs keep the originals.</p>
+ * buffered until a newline, decoded with the stream's own charset, given a timestamp and
+ * severity when either is missing, translated, converted from Minecraft section-sign
+ * formatting to ANSI, and re-encoded - which keeps the console code page handling of Java 8
+ * intact. Existing timestamped levels are preserved; unheaded stdout/stderr default to INFO/ERROR
+ * respectively. Exception headlines are normalized but native stack-frame lines are kept intact.
+ * File logs keep the originals.</p>
  */
 public class HaswellCoreConsoleStream extends PrintStream {
 
@@ -33,10 +32,24 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMPS = Pattern.compile(
         "^(\\[\\d{2}:\\d{2}:\\d{2}\\]) (?:\\[\\d{2}:\\d{2}:\\d{2}\\] )+"
             + "(?=(?:\\u001B\\[[0-9;]*[A-Za-z])*\\[(?:\\u001B\\[[0-9;]*[A-Za-z])*HaswellCore)");
-    private static final Pattern WORLDENGINE_BANNER_SEPARATOR = Pattern.compile("^/{20,}-$");
+    private static final String ANSI_ESCAPE = "\\u001B\\[[0-9;]*[A-Za-z]";
+    private static final String LEVEL_NAMES =
+        "TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|ПРЕДУПРЕЖДЕНИЕ|ОШИБКА";
+    private static final int LEVEL_PATTERN_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern RAW_LEVEL_PREFIX = Pattern.compile(
-        "^\\[(?:\\u001B\\[[0-9;]*[A-Za-z])*(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)"
-            + "(?:\\u001B\\[[0-9;]*[A-Za-z])*\\]\\s+");
+        "^\\[(?:" + ANSI_ESCAPE + ")*(" + LEVEL_NAMES + ")(?:" + ANSI_ESCAPE + ")*\\](?:\\s+|$)",
+        LEVEL_PATTERN_FLAGS);
+    private static final Pattern RAW_LEGACY_LEVEL_PREFIX = Pattern.compile(
+        "^\\[[^\\]]+/(?:" + ANSI_ESCAPE + ")*(" + LEVEL_NAMES + ")(?:" + ANSI_ESCAPE + ")*\\](?:\\s+|$)",
+        LEVEL_PATTERN_FLAGS);
+    private static final Pattern TIMESTAMPED_LEGACY_LEVEL_PREFIX = Pattern.compile(
+        "^\\s+\\[[^\\]]+/(?:" + ANSI_ESCAPE + ")*(" + LEVEL_NAMES + ")(?:" + ANSI_ESCAPE + ")*\\]",
+        LEVEL_PATTERN_FLAGS);
+    private static final Pattern LEGACY_LOGGER_NAME = Pattern.compile("^\\[[^\\]]+\\]:\\s*");
+    private static final Pattern THROWABLE_HEADER = Pattern.compile(
+        "^(?:Exception in thread \".*\"|(?:[A-Za-z_$][A-Za-z0-9_$]*\\.)*[A-Za-z_$][A-Za-z0-9_$]*(?:Exception|Error|Throwable))(?:[: ].*)?$");
+    private static final Pattern STACK_TRACE_CONTINUATION = Pattern.compile(
+        "^(?:at\\s+.*|Caused by:.*|Suppressed:.*|\\.\\.\\.\\s+\\d+\\s+more)$");
 
     // Grows on demand: a line must never be split mid-way, because the downstream ANSI
     // parser (jansi) loses its state machine on a partial escape sequence and log4j2 then
@@ -46,12 +59,14 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private int pendingLength = 0;
     private final Charset charset;
     private final String rawDefaultLevel;
+    private String lastConsoleLevel;
+    private String activeStackTraceLevel;
 
     public HaswellCoreConsoleStream(PrintStream base, String encodingProperty) {
         this(base, encodingProperty, "INFO");
     }
 
-    private HaswellCoreConsoleStream(PrintStream base, String encodingProperty, String rawDefaultLevel) {
+    public HaswellCoreConsoleStream(PrintStream base, String encodingProperty, String rawDefaultLevel) {
         // No-encoding PrintStream: bytes pass through untouched, which is exactly what a
         // translating wrapper wants - the charset field below drives our own decode/encode
         // of whole lines. (PrintStream(OutputStream, boolean, String) throws the checked
@@ -135,44 +150,142 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private static final int BASE_WRITE_CHUNK = 4096;
 
     private String addHeaderToRawConsoleLine(String line) {
-        // HaswellCore's direct stdout lines already carry a tag, so omit the redundant INFO;
-        // its direct stderr lines retain the known ERROR level. For third-party output, add a
-        // header for explicit severity, or a timestamp-only header for known WorldEngine stdout;
-        // never infer a severity from the stream or message.
-        if (!"ru".equals(HaswellCoreLang.language()) || line.trim().isEmpty()
-            || EXISTING_CONSOLE_TIMESTAMP.matcher(line).lookingAt()) {
+        if (line.trim().isEmpty()) {
             return line;
         }
-        String level;
-        if (line.startsWith("[HaswellCore]")) {
-            if ("INFO".equals(rawDefaultLevel)) {
-                // The tag already identifies this as a HaswellCore diagnostic; the default INFO
-                // token adds no useful information. Keep explicitly supplied levels, and retain
-                // ERROR for raw stderr lines below.
-                return "[" + RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now()) + "] " + line;
-            }
-            level = rawDefaultLevel;
-        } else {
-            Matcher explicitLevel = RAW_LEVEL_PREFIX.matcher(line);
-            if (!explicitLevel.lookingAt()) {
-                if ("INFO".equals(rawDefaultLevel) && isWorldEngineStdoutLine(line)) {
-                    // GalaxySpace's WorldEngine writes these known diagnostics directly to stdout
-                    // without a severity. Timestamp them, but don't invent an INFO level.
-                    return "[" + RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now()) + "] " + line;
-                }
+
+        if (isStackTraceContinuation(line)) {
+            // Keep Java's native "at ..." / "Caused by:" lines intact so terminals and
+            // log viewers can still recognize and link stack frames. Only the exception
+            // headline is a log record and needs the timestamp/severity prefix.
+            return line;
+        }
+
+        String stackTraceMessage = messageAfterConsoleLevel(line).trim();
+        String stackTraceLevel = THROWABLE_HEADER.matcher(stackTraceMessage).matches()
+            ? activeStackTraceLevel : null;
+        String defaultLevel = stackTraceLevel == null ? rawDefaultLevel : stackTraceLevel;
+
+        Matcher timestamp = EXISTING_CONSOLE_TIMESTAMP.matcher(line);
+        if (timestamp.lookingAt()) {
+            String remainder = line.substring(timestamp.end());
+            if (hasExplicitLevelAfterTimestamp(remainder)) {
                 return line;
             }
-            level = explicitLevel.group(1);
-            line = line.substring(explicitLevel.end());
+            String message = remainder.replaceFirst("^\\s+", "");
+            return timestamp.group() + " " + formatConsoleLevel(defaultLevel) + " " + message;
         }
-        String timestamp = RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now());
-        return "[" + timestamp + "] [" + colorConsoleLevel(level) + "] " + line;
+
+        Matcher explicitLevel = RAW_LEVEL_PREFIX.matcher(line);
+        if (explicitLevel.lookingAt()) {
+            String level = canonicalConsoleLevel(explicitLevel.group(1));
+            String message = line.substring(explicitLevel.end());
+            return timestampConsoleLine(level, message);
+        }
+
+        // Preserve legacy [thread/LEVEL] records rather than adding a second level token.
+        Matcher legacyLevel = RAW_LEGACY_LEVEL_PREFIX.matcher(line);
+        if (legacyLevel.lookingAt()) {
+            return "[" + RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now()) + "] " + line;
+        }
+
+        // Console output without a logger header is still useful context. Use the stream's
+        // known destination as a conservative fallback; do not infer severity from its text.
+        return timestampConsoleLine(defaultLevel, line);
     }
 
-    private static boolean isWorldEngineStdoutLine(String line) {
-        String content = line.trim();
-        return !content.isEmpty() && (WORLDENGINE_BANNER_SEPARATOR.matcher(content).matches()
-            || content.startsWith("//#") || content.startsWith("WorldEngine:"));
+    private static boolean hasExplicitLevelAfterTimestamp(String remainder) {
+        Matcher shortLevel = RAW_LEVEL_PREFIX.matcher(remainder.trim());
+        return shortLevel.lookingAt() || TIMESTAMPED_LEGACY_LEVEL_PREFIX.matcher(remainder).lookingAt();
+    }
+
+    private static String timestampConsoleLine(String level, String message) {
+        return "[" + RAW_HASWELLCORE_TIMESTAMP.format(LocalTime.now()) + "] ["
+            + colorConsoleLevel(canonicalConsoleLevel(level)) + "] " + message;
+    }
+
+    private static String formatConsoleLevel(String level) {
+        return "[" + colorConsoleLevel(canonicalConsoleLevel(level)) + "]";
+    }
+
+    private boolean isStackTraceContinuation(String line) {
+        String explicitLevel = extractConsoleLevel(line);
+        if (explicitLevel != null) {
+            String message = messageAfterConsoleLevel(line);
+            activeStackTraceLevel = THROWABLE_HEADER.matcher(message.trim()).matches()
+                ? explicitLevel : null;
+            return false;
+        }
+
+        String content = messageAfterConsoleLevel(line).trim();
+        if (THROWABLE_HEADER.matcher(content).matches()) {
+            activeStackTraceLevel = lastConsoleLevel == null
+                ? canonicalConsoleLevel(rawDefaultLevel) : lastConsoleLevel;
+            return false;
+        }
+        if (STACK_TRACE_CONTINUATION.matcher(content).matches()) {
+            return true;
+        }
+        activeStackTraceLevel = null;
+        return false;
+    }
+
+    private static String messageAfterConsoleLevel(String line) {
+        Matcher timestamp = EXISTING_CONSOLE_TIMESTAMP.matcher(line);
+        if (timestamp.lookingAt()) {
+            line = line.substring(timestamp.end()).replaceFirst("^\\s+", "");
+        }
+        Matcher shortLevel = RAW_LEVEL_PREFIX.matcher(line);
+        if (shortLevel.lookingAt()) {
+            line = line.substring(shortLevel.end());
+        } else {
+            Matcher legacyLevel = RAW_LEGACY_LEVEL_PREFIX.matcher(line);
+            if (legacyLevel.lookingAt()) {
+                line = line.substring(legacyLevel.end());
+            }
+        }
+        Matcher loggerName = LEGACY_LOGGER_NAME.matcher(line);
+        return loggerName.lookingAt() ? line.substring(loggerName.end()) : line;
+    }
+
+    private void updateLastConsoleLevel(String line) {
+        String level = extractConsoleLevel(line);
+        if (level != null) {
+            lastConsoleLevel = level;
+        }
+    }
+
+    private static String extractConsoleLevel(String line) {
+        Matcher timestamp = EXISTING_CONSOLE_TIMESTAMP.matcher(line);
+        if (timestamp.lookingAt()) {
+            String remainder = line.substring(timestamp.end());
+            Matcher shortLevel = RAW_LEVEL_PREFIX.matcher(remainder.trim());
+            if (shortLevel.lookingAt()) {
+                return canonicalConsoleLevel(shortLevel.group(1));
+            }
+            Matcher legacyLevel = TIMESTAMPED_LEGACY_LEVEL_PREFIX.matcher(remainder);
+            if (legacyLevel.lookingAt()) {
+                return canonicalConsoleLevel(legacyLevel.group(1));
+            }
+            return null;
+        }
+        Matcher shortLevel = RAW_LEVEL_PREFIX.matcher(line);
+        if (shortLevel.lookingAt()) {
+            return canonicalConsoleLevel(shortLevel.group(1));
+        }
+        Matcher legacyLevel = RAW_LEGACY_LEVEL_PREFIX.matcher(line);
+        return legacyLevel.lookingAt() ? canonicalConsoleLevel(legacyLevel.group(1)) : null;
+    }
+
+    private static String canonicalConsoleLevel(String level) {
+        String normalized = level.toUpperCase(Locale.ROOT);
+        if ("WARNING".equals(normalized) || "ПРЕДУПРЕЖДЕНИЕ".equals(normalized)) {
+            return "WARN";
+        }
+        if ("ОШИБКА".equals(normalized)) {
+            return "ERROR";
+        }
+        return normalized;
     }
 
     private static String collapseDuplicateHaswellCoreTimestamps(String line) {
@@ -224,6 +337,8 @@ public class HaswellCoreConsoleStream extends PrintStream {
                 terminator = "\r\n";
             }
         }
+        // Collapse duplicate launcher timestamps before adding a missing severity token.
+        text = collapseDuplicateHaswellCoreTimestamps(text);
         text = addHeaderToRawConsoleLine(text);
         String translated;
         try {
@@ -236,6 +351,7 @@ public class HaswellCoreConsoleStream extends PrintStream {
             // Preserve the one-timestamp header even if an outer console route repeats it
             // after translation; ANSI formatting may already surround the HaswellCore name.
             translated = collapseDuplicateHaswellCoreTimestamps(translated);
+            updateLastConsoleLevel(translated);
             byte[] bytes = (translated + terminator).getBytes(charset);
             for (int off = 0; off < bytes.length; off += BASE_WRITE_CHUNK) {
                 int len = Math.min(BASE_WRITE_CHUNK, bytes.length - off);

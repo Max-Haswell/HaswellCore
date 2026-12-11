@@ -283,12 +283,12 @@ jobs:
 
     - name: Console localization self-test
       run: |
-        # Pins the console-translation contract without booting the server: synthetic lines
-        # (ANSI/FML formatting, quit notices, achievement titles, /give feedback, mod item
-        # translations and English pass-through) go straight through
-        # HaswellCoreLang.translateConsoleLine and must come out exactly as expected. The
-        # multiple-ANSI shape is what broke v19 - every coloured log4j2 line shipped
-        # untranslated - so this step is the standing regression gate for localization.
+        # Pins the console contract without booting the server: synthetic lines (ANSI/FML
+        # formatting, quit notices, achievements, /give feedback and English pass-through)
+        # exercise HaswellCoreLang.translateConsoleLine and HaswellCoreConsoleStream framing.
+        # Split writes, UTF-8 fragments and native stack-trace continuation lines are checked
+        # too. The multiple-ANSI shape broke v19, when coloured log4j2 lines shipped
+        # untranslated; this step guards both localization and console formatting.
         jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
         if [ -z "$jar" ]; then
           echo "::error::self-test: renamed server jar not found in build/distributions"

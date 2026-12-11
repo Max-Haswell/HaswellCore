@@ -96,7 +96,6 @@ public final class HaswellCoreLang {
      */
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
         "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
-    private static final Pattern CONSOLE_TIMESTAMP = Pattern.compile("^(\\[\\d{2}:\\d{2}:\\d{2}\\])");
     private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMP = Pattern.compile(
         "^(\\[\\d{2}:\\d{2}:\\d{2}\\]) (?:\\[\\d{2}:\\d{2}:\\d{2}\\] )+(?=\\[HaswellCore\\])");
     private static final Pattern TIMESTAMPED_HASWELLCORE_HEAD = Pattern.compile(
@@ -311,23 +310,9 @@ public final class HaswellCoreLang {
     }
 
     private static String localizeHaswellCoreHead(String head) {
-        // The [HaswellCore] tag already identifies the source, so an INFO token is redundant
-        // on every HaswellCore message. Keep WARN/ERROR/FATAL and other explicit levels.
-        Matcher shortLevel = SHORT_FORMAT_LEVEL.matcher(head);
-        if (shortLevel.matches() && "INFO".equals(shortLevel.group(2))) {
-            return timestampOnlyHead(head);
-        }
-
-        Matcher legacyLevel = LEGACY_FORMAT_LEVEL.matcher(head);
-        if (legacyLevel.matches() && "INFO".equals(legacyLevel.group(3))) {
-            return timestampOnlyHead(head);
-        }
+        // Keep the severity alongside the [HaswellCore] tag so every console line follows
+        // the same timestamp + level + message shape as other logger output.
         return localizeConsoleHead(head, false);
-    }
-
-    private static String timestampOnlyHead(String head) {
-        Matcher timestamp = CONSOLE_TIMESTAMP.matcher(head);
-        return timestamp.find() ? timestamp.group(1) + " " : head;
     }
 
     private static String formatHaswellCoreLine(String line, boolean haswellCoreMessage) {
