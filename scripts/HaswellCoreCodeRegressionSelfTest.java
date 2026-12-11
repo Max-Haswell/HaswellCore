@@ -320,7 +320,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         ClassLoader loader = HaswellCoreCodeRegressionSelfTest.class.getClassLoader();
         InvocationHandler bridge = (InvocationHandler) constructor.newInstance(
                 new OverloadedRequestTarget(), loader, loader);
-        Object result = bridge.invoke(null, sourceMethod, new Object[]{"session-id"});
+        Object result = invokeBridge(bridge, sourceMethod, new Object[]{"session-id"});
         checkEquals("LoaderFix forwards to the matching overloaded request method",
                 "string:session-id", result);
 
@@ -331,7 +331,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         InvocationHandler covariantBridge = (InvocationHandler) constructor.newInstance(
                 new CovariantRequestTarget(), loader, loader);
         checkEquals("LoaderFix invokes a covariant implementation through its compiler bridge",
-                "covariant-result", covariantBridge.invoke(null, genericSourceMethod, null));
+                "covariant-result", invokeBridge(covariantBridge, genericSourceMethod, null));
 
         ClassLoader duplicateLoader = new ClassLoader(loader) {
             @Override
@@ -378,7 +378,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         isolatedPayload.getField("value").set(payload, "cross-loader");
         InvocationHandler crossLoaderBridge = (InvocationHandler) constructor.newInstance(
                 new CrossLoaderRequestTarget(), loader, duplicateLoader);
-        Object crossLoaderResult = crossLoaderBridge.invoke(null, isolatedMethod, new Object[]{payload});
+        Object crossLoaderResult = invokeBridge(crossLoaderBridge, isolatedMethod, new Object[]{payload});
         checkEquals("LoaderFix converts and invokes the matching cross-loader overload",
                 "payload:cross-loader", crossLoaderResult);
     }
@@ -514,6 +514,20 @@ public final class HaswellCoreCodeRegressionSelfTest {
         Method method = HaswellCoreProtection.class.getDeclaredMethod(name, parameterTypes);
         method.setAccessible(true);
         return Boolean.TRUE.equals(method.invoke(null, args));
+    }
+
+    private static Object invokeBridge(InvocationHandler bridge, Method method, Object[] args) throws Exception {
+        try {
+            return bridge.invoke(null, method, args);
+        } catch (Throwable failure) {
+            if (failure instanceof Exception) {
+                throw (Exception) failure;
+            }
+            if (failure instanceof Error) {
+                throw (Error) failure;
+            }
+            throw new AssertionError(failure);
+        }
     }
 
     private static void check(String message, boolean passed) {
