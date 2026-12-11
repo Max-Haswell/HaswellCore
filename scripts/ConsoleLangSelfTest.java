@@ -403,8 +403,9 @@ public class ConsoleLangSelfTest {
         PrintStream base = new PrintStream(bytes);
         HaswellCoreConsoleStream stream = new HaswellCoreConsoleStream(base, "file.encoding");
         stream.print(input);
+        stream.println();
         stream.flush();
-        checkExact(name, new String(bytes.toByteArray(), StandardCharsets.UTF_8), expectedAnsi);
+        checkExact(name, consoleOutputWithoutLineTerminator(bytes), expectedAnsi);
     }
 
     private static void checkConsoleStreamWithHeader(String name, String input,
@@ -413,9 +414,10 @@ public class ConsoleLangSelfTest {
         PrintStream base = new PrintStream(bytes);
         HaswellCoreConsoleStream stream = new HaswellCoreConsoleStream(base, "file.encoding");
         stream.print(input);
+        stream.println();
         stream.flush();
         checkTimestampedConsoleLine(name,
-            new String(bytes.toByteArray(), StandardCharsets.UTF_8), expectedLevelToken, expectedMessage);
+            consoleOutputWithoutLineTerminator(bytes), expectedLevelToken, expectedMessage);
     }
 
     private static void checkConsoleStreamHaswellCoreHeader(String name, String input,
@@ -424,10 +426,11 @@ public class ConsoleLangSelfTest {
         PrintStream base = new PrintStream(bytes);
         HaswellCoreConsoleStream stream = new HaswellCoreConsoleStream(base, "file.encoding");
         stream.print(input);
+        stream.println();
         stream.flush();
         String infoLevelToken = "\u001B[39m\u001B[1;32mINFO\u001B[39m";
         checkTimestampedConsoleLine(name,
-            new String(bytes.toByteArray(), StandardCharsets.UTF_8), infoLevelToken, expectedBody);
+            consoleOutputWithoutLineTerminator(bytes), infoLevelToken, expectedBody);
     }
 
     private static void checkConsoleStreamWithDefaultLevel(String name, String input,
@@ -438,9 +441,17 @@ public class ConsoleLangSelfTest {
         HaswellCoreConsoleStream stream =
             new HaswellCoreConsoleStream(base, "file.encoding", defaultLevel);
         stream.print(input);
+        stream.println();
         stream.flush();
         checkTimestampedConsoleLine(name,
-            new String(bytes.toByteArray(), StandardCharsets.UTF_8), expectedLevelToken, expectedMessage);
+            consoleOutputWithoutLineTerminator(bytes), expectedLevelToken, expectedMessage);
+    }
+
+    private static String consoleOutputWithoutLineTerminator(ByteArrayOutputStream bytes) {
+        String output = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        String terminator = System.lineSeparator();
+        return output.endsWith(terminator)
+            ? output.substring(0, output.length() - terminator.length()) : output;
     }
 
     private static void checkTimestampedConsoleLine(String name, String actual,
@@ -456,20 +467,31 @@ public class ConsoleLangSelfTest {
         String esc = "\u001B";
         String infoLevel = esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m";
         ByteArrayOutputStream translatedBytes = new ByteArrayOutputStream();
-        HaswellCoreConsoleStream translatedStream = new HaswellCoreConsoleStream(
+        HaswellCoreConsoleStream outerStream = new HaswellCoreConsoleStream(
             new PrintStream(translatedBytes), "file.encoding", "INFO");
-        String translatedInput = "[" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] "
+        HaswellCoreConsoleStream middleStream = new HaswellCoreConsoleStream(
+            outerStream, "file.encoding", "INFO");
+        HaswellCoreConsoleStream translatedStream = new HaswellCoreConsoleStream(
+            middleStream, "file.encoding", "INFO");
+        String translatedInput = "[23:33:40] [" + infoLevel + "] "
             + "Preparing level \"world\"";
         byte[] translatedSource = translatedInput.getBytes(StandardCharsets.UTF_8);
         int ansiSplit = translatedInput.indexOf(esc + "[1;32m") + 4;
         int messageSplit = translatedInput.indexOf("Preparing") + 5;
         translatedStream.write(translatedSource, 0, ansiSplit);
-        translatedStream.write(translatedSource, ansiSplit, messageSplit - ansiSplit);
-        translatedStream.write(translatedSource, messageSplit, translatedSource.length - messageSplit);
         translatedStream.flush();
-        checkTimestampedConsoleLine("split writes keep ANSI and message translation intact",
-            new String(translatedBytes.toByteArray(), StandardCharsets.UTF_8),
-            infoLevel, "Подготовка уровня \"world\"");
+        checkExact("incomplete timestamped record stays buffered after flush",
+            new String(translatedBytes.toByteArray(), StandardCharsets.UTF_8), "");
+        translatedStream.write(translatedSource, ansiSplit, messageSplit - ansiSplit);
+        translatedStream.flush();
+        checkExact("split ANSI level still stays buffered after flush",
+            new String(translatedBytes.toByteArray(), StandardCharsets.UTF_8), "");
+        translatedStream.write(translatedSource, messageSplit, translatedSource.length - messageSplit);
+        translatedStream.println();
+        translatedStream.flush();
+        checkTimestampedConsoleLine("split appender writes across nested console streams are formatted once",
+            new String(translatedBytes.toByteArray(), StandardCharsets.UTF_8), infoLevel,
+            "Подготовка уровня \"world\"" + System.lineSeparator());
 
         ByteArrayOutputStream utf8Bytes = new ByteArrayOutputStream();
         HaswellCoreConsoleStream utf8Stream = new HaswellCoreConsoleStream(
@@ -479,10 +501,20 @@ public class ConsoleLangSelfTest {
         int utf8Split = "Plugin пишет: ".getBytes(StandardCharsets.UTF_8).length + 1;
         utf8Stream.write(utf8Source, 0, utf8Split);
         utf8Stream.write(utf8Source, utf8Split, utf8Source.length - utf8Split);
+        utf8Stream.println();
         utf8Stream.flush();
         checkTimestampedConsoleLine("split UTF-8 bytes stay intact and get the stdout header",
             new String(utf8Bytes.toByteArray(), StandardCharsets.UTF_8),
-            infoLevel, utf8Message);
+            infoLevel, utf8Message + System.lineSeparator());
+
+        ByteArrayOutputStream partialBytes = new ByteArrayOutputStream();
+        HaswellCoreConsoleStream partialStream = new HaswellCoreConsoleStream(
+            new PrintStream(partialBytes), "file.encoding", "INFO");
+        partialStream.print("Unheaded partial output");
+        partialStream.flush();
+        checkTimestampedConsoleLine("ordinary unheaded partial output remains visible on flush",
+            new String(partialBytes.toByteArray(), StandardCharsets.UTF_8), infoLevel,
+            "Unheaded partial output");
     }
 
     private static void checkConsoleStackTraceInheritsLevel() {

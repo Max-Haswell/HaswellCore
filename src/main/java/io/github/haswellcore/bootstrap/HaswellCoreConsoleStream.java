@@ -130,13 +130,35 @@ public class HaswellCoreConsoleStream extends PrintStream {
 
     @Override
     public synchronized void flush() {
-        flushPending();
+        if (pendingLength > 0 && !shouldBufferIncompleteStructuredLine()) {
+            flushPending();
+        }
+        // A flush boundary is not always a record boundary. Log4j/Jansi and launcher
+        // PrintStreams can flush between chunks of a timestamped/ANSI-formatted line. Keep
+        // those prefix-starting lines buffered until their newline so each fragment does not
+        // acquire its own timestamp and severity. Ordinary unheaded partial output keeps the
+        // historic flush behavior, and a final unterminated line is still emitted by close().
         super.flush();
     }
 
     @Override
-    public void close() {
-        flush();
+    public synchronized void close() {
+        // There can be no more bytes after close, so treat any final fragment as complete.
+        flushPending();
+        super.flush();
+    }
+
+    private boolean shouldBufferIncompleteStructuredLine() {
+        String text = new String(pending, 0, pendingLength, charset);
+        int first = 0;
+        while (first < text.length() && Character.isWhitespace(text.charAt(first))) {
+            first++;
+        }
+        if (first == text.length()) {
+            return false;
+        }
+        char initial = text.charAt(first);
+        return initial == '[' || initial == 27;
     }
 
     /**

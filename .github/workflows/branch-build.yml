@@ -286,9 +286,10 @@ jobs:
         # Pins the console contract without booting the server: synthetic lines (ANSI/FML
         # formatting, quit notices, achievements, /give feedback and English pass-through)
         # exercise HaswellCoreLang.translateConsoleLine and HaswellCoreConsoleStream framing.
-        # Split writes, UTF-8 fragments and native stack-trace continuation lines are checked
-        # too. The multiple-ANSI shape broke v19, when coloured log4j2 lines shipped
-        # untranslated; this step guards both localization and console formatting.
+        # Split writes across flush boundaries, nested console wrappers, UTF-8 fragments and
+        # native stack-trace continuation lines are checked too. The multiple-ANSI shape
+        # broke v19, when coloured log4j2 lines shipped untranslated; this step guards both
+        # localization and console formatting.
         jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
         if [ -z "$jar" ]; then
           echo "::error::self-test: renamed server jar not found in build/distributions"
@@ -650,6 +651,26 @@ jobs:
         ) | timeout -k 15 300 java -Xmx1G -Dfile.encoding=UTF-8 -Dhaswellcore.language=ru -jar server.jar nogui > boot-ru.log 2>&1 || true
         mkdir -p "$GITHUB_WORKSPACE/smoke-logs"
         cp boot-ru.log "$GITHUB_WORKSPACE/smoke-logs/" 2>/dev/null || true
+        python3 - boot-ru.log <<'PY'
+        import re
+        import sys
+        from pathlib import Path
+
+        ansi = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+        header = re.compile(
+            r"\[\d{2}:\d{2}:\d{2}\]\s+\[(?:TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|ОШИБКА|ПРЕДУПРЕЖДЕНИЕ)\]"
+        )
+        duplicates = []
+        for number, line in enumerate(Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            plain = ansi.sub("", line)
+            if len(header.findall(plain)) > 1:
+                duplicates.append((number, plain))
+        if duplicates:
+            for number, line in duplicates[:5]:
+                print(f"::error::duplicate timestamp/level headers in RU smoke console line {number}: {line[:500]}")
+            sys.exit(1)
+        print("PASS RU console smoke: each rendered line has at most one timestamp/level header")
+        PY
         echo "--- RU boot log: translated lines ---"
         grep -E 'Подготовка уровня|Готово \(|Выполняю твики' boot-ru.log | head -n 5 || true
         fail=0

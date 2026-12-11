@@ -312,6 +312,17 @@ foreach ($run in $runs) {
         if ($consoleText -match 'Unable to instantiate org\.fusesource\.jansi\.WindowsAnsiOutputStream|WindowsAnsiOutputStream.*missing the proper constructor') {
             Write-Warning 'JANSI could not attach to this hosted runner''s redirected console; the native interactive Windows color path must be checked in a real terminal.'
         }
+        $ansiPattern = [string][char]27 + '\[[0-9;]*[A-Za-z]'
+        $plainConsoleText = [regex]::Replace($consoleText, $ansiPattern, '')
+        $headerPattern = '\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]\s+\[(?:TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|ОШИБКА|ПРЕДУПРЕЖДЕНИЕ)\]'
+        $duplicateHeaderLines = @(
+            $plainConsoleText -split "`r?`n" | Where-Object {
+                [regex]::Matches($_, $headerPattern).Count -gt 1
+            }
+        )
+        if ($duplicateHeaderLines.Count -gt 0) {
+            throw "Console output contains nested timestamp/level headers: $($duplicateHeaderLines[0])"
+        }
         $expectedBanner = 'This server is running HaswellCore version 1\.7\.10-haswellcore-v' + [regex]::Escape($Version)
         if ($latestText -notmatch $expectedBanner) {
             throw 'The server log is missing the expected HaswellCore version banner.'
