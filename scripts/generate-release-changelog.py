@@ -11,12 +11,6 @@ PREFIX = re.compile(
     re.IGNORECASE,
 )
 TRAILER = re.compile(r"^(?:Co-authored-by|Signed-off-by):\s*", re.IGNORECASE)
-CHANGE_TYPES = {
-    "feat": "Добавлено",
-    "fix": "Исправлено",
-    "revert": "Отменено",
-}
-DEFAULT_CHANGE_TYPE = "Изменено"
 AUTO_TRANSLATED_SUBJECTS = {
     # GitHub's web upload UI writes this fixed English subject for uploaded files.
     "add files via upload": "Загружены файлы через интерфейс GitHub",
@@ -52,10 +46,8 @@ def read_commits(revision_range, fallback_limit):
 def _description_text(subject, body):
     match = PREFIX.match(subject)
     if match:
-        category = match.group(1).lower()
         display_subject = subject[match.end():].strip() or subject.strip()
     else:
-        category = "other"
         display_subject = subject.strip()
     display_subject = AUTO_TRANSLATED_SUBJECTS.get(display_subject.casefold(), display_subject)
 
@@ -66,25 +58,24 @@ def _description_text(subject, body):
     while body_lines and not body_lines[-1].strip():
         body_lines.pop()
 
-    escaped_subject = display_subject.replace("|", "\\|")
-    description = f"**{escaped_subject}**"
+    description = display_subject.replace("|", "\\|")
     if body_lines:
         details = "<br>".join(line.strip().replace("|", r"\|") for line in body_lines)
         if details:
             description += f" — {details}"
-    return category, description
+    return description
 
 
 def render(commits, base_url, max_commits, compare_base):
     base_url = base_url.rstrip("/")
     visible = commits[:max_commits]
     rows = [
-        "| # | Тип | Описание изменения |",
+        "| # | Описание изменения | Коммит |",
         "|---:|---|---|",
     ]
 
     if not visible:
-        rows.append("| — | — | Нет изменений с предыдущего релиза. |")
+        rows.append("| — | Нет изменений с предыдущего релиза. | — |")
         return "\n".join(rows)
 
     for number, commit in enumerate(visible, 1):
@@ -93,11 +84,10 @@ def render(commits, base_url, max_commits, compare_base):
             body = ""
         else:
             full_hash, subject, body = commit
-        category, description = _description_text(subject, body)
-        change_type = CHANGE_TYPES.get(category, DEFAULT_CHANGE_TYPE)
-        short_hash = full_hash[:7]
-        description += f"<br>[{short_hash}]({base_url}/commit/{full_hash})"
-        rows.append(f"| {number} | {change_type} | {description} |")
+        description = _description_text(subject, body)
+        short_hash = full_hash[:8]
+        commit_link = f"[{short_hash}]({base_url}/commit/{full_hash})"
+        rows.append(f"| {number} | {description} | {commit_link} |")
 
     overflow = len(commits) - len(visible)
     if overflow:
@@ -108,7 +98,7 @@ def render(commits, base_url, max_commits, compare_base):
             )
         else:
             detail = f"Скрыто коммитов: {overflow}."
-        rows.append(f"| … | Изменено | {detail} |")
+        rows.append(f"| … | {detail} | — |")
 
     return "\n".join(rows)
 

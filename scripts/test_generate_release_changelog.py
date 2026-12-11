@@ -10,7 +10,7 @@ SPEC.loader.exec_module(CHANGELOG)
 
 
 class ReleaseChangelogTests(unittest.TestCase):
-    def test_renders_numbered_table_with_type_details_and_commit_link(self):
+    def test_renders_description_and_eight_character_commit_link_in_separate_columns(self):
         output = CHANGELOG.render(
             [
                 (
@@ -26,11 +26,10 @@ class ReleaseChangelogTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            "| # | Тип | Описание изменения |\n"
+            "| # | Описание изменения | Коммит |\n"
             "|---:|---|---|\n"
-            "| 1 | Исправлено | **keep profiles separate** — "
-            "Prevent cross-world collisions.<br>"
-            "[deadbee](https://github.com/example/project/commit/deadbeef1234567890) |",
+            "| 1 | keep profiles separate — Prevent cross-world collisions. | "
+            "[deadbeef](https://github.com/example/project/commit/deadbeef1234567890) |",
             output,
         )
 
@@ -42,10 +41,10 @@ class ReleaseChangelogTests(unittest.TestCase):
             None,
         )
 
-        self.assertIn("| 1 | Добавлено | **add status \\| overview**", output)
-        self.assertIn("Shows the server status.", output)
+        self.assertIn("| 1 | add status \\| overview — Shows the server status.", output)
+        self.assertIn("[12345678](https://github.com/example/project/commit/1234567890)", output)
 
-    def test_unprefixed_commit_uses_changed_type_and_subject_fallback(self):
+    def test_unprefixed_commit_uses_subject_fallback(self):
         output = CHANGELOG.render(
             [("abcdef012345", "refresh release metadata", "")],
             "https://github.com/example/project",
@@ -53,7 +52,7 @@ class ReleaseChangelogTests(unittest.TestCase):
             None,
         )
 
-        self.assertIn("| 1 | Изменено | **refresh release metadata**", output)
+        self.assertIn("| 1 | refresh release metadata | [abcdef01]", output)
 
     def test_translates_github_upload_commit_subject_to_russian(self):
         output = CHANGELOG.render(
@@ -63,16 +62,16 @@ class ReleaseChangelogTests(unittest.TestCase):
             None,
         )
 
-        self.assertIn("**Загружены файлы через интерфейс GitHub**", output)
+        self.assertIn("| 1 | Загружены файлы через интерфейс GitHub |", output)
         self.assertNotIn("Add files via upload", output)
 
     def test_empty_range_still_renders_table(self):
         output = CHANGELOG.render([], "https://github.com/example/project", 60, None)
 
         self.assertEqual(
-            "| # | Тип | Описание изменения |\n"
+            "| # | Описание изменения | Коммит |\n"
             "|---:|---|---|\n"
-            "| — | — | Нет изменений с предыдущего релиза. |",
+            "| — | Нет изменений с предыдущего релиза. | — |",
             output,
         )
 
@@ -88,11 +87,12 @@ class ReleaseChangelogTests(unittest.TestCase):
             "v104",
         )
 
-        self.assertIn("| … | Изменено | Скрыто коммитов: 1.", output)
+        self.assertIn("| … | Скрыто коммитов: 1.", output)
         self.assertIn(
             "[Полное сравнение](https://github.com/example/project/compare/v104...HEAD)",
             output,
         )
+        self.assertTrue(output.endswith("| — |"))
 
 
 if __name__ == "__main__":
