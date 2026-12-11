@@ -117,6 +117,9 @@ class ReleaseChangelogTests(unittest.TestCase):
                 self.assertRegex(body, r"(?m)^\s*### Внесённые изменения$")
                 self.assertNotRegex(body, r"(?m)^\s*## Внесённые изменения$")
                 self.assertNotIn("Нумерованная сводка с типом", body)
+                if workflow == "branch-build.yml":
+                    self.assertRegex(body, r"(?m)^\s*### Русская консоль и русские конфиги$")
+                    self.assertNotRegex(body, r"(?m)^\s*## Русская консоль и русские конфиги$")
                 changelog_step = (
                     "steps.meta.outputs.changelog"
                     if workflow == "branch-build.yml"
