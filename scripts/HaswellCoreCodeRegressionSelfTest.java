@@ -446,11 +446,31 @@ public final class HaswellCoreCodeRegressionSelfTest {
     }
 
     private static void testChunkKeySetPreservesVanillaSetContract() throws Exception {
-        Class<?> provider = Class.forName("net.minecraft.world.gen.ChunkProviderServer", false,
-                HaswellCoreCodeRegressionSelfTest.class.getClassLoader());
-        Field compatibilityField = provider.getDeclaredField("chunksToUnload");
+        String providerResource = "net/minecraft/world/gen/ChunkProviderServer.class";
+        java.util.Enumeration<java.net.URL> providerClasses = HaswellCoreCodeRegressionSelfTest.class
+                .getClassLoader().getResources(providerResource);
+        final boolean[] foundCompatibilityField = new boolean[1];
+        final boolean[] compatibleFieldDescriptor = new boolean[1];
+        while (providerClasses.hasMoreElements()) {
+            InputStream classBytes = providerClasses.nextElement().openStream();
+            try {
+                new ClassReader(classBytes).accept(new ClassVisitor(Opcodes.ASM5) {
+                    @Override
+                    public org.objectweb.asm.FieldVisitor visitField(int access, String name,
+                            String descriptor, String signature, Object value) {
+                        if ("chunksToUnload".equals(name)) {
+                            foundCompatibilityField[0] = true;
+                            compatibleFieldDescriptor[0] |= "Ljava/util/Set;".equals(descriptor);
+                        }
+                        return null;
+                    }
+                }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            } finally {
+                classBytes.close();
+            }
+        }
         check("ChunkProviderServer keeps the Forge Set field descriptor",
-                compatibilityField.getType() == java.util.Set.class);
+                foundCompatibilityField[0] && compatibleFieldDescriptor[0]);
 
         int[][] coordinates = new int[][]{
                 {0, 0}, {5, 7}, {-5, -7}, {123456, -654321},
