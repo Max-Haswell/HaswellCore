@@ -27,6 +27,9 @@ jobs:
     - name: Test Gravit AuthLib archive verifier
       run: python3 -m unittest discover -s scripts -p 'test_check_gravit_authlib_archive.py'
 
+    - name: Test Forge server Scala runtime dependencies
+      run: python3 -m unittest discover -s scripts -p 'test_scala_runtime_dependencies.py'
+
     - name: Set up JDK 8
       uses: actions/setup-java@v5
       with:

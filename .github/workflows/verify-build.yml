@@ -20,6 +20,9 @@ jobs:
           java-version: '8'
           distribution: 'temurin'
 
+      - name: Test Forge server Scala runtime dependencies
+        run: python3 -m unittest discover -s scripts -p 'test_scala_runtime_dependencies.py'
+
       - name: Show debug info
         run: ./gradlew --version
 
