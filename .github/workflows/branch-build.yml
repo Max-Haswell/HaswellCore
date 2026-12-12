@@ -89,7 +89,7 @@ jobs:
         distribution: 'temurin'
 
     - name: Cache Gradle dependencies
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.gradle/caches
         key: gradle-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml', 'buildSrc/**/*.java', 'buildSrc/**/*.kts', 'jsons/*.json') }}
@@ -159,7 +159,7 @@ jobs:
       # cauldronPatchJar task, see HaswellCoreDevPlugin). Uploading it lets future
       # patch authoring diff against exact base bytes instead of reconstructions.
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: remapped-clean-src
         path: build/tmp/clean.jar
@@ -717,14 +717,14 @@ jobs:
 
     - name: Upload boot logs
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: boot-logs
         path: smoke-logs
         if-no-files-found: warn
 
     - name: Upload distribution for Windows smoke and release
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: branch-distribution
         path: |
@@ -734,7 +734,7 @@ jobs:
         retention-days: 1
 
     - name: Upload vanilla server library for Windows smoke baseline
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: vanilla-server-smoke-input
         path: build/tmp/ci-smoke/vanilla-server-1.7.10.jar
@@ -757,13 +757,13 @@ jobs:
         distribution: 'temurin'
 
     - name: Download Linux-built distribution
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: branch-distribution
         path: windows-smoke-input
 
     - name: Download vanilla server library for standalone baseline
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: vanilla-server-smoke-input
         path: windows-smoke-input/ci-vanilla
@@ -814,7 +814,7 @@ jobs:
 
     - name: Upload Windows smoke logs
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: windows-smoke-logs
         path: windows-smoke-logs
@@ -833,7 +833,7 @@ jobs:
         fetch-depth: 0
 
     - name: Download verified distribution
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: branch-distribution
         path: build/distributions
@@ -881,7 +881,7 @@ jobs:
           echo "CHANGELOG_EOF"
         } >> "$GITHUB_OUTPUT"
     - name: Create GitHub release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v3
       with:
         tag_name: ${{ needs.build.outputs.tag }}
         # Without this the action tags the release at the default branch head, which detaches
