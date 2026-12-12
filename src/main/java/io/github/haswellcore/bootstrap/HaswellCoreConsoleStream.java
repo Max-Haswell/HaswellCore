@@ -27,12 +27,17 @@ public class HaswellCoreConsoleStream extends PrintStream {
 
     private static final DateTimeFormatter RAW_HASWELLCORE_TIMESTAMP =
         DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
-    private static final Pattern EXISTING_CONSOLE_TIMESTAMP =
-        Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
-    private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMPS = Pattern.compile(
-        "^(\\[\\d{2}:\\d{2}:\\d{2}\\]) (?:\\[\\d{2}:\\d{2}:\\d{2}\\] )+"
-            + "(?=(?:\u001B\\[[0-9;]*[A-Za-z])*\\[(?:\u001B\\[[0-9;]*[A-Za-z])*HaswellCore)");
     private static final String ANSI_ESCAPE = "\u001B\\[[0-9;]*[A-Za-z]";
+    private static final String ANSI_WHITE_FOREGROUND = "\u001B[97m";
+    private static final Pattern ANSI_RESET = Pattern.compile("\u001B\\[(?:[0-9]+;)*0m");
+    private static final Pattern ANSI_GRAY_FOREGROUND = Pattern.compile(
+        "\u001B\\[([0-9;]*)(?:37|39|90)m");
+    private static final Pattern EXISTING_CONSOLE_TIMESTAMP = Pattern.compile(
+        "^(?:" + ANSI_ESCAPE + ")*\\[\\d{2}:\\d{2}:\\d{2}\\](?:" + ANSI_ESCAPE + ")*");
+    private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMPS = Pattern.compile(
+        "^((?:" + ANSI_ESCAPE + ")*\\[\\d{2}:\\d{2}:\\d{2}\\](?:" + ANSI_ESCAPE + ")*) "
+            + "(?:\\[\\d{2}:\\d{2}:\\d{2}\\](?:" + ANSI_ESCAPE + ")* )+"
+            + "(?=(?:" + ANSI_ESCAPE + ")*\\[(?:" + ANSI_ESCAPE + ")*HaswellCore)");
     private static final String LEVEL_NAMES =
         "TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|ПРЕДУПРЕЖДЕНИЕ|ОШИБКА";
     private static final int LEVEL_PATTERN_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
@@ -338,18 +343,34 @@ public class HaswellCoreConsoleStream extends PrintStream {
         if ("WARN".equals(normalized)) {
             color = "33";
         } else if ("ERROR".equals(normalized) || "FATAL".equals(normalized)) {
-            color = "31";
+            color = "1;31";
         } else if ("DEBUG".equals(normalized)) {
-            color = "36";
+            color = "1;36";
         } else if ("TRACE".equals(normalized)) {
-            color = "37";
+            color = "1;37";
         } else {
-            color = "32";
+            color = "1;32";
         }
-        // Keep the displayed token (including its localized spelling) while choosing its
-        // ANSI color from the canonical severity. This also normalizes timestamped headers
-        // that arrived without any highlight escapes.
-        return "\u001B[39m\u001B[1;" + color + "m" + level + "\u001B[39m";
+        // Keep the displayed token while selecting its color from the canonical severity.
+        // A plain (non-bold) yellow keeps warnings yellow instead of light yellow; white is
+        // restored after each level so the timestamp and message body stay bright white.
+        return "\u001B[39m\u001B[" + color + "m" + level + ANSI_WHITE_FOREGROUND;
+    }
+
+    private static String whiteConsoleGrayText(String line) {
+        if (line.trim().isEmpty()) {
+            return line;
+        }
+        String white = ANSI_RESET.matcher(line).replaceAll(Matcher.quoteReplacement("\u001B[0;97m"));
+        Matcher grayForeground = ANSI_GRAY_FOREGROUND.matcher(white);
+        StringBuffer normalized = new StringBuffer(white.length() + 8);
+        while (grayForeground.find()) {
+            grayForeground.appendReplacement(normalized, Matcher.quoteReplacement(
+                ANSI_WHITE_FOREGROUND.substring(0, 2) + grayForeground.group(1) + "97m"));
+        }
+        grayForeground.appendTail(normalized);
+        String result = normalized.toString();
+        return result.startsWith(ANSI_WHITE_FOREGROUND) ? result : ANSI_WHITE_FOREGROUND + result;
     }
 
     private void flushPending() {
@@ -392,6 +413,7 @@ public class HaswellCoreConsoleStream extends PrintStream {
         }
         try {
             translated = HaswellCoreLang.renderMinecraftFormattingCodes(translated);
+            translated = whiteConsoleGrayText(translated);
             // Preserve the one-timestamp header even if an outer console route repeats it
             // after translation; ANSI formatting may already surround the HaswellCore name.
             translated = collapseDuplicateHaswellCoreTimestamps(translated);

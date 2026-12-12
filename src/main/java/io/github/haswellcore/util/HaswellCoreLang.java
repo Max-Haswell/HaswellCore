@@ -94,20 +94,28 @@ public final class HaswellCoreLang {
      * Bootstrap lines like {@code "[HaswellCore] ..."} deliberately do NOT match: they carry
      * a single bracket group and must keep reaching the rules whole.
      */
+    private static final String ANSI_ESCAPE = "\\u001B\\[[0-9;]*[A-Za-z]";
     private static final Pattern SHORT_FORMAT_HEAD = Pattern.compile(
-        "^\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*[A-Z]+(?:\\u001B\\[[0-9;]*[A-Za-z])*\\] ");
+        "^(?:" + ANSI_ESCAPE + ")*\\[[^\\]]*\\](?:" + ANSI_ESCAPE + ")* "
+            + "\\[(?:" + ANSI_ESCAPE + ")*[A-Z]+(?:" + ANSI_ESCAPE + ")*\\] ");
     private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMP = Pattern.compile(
-        "^(\\[\\d{2}:\\d{2}:\\d{2}\\]) (?:\\[\\d{2}:\\d{2}:\\d{2}\\] )+(?=\\[HaswellCore\\])");
+        "^((?:" + ANSI_ESCAPE + ")*\\[\\d{2}:\\d{2}:\\d{2}\\](?:" + ANSI_ESCAPE + ")* )"
+            + "(?:(?:" + ANSI_ESCAPE + ")*\\[\\d{2}:\\d{2}:\\d{2}\\](?:" + ANSI_ESCAPE + ")* )+"
+            + "(?=(?:" + ANSI_ESCAPE + ")*\\[(?:" + ANSI_ESCAPE + ")*HaswellCore)");
     private static final Pattern TIMESTAMPED_HASWELLCORE_HEAD = Pattern.compile(
-        "^(\\[\\d{2}:\\d{2}:\\d{2}\\] )(?=\\[HaswellCore\\])");
+        "^((?:" + ANSI_ESCAPE + ")*\\[\\d{2}:\\d{2}:\\d{2}\\](?:" + ANSI_ESCAPE + ")* )"
+            + "(?=(?:" + ANSI_ESCAPE + ")*\\[(?:" + ANSI_ESCAPE + ")*HaswellCore)");
     private static final String HASWELLCORE_PREFIX = "[HaswellCore]";
     private static final String HASWELLCORE_RU_PREFIX = "[§9HaswellCore§r]";
+    private static final Pattern SHORT_FORMAT_TIMESTAMP = Pattern.compile(
+        "^((?:" + ANSI_ESCAPE + ")*\\[[^\\]]*\\](?:" + ANSI_ESCAPE + ")* )");
     private static final Pattern SHORT_FORMAT_LEVEL = Pattern.compile(
-        "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
+        "^((?:" + ANSI_ESCAPE + ")*\\[[^\\]]*\\](?:" + ANSI_ESCAPE + ")* "
+            + "\\[(?:" + ANSI_ESCAPE + ")*)([A-Z]+)((?:" + ANSI_ESCAPE + ")*\\] )$");
     private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(
-        "^(\\[[^\\]]*\\] \\[[^/\\]]*/)((?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\].*\\]: )$");
-    private static final Pattern ANSI_CONSOLE_FORMATTING_CODE = Pattern.compile(
-        "\\u001B\\[[0-9;]*[A-Za-z]");
+        "^((?:" + ANSI_ESCAPE + ")*\\[[^\\]]*\\](?:" + ANSI_ESCAPE + ")* "
+            + "\\[[^/\\]]*/)((?:" + ANSI_ESCAPE + ")*)([A-Z]+)((?:" + ANSI_ESCAPE + ")*\\].*\\]: )$");
+    private static final Pattern ANSI_CONSOLE_FORMATTING_CODE = Pattern.compile(ANSI_ESCAPE);
     private static final Pattern ANSI_GREEN_FOREGROUND = Pattern.compile(
         "(\\u001B\\[(?:[0-9]+;)*)((?:32|92))(m)");
 
@@ -129,10 +137,10 @@ public final class HaswellCoreLang {
     private static final Pattern LEADING_MINECRAFT_FORMATTING_CODES = Pattern.compile(
         "^(?:§[0-9a-fk-or])+", Pattern.CASE_INSENSITIVE);
     private static final String MINECRAFT_COLOR_DIGITS = "0123456789abcdef";
-    // Minecraft §7 is light gray; ANSI 37 often renders as white. Use the terminal's
-    // default foreground instead so localization does not brighten previously gray text.
-    private static final String[] MINECRAFT_COLOR_ANSI = {"30", "34", "32", "36", "31", "35", "33", "39",
-        "90", "94", "92", "96", "91", "95", "93", "97"};
+    // The console style deliberately renders Minecraft's §7/§8 gray shades as white to
+    // match the requested bright-white message body; explicit accent colors remain intact.
+    private static final String[] MINECRAFT_COLOR_ANSI = {"30", "34", "32", "36", "31", "35", "33", "97",
+        "97", "94", "92", "96", "91", "95", "93", "97"};
 
     private static final Map<String, List<Rule>> RULES_BY_LANGUAGE = new LinkedHashMap<String, List<Rule>>();
     private static final Map<String, String> COMMENTS_RU = new LinkedHashMap<String, String>();
@@ -184,7 +192,7 @@ public final class HaswellCoreLang {
         ensureLoaded();
         // Some layered console routes feed the same timestamp through twice. Collapse only
         // repeated adjacent timestamps immediately before a HaswellCore tag, regardless of language.
-        line = DUPLICATE_HASWELLCORE_TIMESTAMP.matcher(line).replaceFirst("$1 ");
+        line = DUPLICATE_HASWELLCORE_TIMESTAMP.matcher(line).replaceFirst("$1");
         String language = language();
         List<Rule> rules = RULES_BY_LANGUAGE.get(language);
         if (rules == null || rules.isEmpty()) {
@@ -323,8 +331,8 @@ public final class HaswellCoreLang {
         if (!level.matches() || !"INFO".equalsIgnoreCase(level.group(2))) {
             return head;
         }
-        int timestampEnd = head.indexOf(']');
-        return timestampEnd < 0 ? head : head.substring(0, timestampEnd + 1) + " ";
+        Matcher timestamp = SHORT_FORMAT_TIMESTAMP.matcher(head);
+        return timestamp.lookingAt() ? timestamp.group(1) : head;
     }
 
     private static String localizeHaswellCoreHead(String head) {
@@ -348,9 +356,9 @@ public final class HaswellCoreLang {
         Matcher matcher = ANSI_GREEN_FOREGROUND.matcher(decorations);
         StringBuffer yellow = new StringBuffer(decorations.length());
         while (matcher.find()) {
-            String color = "32".equals(matcher.group(2)) ? "33" : "93";
-            matcher.appendReplacement(yellow, Matcher.quoteReplacement(
-                matcher.group(1) + color + matcher.group(3)));
+            // Drop the bold/bright modifier: ANSI 33 is yellow, while 1;33 often appears
+            // pale yellow in Windows terminals.
+            matcher.appendReplacement(yellow, Matcher.quoteReplacement("\u001B[33m"));
         }
         matcher.appendTail(yellow);
         return yellow.toString();
@@ -615,7 +623,7 @@ public final class HaswellCoreLang {
                     case 'm': ansiStyle = "9"; break;
                     case 'n': ansiStyle = "4"; break;
                     case 'o': ansiStyle = "3"; break;
-                    case 'r': ansiStyle = "0"; break;
+                    case 'r': ansiStyle = "0;97"; break;
                     default: break;
                 }
                 if (ansiStyle != null) {

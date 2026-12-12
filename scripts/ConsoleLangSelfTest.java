@@ -38,7 +38,7 @@ public class ConsoleLangSelfTest {
         prepareLocalizationFixtures();
 
         final String esc = "\u001B";
-        final String blueHaswellCore = "[" + esc + "[0;94mHaswellCore" + esc + "[0m]";
+        final String blueHaswellCore = "[" + esc + "[0;94mHaswellCore" + esc + "[0;97m]";
 
         // 1. Clean short head: the level token plain.
         check("clean head",
@@ -121,9 +121,9 @@ public class ConsoleLangSelfTest {
         check("error severity localized",
             "[13:39:02] [ERROR] Could not save world",
             "[13:39:02] [ОШИБКА] Could not save world");
-        check("ANSI warning severity localized",
-            "[13:39:03] [" + esc + "[39m" + esc + "[1;33mWARN" + esc + "[39m] Slow tick detected",
-            "[13:39:03] [" + esc + "[39m" + esc + "[1;33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m] Slow tick detected");
+        check("ANSI warning severity localized without bright-yellow styling",
+            "[13:39:03] [" + esc + "[33mWARN" + esc + "[39m] Slow tick detected",
+            "[13:39:03] [" + esc + "[33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m] Slow tick detected");
         check("legacy warning severity localized",
             "[13:39:04] [Server thread/WARN] [MinecraftServer]: Slow tick detected",
             "[13:39:04] [Server thread/ПРЕДУПРЕЖДЕНИЕ] [MinecraftServer]: Slow tick detected");
@@ -138,7 +138,7 @@ public class ConsoleLangSelfTest {
             "[14:02:32] [ПРЕДУПРЕЖДЕНИЕ] На клиенте отсутствуют моды: Wanionlib-v1.11.0, Gtnhlib-v0.7.1");
         check("promoted FML warning is yellow",
             "[14:02:33] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] Rejecting connection CLIENT: [FMLMod:wanionlib{1.11.0}]",
-            "[14:02:33] [" + esc + "[39m" + esc + "[1;33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m] На клиенте отсутствует мод: Wanionlib-v1.11.0");
+            "[14:02:33] [" + esc + "[39m" + esc + "[33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m] На клиенте отсутствует мод: Wanionlib-v1.11.0");
         check("plugin loading message translated",
             "[14:33:26] [INFO] Loading PermissionsEx v1.23.42",
             "[14:33:26] [INFO] Загрузка PermissionsEx v1.23.42");
@@ -213,15 +213,18 @@ public class ConsoleLangSelfTest {
         // Legacy Minecraft colors become ANSI sequences for the console.
         checkExact("Minecraft color codes render as ANSI",
             HaswellCoreLang.renderMinecraftFormattingCodes("§6gold§r"),
-            esc + "[0;33mgold" + esc + "[0m");
-        checkExact("Minecraft gray uses the terminal foreground instead of white",
+            esc + "[0;33mgold" + esc + "[0;97m");
+        checkExact("Minecraft gray codes render as white",
             HaswellCoreLang.renderMinecraftFormattingCodes("§7gray§r"),
-            esc + "[0;39mgray" + esc + "[0m");
-        checkExact("HaswellCore name is blue while its brackets stay gray",
+            esc + "[0;97mgray" + esc + "[0;97m");
+        checkExact("Minecraft dark-gray codes also render as white",
+            HaswellCoreLang.renderMinecraftFormattingCodes("§8dark gray§r"),
+            esc + "[0;97mdark gray" + esc + "[0;97m");
+        checkExact("HaswellCore name stays blue while the reset makes brackets white",
             HaswellCoreLang.renderMinecraftFormattingCodes("[§9HaswellCore§r]"),
             blueHaswellCore);
-        String infoLevelToken = esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m";
-        String warningLevelToken = esc + "[39m" + esc + "[1;33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m";
+        String infoLevelToken = esc + "[97m" + esc + "[1;32mINFO" + esc + "[97m";
+        String warningLevelToken = esc + "[97m" + esc + "[33mПРЕДУПРЕЖДЕНИЕ" + esc + "[97m";
         String highlightedInfo = "[" + infoLevelToken + "]";
         checkConsoleStreamWithHeader("timestamped INFO is normalized to green",
             "[10:35:07] [INFO] WorldEngine: -Registration started", infoLevelToken,
@@ -233,24 +236,25 @@ public class ConsoleLangSelfTest {
             "[10:35:07] [ПРЕДУПРЕЖДЕНИЕ] Plugin WorldGuard not found!", warningLevelToken,
             "Plugin WorldGuard not found!");
         String grayAnsiMessage = esc + "[90mA gray diagnostic row" + esc + "[0m";
-        checkConsoleStreamWithHeader("green INFO normalization leaves gray message text alone",
-            "[10:35:07] [INFO] " + grayAnsiMessage, infoLevelToken, grayAnsiMessage);
-        checkConsoleStream("console stream omits INFO and colors only the HaswellCore name",
+        String whiteAnsiMessage = esc + "[97mA gray diagnostic row" + esc + "[0;97m";
+        checkConsoleStreamWithHeader("gray message text is normalized to white",
+            "[10:35:07] [INFO] " + grayAnsiMessage, infoLevelToken, whiteAnsiMessage);
+        checkConsoleStream("console stream omits INFO, keeps the name blue and body white",
             "[20:52:12] [INFO] [HaswellCore] LoaderFix: proxy installed",
-            "[20:52:12] " + blueHaswellCore + " LoaderFix: proxy installed");
+            esc + "[97m[20:52:12] " + blueHaswellCore + " LoaderFix: proxy installed");
         checkConsoleStreamWriteFragments();
         checkConsoleStreamWithHeader("timestamped HaswellCore line keeps no generic INFO level",
             "[20:52:12] [HaswellCore] LoaderFix: proxy installed", "",
             blueHaswellCore + " LoaderFix: proxy installed");
         String hodgepodgeMessage = "[HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; "
             + "its constructor will skip the false-positive Bukkit warning branch.";
-        checkConsoleStream("console stream strips highlighted INFO and colors the Hodgepodge HaswellCore name",
+        checkConsoleStream("console stream strips highlighted INFO and leaves the message body white",
             "[21:44:47] " + highlightedInfo + " " + hodgepodgeMessage,
-            "[21:44:47] " + blueHaswellCore + " "
+            esc + "[97m[21:44:47] " + blueHaswellCore + " "
                 + hodgepodgeMessage.substring("[HaswellCore] ".length()));
-        checkConsoleStream("affinity log4j message omits INFO and colors only the name",
+        checkConsoleStream("affinity log4j message omits INFO and renders its body white",
             "[20:52:41] [INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
-            "[20:52:41] " + blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+            esc + "[97m[20:52:41] " + blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
         String updateNoticeSource = "[HaswellCore] Update available: HaswellCore-v131 "
             + "(current: HaswellCore-v130). Visit https://github.com/Max-Haswell/HaswellCore/releases";
         String updateNoticeRussian = blueHaswellCore + " Доступна новая версия: HaswellCore-v131 "
@@ -281,7 +285,7 @@ public class ConsoleLangSelfTest {
             "MineTweaker: Applying additions and removals");
         checkConsoleStreamWithHeader("direct DEBUG output keeps DEBUG and gets a timestamp",
             "[DEBUG] Parsing hooks container galaxyspace.core.hooklib.minecraft.SecondaryTransformerHook",
-            esc + "[39m" + esc + "[1;36mDEBUG" + esc + "[39m",
+            esc + "[97m" + esc + "[1;36mDEBUG" + esc + "[97m",
             "Parsing hooks container galaxyspace.core.hooklib.minecraft.SecondaryTransformerHook");
         checkConsoleStreamWithHeader("raw HaswellCore stdout omits INFO and colors its name blue",
             "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.", "",
@@ -295,7 +299,7 @@ public class ConsoleLangSelfTest {
             "[HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml", "", affinityAnsi);
         checkConsoleStreamWithHeader("explicit raw affinity diagnostic omits INFO",
             "[INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml", "", affinityAnsi);
-        String redErrorLevel = esc + "[39m" + esc + "[1;31mОШИБКА" + esc + "[39m";
+        String redErrorLevel = esc + "[97m" + esc + "[1;31mОШИБКА" + esc + "[97m";
         checkConsoleStreamWithDefaultLevel("unheaded stderr exception gets ERROR and a timestamp",
             "java.io.FileNotFoundException: missing file", "ERROR", redErrorLevel,
             "java.io.FileNotFoundException: missing file");
@@ -441,7 +445,7 @@ public class ConsoleLangSelfTest {
         stream.print(input);
         stream.println();
         stream.flush();
-        String infoLevelToken = "\u001B[39m\u001B[1;32mINFO\u001B[39m";
+        String infoLevelToken = "\u001B[97m\u001B[1;32mINFO\u001B[97m";
         checkTimestampedConsoleLine(name,
             consoleOutputWithoutLineTerminator(bytes), infoLevelToken, expectedBody);
     }
@@ -469,7 +473,7 @@ public class ConsoleLangSelfTest {
 
     private static void checkTimestampedConsoleLine(String name, String actual,
                                                      String expectedLevelToken, String expectedMessage) {
-        String regex = "\\[\\d{2}:\\d{2}:\\d{2}\\] ";
+        String regex = Pattern.quote("\u001B[97m") + "\\[\\d{2}:\\d{2}:\\d{2}\\] ";
         if (!expectedLevelToken.isEmpty()) {
             regex += Pattern.quote("[" + expectedLevelToken + "] ");
         }
@@ -478,7 +482,7 @@ public class ConsoleLangSelfTest {
 
     private static void checkConsoleStreamWriteFragments() {
         String esc = "\u001B";
-        String infoLevel = esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m";
+        String infoLevel = esc + "[97m" + esc + "[1;32mINFO" + esc + "[97m";
         ByteArrayOutputStream translatedBytes = new ByteArrayOutputStream();
         HaswellCoreConsoleStream outerStream = new HaswellCoreConsoleStream(
             new PrintStream(translatedBytes), "file.encoding", "INFO");
@@ -542,7 +546,7 @@ public class ConsoleLangSelfTest {
 
         String[] lines = new String(bytes.toByteArray(), StandardCharsets.UTF_8).split("\\r?\\n");
         String esc = "\u001B";
-        String errorLevel = esc + "[39m" + esc + "[1;31mОШИБКА" + esc + "[39m";
+        String errorLevel = esc + "[97m" + esc + "[1;31mОШИБКА" + esc + "[97m";
         if (lines.length < 4) {
             checkExact("logger exception headline and native stack trace remain intact",
                 String.valueOf(lines.length >= 4), "true");
@@ -621,11 +625,11 @@ public class ConsoleLangSelfTest {
         checkExact("reattached console stream installation stays idempotent",
             String.valueOf(reattachedInstallWasIdempotent), "true");
         String esc = "\u001B";
-        String blueHaswellCore = "[" + esc + "[0;94mHaswellCore" + esc + "[0m]";
+        String blueHaswellCore = "[" + esc + "[0;94mHaswellCore" + esc + "[0;97m]";
         String lineSeparator = System.lineSeparator();
         checkTimestampedConsoleLine("reattached stdout omits INFO and colors the name blue", actualOut, "",
             blueHaswellCore + " Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml." + lineSeparator);
-        String redError = esc + "[39m" + esc + "[1;31mОШИБКА" + esc + "[39m";
+        String redError = esc + "[97m" + esc + "[1;31mОШИБКА" + esc + "[97m";
         checkTimestampedConsoleLine("reattached stderr keeps its localized error level and only the name blue", actualErr,
             redError, blueHaswellCore + " Console localization disabled: test" + lineSeparator);
     }
