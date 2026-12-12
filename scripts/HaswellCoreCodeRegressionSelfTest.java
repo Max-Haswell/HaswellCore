@@ -5,8 +5,13 @@ import io.github.haswellcore.HaswellCoreModContainer;
 import io.github.haswellcore.api.HaswellCoreModPlugin;
 import io.github.haswellcore.api.HaswellCoreProtection;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
+import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
+import io.github.haswellcore.util.WorldChangeHolder;
+import net.minecraft.init.Blocks;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.cauldron.CauldronHooks;
 import net.minecraftforge.cauldron.api.WeightedRandomFishable;
 import net.minecraftforge.cauldron.command.CauldronCommand;
@@ -65,7 +70,9 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testArrayCommonSuperTypes();
         testDamageCacheSeparatesWorlds();
         testLoaderFixResolvesOverloadedMethods();
+        testJavaMajorVersionParsing();
         testVersionInfoResourceExtraction();
+        testWorldChangeHolderClearsCaptureAfterDelegateFailure();
         testWorldGuardReloadAndRegistrationDispatch();
         testDummyPluginLoaderReturnsEmptyListenerMap();
         testModPluginLateServerAndDisableCleanup();
@@ -79,7 +86,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 16 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 18 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -428,6 +435,17 @@ public final class HaswellCoreCodeRegressionSelfTest {
                         && "cross-loader".equals(LoaderFixPayload.class.getField("value").get(convertedPayload)));
     }
 
+    private static void testJavaMajorVersionParsing() throws Exception {
+        Method parse = HaswellCoreMetadata.class.getDeclaredMethod("parseJavaMajorVersion", String.class);
+        parse.setAccessible(true);
+        checkEquals("Java 8 legacy version reports feature 8", Integer.valueOf(8),
+                parse.invoke(null, "1.8.0_402"));
+        checkEquals("Java early-access suffix keeps its numeric feature version", Integer.valueOf(25),
+                parse.invoke(null, "25-ea+12"));
+        checkEquals("Java 21 version with build metadata reports feature 21", Integer.valueOf(21),
+                parse.invoke(null, "21.0.2+13"));
+    }
+
     private static void testVersionInfoResourceExtraction() throws Exception {
         Class<?> extractor = Class.forName("net.minecraftforge.cauldron.VersionInfo$ResourceExtractor");
         Method copy = extractor.getDeclaredMethod("copy", InputStream.class, File.class, String.class);
@@ -457,6 +475,53 @@ public final class HaswellCoreCodeRegressionSelfTest {
         } finally {
             destination.delete();
         }
+    }
+
+    private static void testWorldChangeHolderClearsCaptureAfterDelegateFailure() throws Exception {
+        WorldServer world = (WorldServer) allocateWithoutConstructor(WorldServer.class);
+        Field snapshots = World.class.getDeclaredField("capturedBlockSnapshots");
+        snapshots.setAccessible(true);
+        snapshots.set(world, new java.util.ArrayList<Object>());
+
+        WorldChangeHolder holder = new WorldChangeHolder(world);
+        WorldChangeHolder.CaptureContext context = holder.startCapture();
+        holder.setBlock(1, 64, 1, Blocks.stone, 0, 3);
+        final boolean[] delegateCalled = new boolean[1];
+        org.bukkit.BlockChangeDelegate delegate = (org.bukkit.BlockChangeDelegate)
+                Proxy.newProxyInstance(org.bukkit.BlockChangeDelegate.class.getClassLoader(),
+                        new Class<?>[]{org.bukkit.BlockChangeDelegate.class}, new InvocationHandler() {
+                            @Override
+                            public Object invoke(Object proxy, Method method, Object[] args) {
+                                if ("setTypeIdAndData".equals(method.getName())) {
+                                    delegateCalled[0] = true;
+                                    throw new IllegalStateException("synthetic delegate failure");
+                                }
+                                return defaultProxyValue(method.getReturnType());
+                            }
+                        });
+        context.notifyDelegate(delegate);
+
+        boolean propagated = false;
+        try {
+            context.close();
+        } catch (IllegalStateException expected) {
+            propagated = "synthetic delegate failure".equals(expected.getMessage());
+        }
+        check("tree capture propagates a delegate failure", propagated && delegateCalled[0]);
+        check("failed delegate does not leave the world in capture mode", !world.captureAndProxyBlocks);
+        check("failed delegate clears captured blocks rather than replaying them later", !context.hasChanges());
+
+        WorldChangeHolder.CaptureContext next = holder.startCapture();
+        check("a fresh capture starts without stale blocks from the failed delegate", !next.hasChanges());
+        next.close();
+    }
+
+    private static Object allocateWithoutConstructor(Class<?> type) throws Exception {
+        Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
+        Field singleton = unsafeType.getDeclaredField("theUnsafe");
+        singleton.setAccessible(true);
+        Object unsafe = singleton.get(null);
+        return unsafeType.getMethod("allocateInstance", Class.class).invoke(unsafe, type);
     }
 
     private static void testWorldGuardReloadAndRegistrationDispatch() throws Exception {

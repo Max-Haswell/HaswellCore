@@ -3,6 +3,8 @@ package io.github.haswellcore.bootstrap;
 import cpw.mods.fml.common.FMLLog;
 import net.minecraft.launchwrapper.LaunchClassLoader;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -40,7 +42,13 @@ public class HaswellCoreMetadata {
             while (resources.hasMoreElements()) {
                 URL url = resources.nextElement();
                 Manifest manifest = new Manifest();
-                manifest.read(url.openStream());
+                try (InputStream input = url.openStream()) {
+                    manifest.read(input);
+                } catch (IOException unreadableManifest) {
+                    // An unrelated broken manifest must not prevent a later Forge manifest
+                    // on the classpath from supplying the core metadata.
+                    continue;
+                }
                 Attributes attributes = manifest.getMainAttributes();
                 if (attributes.getValue("Forge-Version") == null)
                     continue;
@@ -51,7 +59,12 @@ public class HaswellCoreMetadata {
                 deferred = splitList(attributes.getValue("HaswellCore-Deferred-Libs"));
                 if (forgeBuild == 0) {
                     Properties fmlversion = new Properties();
-                    fmlversion.load(HaswellCoreMetadata.class.getResourceAsStream("/fmlversion.properties"));
+                    try (InputStream input = HaswellCoreMetadata.class.getResourceAsStream("/fmlversion.properties")) {
+                        if (input == null) {
+                            throw new IOException("Missing bundled /fmlversion.properties");
+                        }
+                        fmlversion.load(input);
+                    }
                     forgeBuild = Integer.parseInt(String.valueOf(fmlversion.getProperty(
                             "fmlbuild.build.number", "0")));
                 }
@@ -105,17 +118,35 @@ public class HaswellCoreMetadata {
 
     /** The major version of the running JVM: 8 for 1.8.0_xxx, 11 for 11.0.x and so on. */
     private static int currentJavaMajorVersion() {
-        String version = System.getProperty("java.version", "1.8");
+        return parseJavaMajorVersion(System.getProperty("java.version", "1.8"));
+    }
+
+    /** Package-private for the regression self-test; accepts early-access suffixes such as {@code 25-ea}. */
+    static int parseJavaMajorVersion(String version) {
+        if (version == null || version.isEmpty()) {
+            return 1;
+        }
         String[] parts = version.split("\\.");
         try {
-            int first = Integer.parseInt(parts[0]);
+            int first = parseLeadingNumber(parts[0]);
             if (first == 1) {
-                return parts.length > 1 ? Integer.parseInt(parts[1]) : 1;
+                return parts.length > 1 ? parseLeadingNumber(parts[1]) : 1;
             }
             return first;
         } catch (NumberFormatException notANumber) {
             return 1;
         }
+    }
+
+    private static int parseLeadingNumber(String value) {
+        int end = 0;
+        while (end < value.length() && Character.isDigit(value.charAt(end))) {
+            end++;
+        }
+        if (end == 0) {
+            throw new NumberFormatException("No numeric Java version prefix in " + value);
+        }
+        return Integer.parseInt(value.substring(0, end));
     }
 
     /** Reads a space separated manifest attribute; an absent or empty one yields no entries. */

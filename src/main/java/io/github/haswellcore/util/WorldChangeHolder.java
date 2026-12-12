@@ -211,31 +211,40 @@ public class WorldChangeHolder {
         public void close() {
             WorldChangeHolder.this.world.captureAndProxyBlocks = false;
 
-            if (this.delegate != null) {
-                for (Long2ObjectMap.Entry<BlockChange> changeEntry : WorldChangeHolder.this.changes.long2ObjectEntrySet()) {
-                    BlockChange change = changeEntry.getValue();
-                    long pos = changeEntry.getLongKey();
-                    //noinspection deprecation
-                    delegate.setTypeIdAndData(BlockCoords.getX(pos), BlockCoords.getY(pos), BlockCoords.getZ(pos),
-                        Block.getIdFromBlock(change.block), change.meta);
+            try {
+                if (this.delegate != null) {
+                    for (Long2ObjectMap.Entry<BlockChange> changeEntry : WorldChangeHolder.this.changes.long2ObjectEntrySet()) {
+                        BlockChange change = changeEntry.getValue();
+                        long pos = changeEntry.getLongKey();
+                        //noinspection deprecation
+                        delegate.setTypeIdAndData(BlockCoords.getX(pos), BlockCoords.getY(pos), BlockCoords.getZ(pos),
+                            Block.getIdFromBlock(change.block), change.meta);
+                    }
                 }
-            }
-
-            // Only an explicit commit() writes captured changes into the world. This keeps generateTree
-            // from mirroring a capture-only delegate's changes into the world, and leaves no partial state if a generator
-            // throws or fails halfway through.
-            if (this.commit) {
-                WorldChangeHolder.this.applyChanges();
-            } else {
-                WorldChangeHolder.this.discardChanges();
-            }
-
-            if (!WorldChangeHolder.this.world.capturedBlockSnapshots.isEmpty()) {
-                // Should never happen. Log loudly and recover rather than throwing out of close(), which inside
-                // try-with-resources would suppress the real exception and turn a diagnostic into a crashed tick.
-                HaswellCoreModContainer.logger.warn("capturedBlockSnapshots was not empty after a capture ({} entries)! This is a bug!",
-                    WorldChangeHolder.this.world.capturedBlockSnapshots.size());
-                WorldChangeHolder.this.world.capturedBlockSnapshots.clear();
+            } finally {
+                try {
+                    // Only an explicit commit() writes captured changes into the world. This keeps generateTree
+                    // from mirroring a capture-only delegate's changes into the world, and leaves no partial state if a generator
+                    // throws or fails halfway through. Always clear the capture map, even if a delegate or world update throws,
+                    // so a later capture cannot replay stale block changes.
+                    if (this.commit) {
+                        try {
+                            WorldChangeHolder.this.applyChanges();
+                        } finally {
+                            WorldChangeHolder.this.discardChanges();
+                        }
+                    } else {
+                        WorldChangeHolder.this.discardChanges();
+                    }
+                } finally {
+                    if (!WorldChangeHolder.this.world.capturedBlockSnapshots.isEmpty()) {
+                        // Should never happen. Log loudly and recover rather than throwing out of close(), which inside
+                        // try-with-resources would suppress the real exception and turn a diagnostic into a crashed tick.
+                        HaswellCoreModContainer.logger.warn("capturedBlockSnapshots was not empty after a capture ({} entries)! This is a bug!",
+                            WorldChangeHolder.this.world.capturedBlockSnapshots.size());
+                        WorldChangeHolder.this.world.capturedBlockSnapshots.clear();
+                    }
+                }
             }
         }
 

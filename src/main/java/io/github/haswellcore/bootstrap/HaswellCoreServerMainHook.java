@@ -5,13 +5,16 @@ import net.minecraft.launchwrapper.LaunchClassLoader;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -36,19 +39,26 @@ public class HaswellCoreServerMainHook {
             // Copy the bundled template verbatim: Properties.store() drops every comment,
             // and the template's comments are the whole point of the file.
             if (!io.github.haswellcore.util.HaswellCoreFiles.copyResource("inject.properties", injectFile)) {
-            Properties internalProperties = new Properties();
-            try {
-                internalProperties.load(HaswellCoreServerMainHook.class.getClassLoader().getResourceAsStream("inject.properties"));
-                internalProperties.store(Files.newOutputStream(injectFile.toPath()),
-                  "All properties in this file will be injected into System Properties before the server starts. Useful for shared hostings");
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
+                Properties internalProperties = new Properties();
+                try (InputStream input = HaswellCoreServerMainHook.class.getClassLoader()
+                        .getResourceAsStream("inject.properties")) {
+                    if (input == null) {
+                        throw new IOException("Missing bundled inject.properties template");
+                    }
+                    internalProperties.load(new InputStreamReader(input, StandardCharsets.UTF_8));
+                }
+                try (OutputStream output = Files.newOutputStream(injectFile.toPath())) {
+                    internalProperties.store(output,
+                        "All properties in this file will be injected into System Properties before the server starts. Useful for shared hostings");
+                } catch (IOException e) {
+                    throw new RuntimeException(e);
+                }
             }
         }
         Properties propertiesToInject = new Properties();
-        try {
-            propertiesToInject.load(new FileReader(injectFile));
+        try (InputStreamReader reader = new InputStreamReader(
+                new FileInputStream(injectFile), StandardCharsets.UTF_8)) {
+            propertiesToInject.load(reader);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
@@ -300,7 +310,9 @@ public class HaswellCoreServerMainHook {
                 .getResources("META-INF/MANIFEST.MF");
             while (manifests.hasMoreElements()) {
                 Manifest manifest = new Manifest();
-                manifest.read(manifests.nextElement().openStream());
+                try (InputStream input = manifests.nextElement().openStream()) {
+                    manifest.read(input);
+                }
                 Attributes attrs = manifest.getMainAttributes();
                 if (attrs.getValue("HaswellCore-Libs") != null) {
                     String found = attrs.getValue("Implementation-Version");

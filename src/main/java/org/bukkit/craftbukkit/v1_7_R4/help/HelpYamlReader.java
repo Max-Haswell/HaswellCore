@@ -9,6 +9,7 @@ import org.bukkit.help.HelpTopic;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.LinkedList;
 import java.util.List;
@@ -30,7 +31,16 @@ public class HelpYamlReader {
         // First run: write the bundled file verbatim so its documented comments survive
         // (YamlConfiguration.save would drop them); Russian variant when explicitly requested.
         io.github.haswellcore.util.HaswellCoreFiles.copyConfigResource("help.yml", helpYamlFile);
-        YamlConfiguration defaultConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(getClass().getClassLoader().getResourceAsStream("configurations/help.yml"), Charsets.UTF_8));
+        InputStream defaultResource = getClass().getClassLoader().getResourceAsStream("configurations/help.yml");
+        if (defaultResource == null) {
+            throw new IllegalStateException("Missing bundled configurations/help.yml");
+        }
+        YamlConfiguration defaultConfig;
+        try (InputStreamReader reader = new InputStreamReader(defaultResource, Charsets.UTF_8)) {
+            defaultConfig = YamlConfiguration.loadConfiguration(reader);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not read bundled configurations/help.yml", e);
+        }
 
         try {
             helpYaml = YamlConfiguration.loadConfiguration(helpYamlFile);

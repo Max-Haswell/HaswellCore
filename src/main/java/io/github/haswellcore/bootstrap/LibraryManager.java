@@ -1,6 +1,7 @@
 package io.github.haswellcore.bootstrap;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -96,8 +97,7 @@ public class LibraryManager {
 
             final String actualChecksum;
             try {
-                MessageDigest digest = MessageDigest.getInstance("MD5");
-                actualChecksum = encodeHex(digest.digest(Files.readAllBytes(jarFile)));
+                actualChecksum = checksum(jarFile);
             } catch (IOException unreadableJar) {
                 problems.add("unreadable JAR: " + neededLibrary + " (" + unreadableJar.getMessage() + ")");
                 continue;
@@ -109,7 +109,7 @@ public class LibraryManager {
                 if (keepLocal.booleanValue()) {
                     // ServerWrapper can intentionally rewrite a jar (for example, AuthLib).
                     // Keep that file and make the sidecar describe what is actually installed.
-                    recordLocalChecksum(jarFile, checksumFile);
+                    recordLocalChecksum(checksumFile, actualChecksum);
                     continue;
                 }
                 problems.add("checksum mismatch: " + neededLibrary + " (expected " + checksum
@@ -135,10 +135,20 @@ public class LibraryManager {
      * so the original checksum can never match again. The record then describes reality;
      * {@code strict} mode instead rejects the changed file without replacing it.
      */
-    private static void recordLocalChecksum(Path jarFile, Path checksumFile) {
+    private static String checksum(Path file) throws IOException, NoSuchAlgorithmException {
+        MessageDigest digest = MessageDigest.getInstance("MD5");
+        try (InputStream input = Files.newInputStream(file)) {
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        return encodeHex(digest.digest());
+    }
+
+    private static void recordLocalChecksum(Path checksumFile, String checksum) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("MD5");
-            String checksum = encodeHex(digest.digest(Files.readAllBytes(jarFile)));
             Files.createDirectories(checksumFile.getParent());
             Files.write(checksumFile, checksum.getBytes(StandardCharsets.UTF_8));
         } catch (Throwable recordFailed) {

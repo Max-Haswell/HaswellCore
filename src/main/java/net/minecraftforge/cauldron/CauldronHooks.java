@@ -23,8 +23,9 @@ import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 
 import javax.management.MBeanServer;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.text.MessageFormat;
@@ -340,79 +341,77 @@ public class CauldronHooks {
                 file.getParentFile().mkdirs();
             }
 
-            FileWriter fileWriter = new FileWriter(file);
-            JsonWriter writer = new JsonWriter(fileWriter);
-            writer.setIndent("  ");
-            writer.beginArray();
+            try (JsonWriter writer = new JsonWriter(Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8))) {
+                writer.setIndent("  ");
+                writer.beginArray();
 
-            for (net.minecraft.world.WorldServer world : MinecraftServer.getServer().worlds) {
-                writer.beginObject();
-                writer.name("name").value(world.getWorld().getName());
-                writer.name("dimensionId").value(world.provider.dimensionId);
-                writer.name("players").value(world.playerEntities.size());
-                writer.name("loadedChunks").value(world.theChunkProviderServer.loadedChunkHashMap_KC.size());
-                writer.name("activeChunks").value(world.activeChunkSet.size());
-                writer.name("entities").value(world.loadedEntityList.size());
-                writer.name("tileCount").value(world.loadedTileEntityList.size());
+                for (net.minecraft.world.WorldServer world : MinecraftServer.getServer().worlds) {
+                    writer.beginObject();
+                    writer.name("name").value(world.getWorld().getName());
+                    writer.name("dimensionId").value(world.provider.dimensionId);
+                    writer.name("players").value(world.playerEntities.size());
+                    writer.name("loadedChunks").value(world.theChunkProviderServer.loadedChunkHashMap_KC.size());
+                    writer.name("activeChunks").value(world.activeChunkSet.size());
+                    writer.name("entities").value(world.loadedEntityList.size());
+                    writer.name("tileCount").value(world.loadedTileEntityList.size());
 
-                TObjectIntHashMap<ChunkCoordIntPair> chunkEntityCounts = new TObjectIntHashMap<ChunkCoordIntPair>();
-                TObjectIntHashMap<Class> classEntityCounts = new TObjectIntHashMap<Class>();
-                TObjectIntHashMap<Entity> entityCollisionCounts = new TObjectIntHashMap<Entity>();
-                Set<ChunkCoordinates> collidingCoords = new HashSet<ChunkCoordinates>();
-                for (int i = 0; i < world.loadedEntityList.size(); i++) {
-                    Entity entity = (Entity) world.loadedEntityList.get(i);
-                    ChunkCoordIntPair chunkCoords = new ChunkCoordIntPair((int) entity.posX >> 4, (int) entity.posZ >> 4);
-                    chunkEntityCounts.adjustOrPutValue(chunkCoords, 1, 1);
-                    classEntityCounts.adjustOrPutValue(entity.getClass(), 1, 1);
-                    if ((entity.boundingBox != null) && logAll) {
-                        ChunkCoordinates coords = new ChunkCoordinates((int) Math.floor(entity.posX), (int) Math.floor(entity.posY), (int) Math.floor(entity.posZ));
-                        if (!collidingCoords.contains(coords)) {
-                            collidingCoords.add(coords);
-                            int size = entity.worldObj.getEntitiesWithinAABBExcludingEntity(entity, entity.boundingBox.expand(1, 1, 1)).size();
-                            if (size < 5) {
-                                continue;
+                    TObjectIntHashMap<ChunkCoordIntPair> chunkEntityCounts = new TObjectIntHashMap<ChunkCoordIntPair>();
+                    TObjectIntHashMap<Class> classEntityCounts = new TObjectIntHashMap<Class>();
+                    TObjectIntHashMap<Entity> entityCollisionCounts = new TObjectIntHashMap<Entity>();
+                    Set<ChunkCoordinates> collidingCoords = new HashSet<ChunkCoordinates>();
+                    for (int i = 0; i < world.loadedEntityList.size(); i++) {
+                        Entity entity = (Entity) world.loadedEntityList.get(i);
+                        ChunkCoordIntPair chunkCoords = new ChunkCoordIntPair((int) entity.posX >> 4, (int) entity.posZ >> 4);
+                        chunkEntityCounts.adjustOrPutValue(chunkCoords, 1, 1);
+                        classEntityCounts.adjustOrPutValue(entity.getClass(), 1, 1);
+                        if ((entity.boundingBox != null) && logAll) {
+                            ChunkCoordinates coords = new ChunkCoordinates((int) Math.floor(entity.posX), (int) Math.floor(entity.posY), (int) Math.floor(entity.posZ));
+                            if (!collidingCoords.contains(coords)) {
+                                collidingCoords.add(coords);
+                                int size = entity.worldObj.getEntitiesWithinAABBExcludingEntity(entity, entity.boundingBox.expand(1, 1, 1)).size();
+                                if (size < 5) {
+                                    continue;
+                                }
+                                entityCollisionCounts.put(entity, size);
                             }
-                            entityCollisionCounts.put(entity, size);
                         }
                     }
-                }
 
-                TObjectIntHashMap<ChunkCoordIntPair> chunkTileCounts = new TObjectIntHashMap<ChunkCoordIntPair>();
-                TObjectIntHashMap<Class> classTileCounts = new TObjectIntHashMap<Class>();
-                writer.name("tiles").beginArray();
-                for (int i = 0; i < world.loadedTileEntityList.size(); i++) {
-                    TileEntity tile = (TileEntity) world.loadedTileEntityList.get(i);
-                    if (logAll) {
-                        writer.beginObject();
-                        writer.name("type").value(tile.getClass().toString());
-                        writer.name("x").value(tile.xCoord);
-                        writer.name("y").value(tile.yCoord);
-                        writer.name("z").value(tile.zCoord);
-                        writer.name("isInvalid").value(tile.isInvalid());
-                        writer.name("canUpdate").value(tile.canUpdate());
-                        writer.name("block").value("" + tile.getBlockType());
-                        writer.endObject();
+                    TObjectIntHashMap<ChunkCoordIntPair> chunkTileCounts = new TObjectIntHashMap<ChunkCoordIntPair>();
+                    TObjectIntHashMap<Class> classTileCounts = new TObjectIntHashMap<Class>();
+                    writer.name("tiles").beginArray();
+                    for (int i = 0; i < world.loadedTileEntityList.size(); i++) {
+                        TileEntity tile = (TileEntity) world.loadedTileEntityList.get(i);
+                        if (logAll) {
+                            writer.beginObject();
+                            writer.name("type").value(tile.getClass().toString());
+                            writer.name("x").value(tile.xCoord);
+                            writer.name("y").value(tile.yCoord);
+                            writer.name("z").value(tile.zCoord);
+                            writer.name("isInvalid").value(tile.isInvalid());
+                            writer.name("canUpdate").value(tile.canUpdate());
+                            writer.name("block").value("" + tile.getBlockType());
+                            writer.endObject();
+                        }
+                        ChunkCoordIntPair chunkCoords = new ChunkCoordIntPair(tile.xCoord >> 4, tile.zCoord >> 4);
+                        chunkTileCounts.adjustOrPutValue(chunkCoords, 1, 1);
+                        classTileCounts.adjustOrPutValue(tile.getClass(), 1, 1);
                     }
-                    ChunkCoordIntPair chunkCoords = new ChunkCoordIntPair(tile.xCoord >> 4, tile.zCoord >> 4);
-                    chunkTileCounts.adjustOrPutValue(chunkCoords, 1, 1);
-                    classTileCounts.adjustOrPutValue(tile.getClass(), 1, 1);
+                    writer.endArray();
+
+                    if (logAll) {
+                        writeChunkCounts(writer, "topEntityColliders", entityCollisionCounts, 20);
+                    }
+                    writeChunkCounts(writer, "entitiesByClass", classEntityCounts);
+                    writeChunkCounts(writer, "entitiesByChunk", chunkEntityCounts);
+
+                    writeChunkCounts(writer, "tilesByClass", classTileCounts);
+                    writeChunkCounts(writer, "tilesByChunk", chunkTileCounts);
+
+                    writer.endObject(); // Dimension
                 }
-                writer.endArray();
-
-                if (logAll) {
-                    writeChunkCounts(writer, "topEntityColliders", entityCollisionCounts, 20);
-                }
-                writeChunkCounts(writer, "entitiesByClass", classEntityCounts);
-                writeChunkCounts(writer, "entitiesByChunk", chunkEntityCounts);
-
-                writeChunkCounts(writer, "tilesByClass", classTileCounts);
-                writeChunkCounts(writer, "tilesByChunk", chunkTileCounts);
-
-                writer.endObject(); // Dimension
+                writer.endArray(); // Dimensions
             }
-            writer.endArray(); // Dimensions
-            writer.close();
-            fileWriter.close();
         } catch (Throwable throwable) {
             MinecraftServer.getServer().logSevere("Could not save chunk info report to " + file);
         }
