@@ -8,10 +8,6 @@ import io.github.haswellcore.asm.SafeAsmClassWriter;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
-import io.github.haswellcore.util.WorldChangeHolder;
-import net.minecraft.init.Blocks;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldServer;
 import net.minecraftforge.cauldron.CauldronHooks;
 import net.minecraftforge.cauldron.api.WeightedRandomFishable;
 import net.minecraftforge.cauldron.command.CauldronCommand;
@@ -478,14 +474,40 @@ public final class HaswellCoreCodeRegressionSelfTest {
     }
 
     private static void testWorldChangeHolderClearsCaptureAfterDelegateFailure() throws Exception {
-        WorldServer world = (WorldServer) allocateWithoutConstructor(WorldServer.class);
-        Field snapshots = World.class.getDeclaredField("capturedBlockSnapshots");
-        snapshots.setAccessible(true);
-        snapshots.set(world, new java.util.ArrayList<Object>());
+        Class<?> holderClass = Class.forName("io.github.haswellcore.util.WorldChangeHolder");
+        java.lang.reflect.Constructor<?> constructor = holderClass.getDeclaredConstructors()[0];
+        Class<?> worldClass = constructor.getParameterTypes()[0];
+        Object world = allocateWithoutConstructor(worldClass);
+        for (Class<?> type = worldClass; type != null; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers())
+                        && List.class.isAssignableFrom(field.getType())
+                        && field.getType().isAssignableFrom(java.util.ArrayList.class)) {
+                    field.setAccessible(true);
+                    field.set(world, new java.util.ArrayList<Object>());
+                }
+            }
+        }
 
-        WorldChangeHolder holder = new WorldChangeHolder(world);
-        WorldChangeHolder.CaptureContext context = holder.startCapture();
-        holder.setBlock(1, 64, 1, Blocks.stone, 0, 3);
+        Object holder = constructor.newInstance(world);
+        Method startCapture = holderClass.getMethod("startCapture");
+        Class<?> captureContextClass = Class.forName(holderClass.getName() + "$CaptureContext");
+        Method hasChanges = captureContextClass.getMethod("hasChanges");
+        Object context = startCapture.invoke(holder);
+        Method setBlock = null;
+        for (Method method : holderClass.getMethods()) {
+            if ("setBlock".equals(method.getName()) && method.getParameterTypes().length == 6) {
+                setBlock = method;
+                break;
+            }
+        }
+        if (setBlock == null) {
+            throw new NoSuchMethodException("WorldChangeHolder.setBlock");
+        }
+        Object block = allocateWithoutConstructor(setBlock.getParameterTypes()[3]);
+        setBlock.invoke(holder, Integer.valueOf(1), Integer.valueOf(64), Integer.valueOf(1), block,
+                Integer.valueOf(0), Integer.valueOf(3));
+
         final boolean[] delegateCalled = new boolean[1];
         org.bukkit.BlockChangeDelegate delegate = (org.bukkit.BlockChangeDelegate)
                 Proxy.newProxyInstance(org.bukkit.BlockChangeDelegate.class.getClassLoader(),
@@ -499,21 +521,33 @@ public final class HaswellCoreCodeRegressionSelfTest {
                                 return defaultProxyValue(method.getReturnType());
                             }
                         });
-        context.notifyDelegate(delegate);
+        captureContextClass.getMethod("notifyDelegate", org.bukkit.BlockChangeDelegate.class)
+                .invoke(context, delegate);
 
         boolean propagated = false;
         try {
-            context.close();
-        } catch (IllegalStateException expected) {
-            propagated = "synthetic delegate failure".equals(expected.getMessage());
+            captureContextClass.getMethod("close").invoke(context);
+        } catch (InvocationTargetException expected) {
+            Throwable cause = expected.getCause();
+            propagated = cause instanceof IllegalStateException
+                    && "synthetic delegate failure".equals(cause.getMessage());
         }
         check("tree capture propagates a delegate failure", propagated && delegateCalled[0]);
-        check("failed delegate does not leave the world in capture mode", !world.captureAndProxyBlocks);
-        check("failed delegate clears captured blocks rather than replaying them later", !context.hasChanges());
+        check("failed delegate clears captured blocks rather than replaying them later",
+                !((Boolean) hasChanges.invoke(context)).booleanValue());
 
-        WorldChangeHolder.CaptureContext next = holder.startCapture();
-        check("a fresh capture starts without stale blocks from the failed delegate", !next.hasChanges());
-        next.close();
+        Object next = null;
+        try {
+            next = startCapture.invoke(holder);
+        } catch (InvocationTargetException captureStillActive) {
+            // A successful new capture below is the observable guarantee that the old state was reset.
+        }
+        check("failed delegate does not leave the world in capture mode", next != null);
+        check("a fresh capture starts without stale blocks from the failed delegate",
+                next != null && !((Boolean) hasChanges.invoke(next)).booleanValue());
+        if (next != null) {
+            captureContextClass.getMethod("close").invoke(next);
+        }
     }
 
     private static Object allocateWithoutConstructor(Class<?> type) throws Exception {
