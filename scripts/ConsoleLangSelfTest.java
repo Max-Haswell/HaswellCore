@@ -61,9 +61,9 @@ public class ConsoleLangSelfTest {
         check("bootstrap line",
             "[HaswellCore] Running pre-launch tweaks",
             "[§9HaswellCore§r] Выполняю твики перед запуском");
-        check("HaswellCore update notice keeps release labels and INFO",
+        check("HaswellCore update notice keeps release labels and omits INFO",
             "[08:41:04] [INFO] [HaswellCore] Update available: HaswellCore-v131 (current: HaswellCore-v130). Visit https://github.com/Max-Haswell/HaswellCore/releases",
-            "[08:41:04] [INFO] [§9HaswellCore§r] Доступна новая версия: HaswellCore-v131 (у вас: HaswellCore-v130). Скачать: https://github.com/Max-Haswell/HaswellCore/releases");
+            "[08:41:04] [§9HaswellCore§r] Доступна новая версия: HaswellCore-v131 (у вас: HaswellCore-v130). Скачать: https://github.com/Max-Haswell/HaswellCore/releases");
 
         // 5. FML TracingPrintStream decoration is stripped before matching.
         check("source decoration stripped",
@@ -148,40 +148,40 @@ public class ConsoleLangSelfTest {
         check("plugin disabling message translated as a warning",
             "[14:33:27] [INFO] Disabling LWC v4.5.89",
             "[14:33:27] [ПРЕДУПРЕЖДЕНИЕ] Отключение LWC v4.5.89");
-        check("PermissionsEx update-check notice preserves INFO and colors only the name",
+        check("PermissionsEx update-check notice omits INFO and colors only the name",
             "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
-            "[14:33:26] [INFO] [§9HaswellCore§r] Перед инициализацией плагина отключена автопроверка обновлений PermissionsEx; чтобы включить её, установите haswell.plugins.disablePermissionsExUpdater=false и updater=true.");
-        check("HaswellCore diagnostic preserves INFO and colors only the name",
+            "[14:33:26] [§9HaswellCore§r] Перед инициализацией плагина отключена автопроверка обновлений PermissionsEx; чтобы включить её, установите haswell.plugins.disablePermissionsExUpdater=false и updater=true.");
+        check("HaswellCore diagnostic omits INFO and colors only the name",
             "[15:25:11] [INFO] [HaswellCore] LoaderFix: proxy installed",
-            "[15:25:11] [INFO] [§9HaswellCore§r] LoaderFix: proxy installed");
-        check("Hodgepodge diagnostic preserves INFO and colors only the name",
+            "[15:25:11] [§9HaswellCore§r] LoaderFix: proxy installed");
+        check("Hodgepodge diagnostic omits INFO and colors only the name",
             "[15:26:48] [INFO] [HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.",
-            "[15:26:48] [INFO] [§9HaswellCore§r] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.");
+            "[15:26:48] [§9HaswellCore§r] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.");
         check("timestamped HaswellCore line without INFO colors only the name blue",
             "[21:44:47] [HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.",
             "[21:44:47] [§9HaswellCore§r] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.");
         check("duplicate affinity timestamps collapse to one timestamp",
             "[09:52:18] [09:52:18] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
             "[09:52:18] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
-        check("HaswellCore line preserves highlighted INFO and colors only the name",
+        check("HaswellCore line omits highlighted INFO and colors only the name",
             "[21:44:47] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] [HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.",
-            "[21:44:47] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] [§9HaswellCore§r] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.");
+            "[21:44:47] [§9HaswellCore§r] Patched HodgepodgeCore's org.bukkit.World probe; its constructor will skip the false-positive Bukkit warning branch.");
         String loaderFixCandidate = "LoaderFix: candidate pro.gravit.launcher.request.Request: system=pro.gravit.launcher.request.Request @jar:file:/C:/Users/%d0%90%d0%b4%d0%bc%d0%b8%d0%bd%d0%b8%d1%81%d1%82%d1%80%d0%b0%d1%82%d0%be%d1%80/Desktop/TEST/ServerWrapper.jar!/pro/gravit/launcher/request/Request.class, game=pro.gravit.launcher.request.Request @jar:file:/C:/Users/%d0%90%d0%b4%d0%bc%d0%b8%d0%bd%d0%b8%d1%81%d1%82%d1%80%d0%b0%d1%82%d0%be%d1%80/Desktop/TEST/ServerWrapper.jar!/pro/gravit/launcher/request/Request.class, same=false";
-        check("long LoaderFix diagnostic preserves INFO and colors only the name",
+        check("long LoaderFix diagnostic omits INFO and colors only the name",
             "[20:52:14] [INFO] [HaswellCore] " + loaderFixCandidate,
-            "[20:52:14] [INFO] [§9HaswellCore§r] " + loaderFixCandidate);
-        check("LoaderFix service diagnostic preserves INFO and colors only the name",
+            "[20:52:14] [§9HaswellCore§r] " + loaderFixCandidate);
+        check("LoaderFix service diagnostic omits INFO and colors only the name",
             "[20:52:14] [INFO] [HaswellCore] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService",
-            "[20:52:14] [INFO] [§9HaswellCore§r] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService");
-        check("config migration diagnostic preserves INFO and colors only the name",
+            "[20:52:14] [§9HaswellCore§r] LoaderFix: wrapper service impl: pro.gravit.launcher.request.websockets.StdWebSocketService");
+        check("config migration diagnostic omits INFO and colors only the name",
             "[20:52:17] [INFO] [HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
-            "[20:52:17] [INFO] [§9HaswellCore§r] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
-        check("affinity opt-out preserves INFO and colors only the name",
+            "[20:52:17] [§9HaswellCore§r] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
+        check("affinity opt-out omits INFO and colors only the name",
             "[20:52:41] [INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
-            "[20:52:41] [INFO] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
-        check("affinity opt-out preserves highlighted INFO and colors only the name",
+            "[20:52:41] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+        check("affinity opt-out omits highlighted INFO and colors only the name",
             "[20:52:41] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
-            "[20:52:41] [" + esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+            "[20:52:41] [§9HaswellCore§r] Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
         check("registered dimension message translated",
             "[14:33:28] [INFO] Registered Dimension: 22",
             "[14:33:28] [INFO] Зарегистрировано измерение: 22");
@@ -214,42 +214,56 @@ public class ConsoleLangSelfTest {
         checkExact("Minecraft color codes render as ANSI",
             HaswellCoreLang.renderMinecraftFormattingCodes("§6gold§r"),
             esc + "[0;33mgold" + esc + "[0m");
+        checkExact("Minecraft gray uses the terminal foreground instead of white",
+            HaswellCoreLang.renderMinecraftFormattingCodes("§7gray§r"),
+            esc + "[0;39mgray" + esc + "[0m");
         checkExact("HaswellCore name is blue while its brackets stay gray",
             HaswellCoreLang.renderMinecraftFormattingCodes("[§9HaswellCore§r]"),
             blueHaswellCore);
         String infoLevelToken = esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m";
+        String warningLevelToken = esc + "[39m" + esc + "[1;33mПРЕДУПРЕЖДЕНИЕ" + esc + "[39m";
         String highlightedInfo = "[" + infoLevelToken + "]";
-        checkConsoleStream("console stream preserves INFO and colors only the HaswellCore name",
+        checkConsoleStreamWithHeader("timestamped INFO is normalized to green",
+            "[10:35:07] [INFO] WorldEngine: -Registration started", infoLevelToken,
+            "WorldEngine: -Registration started");
+        checkConsoleStreamWithHeader("timestamped WARN is yellow and localized",
+            "[10:35:07] [WARN] No protection plugins hooked; region checks are unavailable",
+            warningLevelToken, "No protection plugins hooked; region checks are unavailable");
+        checkConsoleStreamWithHeader("timestamped Russian warning is yellow",
+            "[10:35:07] [ПРЕДУПРЕЖДЕНИЕ] Plugin WorldGuard not found!", warningLevelToken,
+            "Plugin WorldGuard not found!");
+        String grayAnsiMessage = esc + "[90mA gray diagnostic row" + esc + "[0m";
+        checkConsoleStreamWithHeader("green INFO normalization leaves gray message text alone",
+            "[10:35:07] [INFO] " + grayAnsiMessage, infoLevelToken, grayAnsiMessage);
+        checkConsoleStream("console stream omits INFO and colors only the HaswellCore name",
             "[20:52:12] [INFO] [HaswellCore] LoaderFix: proxy installed",
-            "[20:52:12] [INFO] " + blueHaswellCore + " LoaderFix: proxy installed");
+            "[20:52:12] " + blueHaswellCore + " LoaderFix: proxy installed");
         checkConsoleStreamWriteFragments();
-        checkConsoleStream("timestamped HaswellCore line gets the missing INFO level",
-            "[20:52:12] [HaswellCore] LoaderFix: proxy installed",
-            "[20:52:12] [" + infoLevelToken + "] " + blueHaswellCore + " LoaderFix: proxy installed");
+        checkConsoleStreamWithHeader("timestamped HaswellCore line keeps no generic INFO level",
+            "[20:52:12] [HaswellCore] LoaderFix: proxy installed", "",
+            blueHaswellCore + " LoaderFix: proxy installed");
         String hodgepodgeMessage = "[HaswellCore] Patched HodgepodgeCore's org.bukkit.World probe; "
             + "its constructor will skip the false-positive Bukkit warning branch.";
-        checkConsoleStream("console stream preserves highlighted INFO and colors the Hodgepodge HaswellCore name",
+        checkConsoleStream("console stream strips highlighted INFO and colors the Hodgepodge HaswellCore name",
             "[21:44:47] " + highlightedInfo + " " + hodgepodgeMessage,
-            "[21:44:47] " + highlightedInfo + " " + blueHaswellCore + " "
+            "[21:44:47] " + blueHaswellCore + " "
                 + hodgepodgeMessage.substring("[HaswellCore] ".length()));
-        checkConsoleStream("affinity log4j message preserves INFO and colors only the name",
+        checkConsoleStream("affinity log4j message omits INFO and colors only the name",
             "[20:52:41] [INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
-            "[20:52:41] [INFO] " + blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+            "[20:52:41] " + blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
         String updateNoticeSource = "[HaswellCore] Update available: HaswellCore-v131 "
             + "(current: HaswellCore-v130). Visit https://github.com/Max-Haswell/HaswellCore/releases";
         String updateNoticeRussian = blueHaswellCore + " Доступна новая версия: HaswellCore-v131 "
             + "(у вас: HaswellCore-v130). Скачать: https://github.com/Max-Haswell/HaswellCore/releases";
-        checkConsoleStreamHaswellCoreHeader("raw update notice includes INFO and uses the requested Russian wording",
-            updateNoticeSource, updateNoticeRussian);
-        checkConsoleStream("console stream collapses duplicate affinity timestamps and adds INFO",
+        checkConsoleStreamWithHeader("raw update notice omits INFO and uses the requested Russian wording",
+            updateNoticeSource, "", updateNoticeRussian);
+        checkConsoleStreamWithHeader("console stream collapses duplicate affinity timestamps without INFO",
             "[09:52:18] [09:52:18] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml",
-            "[09:52:18] [" + infoLevelToken + "] " + blueHaswellCore
-                + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
-        checkConsoleStream("final output collapses duplicate timestamps and keeps the INFO level",
+            "", blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+        checkConsoleStreamWithHeader("final output collapses duplicate timestamps without adding INFO",
             "[09:52:18] [09:52:18] " + blueHaswellCore
                 + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml",
-            "[09:52:18] [" + infoLevelToken + "] " + blueHaswellCore
-                + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
+            "", blueHaswellCore + " Блокировка по ядрам отклонена - отключено в HaswellCore.yml");
         String worldEngineVersionBanner = "//#==============================//=* Version: 1.2.28.";
         String worldEngineAuthorBanner = "//#======| WorldEngine |======//=* By Vanig Aliev (vk.com/win_vista).";
         String worldEngineSeparator = "////////////////////////////////////////////////-";
@@ -269,29 +283,29 @@ public class ConsoleLangSelfTest {
             "[DEBUG] Parsing hooks container galaxyspace.core.hooklib.minecraft.SecondaryTransformerHook",
             esc + "[39m" + esc + "[1;36mDEBUG" + esc + "[39m",
             "Parsing hooks container galaxyspace.core.hooklib.minecraft.SecondaryTransformerHook");
-        checkConsoleStreamHaswellCoreHeader("raw HaswellCore stdout gets INFO and a blue name",
-            "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.",
+        checkConsoleStreamWithHeader("raw HaswellCore stdout omits INFO and colors its name blue",
+            "[HaswellCore] Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.", "",
             blueHaswellCore + " Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml.");
-        checkConsoleStreamHaswellCoreHeader("explicit raw HaswellCore INFO remains in the header",
-            "[INFO] [HaswellCore] LoaderFix: proxy installed",
+        checkConsoleStreamWithHeader("explicit raw HaswellCore INFO is omitted from the header",
+            "[INFO] [HaswellCore] LoaderFix: proxy installed", "",
             blueHaswellCore + " LoaderFix: proxy installed");
         String affinityAnsi = blueHaswellCore + " "
             + "Блокировка по ядрам отклонена - отключено в HaswellCore.yml";
-        checkConsoleStreamHaswellCoreHeader("raw affinity diagnostic gets INFO and a timestamp",
-            "[HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml", affinityAnsi);
-        checkConsoleStreamHaswellCoreHeader("raw explicitly leveled affinity diagnostic keeps INFO",
-            "[INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml", affinityAnsi);
+        checkConsoleStreamWithHeader("raw affinity diagnostic omits INFO and gets a timestamp",
+            "[HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml", "", affinityAnsi);
+        checkConsoleStreamWithHeader("explicit raw affinity diagnostic omits INFO",
+            "[INFO] [HaswellCore] Refusing to lock affinity, disabled in HaswellCore.yml", "", affinityAnsi);
         String redErrorLevel = esc + "[39m" + esc + "[1;31mОШИБКА" + esc + "[39m";
         checkConsoleStreamWithDefaultLevel("unheaded stderr exception gets ERROR and a timestamp",
             "java.io.FileNotFoundException: missing file", "ERROR", redErrorLevel,
             "java.io.FileNotFoundException: missing file");
         checkConsoleStackTraceInheritsLevel();
-        checkConsoleStream("already timestamped Russian warning keeps its existing type",
-            "[22:40:10] [ПРЕДУПРЕЖДЕНИЕ] Unable to register a recipe",
-            "[22:40:10] [ПРЕДУПРЕЖДЕНИЕ] Unable to register a recipe");
+        checkConsoleStreamWithHeader("already timestamped Russian warning is normalized to yellow",
+            "[22:40:10] [ПРЕДУПРЕЖДЕНИЕ] Unable to register a recipe", warningLevelToken,
+            "Unable to register a recipe");
         checkConsoleStreamReinstallation();
 
-        // English and the unset default keep these messages unchanged.
+        // English keeps the wording untranslated while retaining the compact HaswellCore header.
         System.setProperty("haswellcore.language", "en");
         check("english is identity",
             "[11:23:31] [INFO] Preparing level \"world\"",
@@ -323,12 +337,11 @@ public class ConsoleLangSelfTest {
         check("english plugin disabling keeps its original level",
             "[14:33:27] [INFO] Disabling LWC v4.5.89",
             "[14:33:27] [INFO] Disabling LWC v4.5.89");
-        check("english PermissionsEx update-check notice is unchanged",
+        check("english HaswellCore update-check notice omits INFO",
             "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.",
-            "[14:33:26] [INFO] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
-        checkConsoleStreamWithHeader("English raw HaswellCore bootstrap gets INFO and a timestamp",
-            "[HaswellCore] Running pre-launch tweaks", infoLevelToken,
-            "[HaswellCore] Running pre-launch tweaks");
+            "[14:33:26] [HaswellCore] Disabled the PermissionsEx update check before plugin initialization; set haswell.plugins.disablePermissionsExUpdater=false and updater=true to opt back in.");
+        checkConsoleStreamWithHeader("English raw HaswellCore bootstrap omits INFO",
+            "[HaswellCore] Running pre-launch tweaks", "", "[HaswellCore] Running pre-launch tweaks");
         checkConsoleStreamWithHeader("English raw third-party output gets INFO and a timestamp",
             "MineTweaker: Applying additions and removals", infoLevelToken,
             "MineTweaker: Applying additions and removals");
@@ -609,9 +622,8 @@ public class ConsoleLangSelfTest {
             String.valueOf(reattachedInstallWasIdempotent), "true");
         String esc = "\u001B";
         String blueHaswellCore = "[" + esc + "[0;94mHaswellCore" + esc + "[0m]";
-        String greenInfo = esc + "[39m" + esc + "[1;32mINFO" + esc + "[39m";
         String lineSeparator = System.lineSeparator();
-        checkTimestampedConsoleLine("reattached stdout keeps INFO and colors the name blue", actualOut, greenInfo,
+        checkTimestampedConsoleLine("reattached stdout omits INFO and colors the name blue", actualOut, "",
             blueHaswellCore + " Migrated 33 live cauldron.yml setting(s) to HaswellCore.yml." + lineSeparator);
         String redError = esc + "[39m" + esc + "[1;31mОШИБКА" + esc + "[39m";
         checkTimestampedConsoleLine("reattached stderr keeps its localized error level and only the name blue", actualErr,

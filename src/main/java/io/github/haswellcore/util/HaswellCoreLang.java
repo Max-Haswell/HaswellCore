@@ -106,6 +106,8 @@ public final class HaswellCoreLang {
         "^(\\[[^\\]]*\\] \\[(?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\] )$");
     private static final Pattern LEGACY_FORMAT_LEVEL = Pattern.compile(
         "^(\\[[^\\]]*\\] \\[[^/\\]]*/)((?:\\u001B\\[[0-9;]*[A-Za-z])*)([A-Z]+)((?:\\u001B\\[[0-9;]*[A-Za-z])*\\].*\\]: )$");
+    private static final Pattern ANSI_CONSOLE_FORMATTING_CODE = Pattern.compile(
+        "\\u001B\\[[0-9;]*[A-Za-z]");
     private static final Pattern ANSI_GREEN_FOREGROUND = Pattern.compile(
         "(\\u001B\\[(?:[0-9]+;)*)((?:32|92))(m)");
 
@@ -127,7 +129,9 @@ public final class HaswellCoreLang {
     private static final Pattern LEADING_MINECRAFT_FORMATTING_CODES = Pattern.compile(
         "^(?:§[0-9a-fk-or])+", Pattern.CASE_INSENSITIVE);
     private static final String MINECRAFT_COLOR_DIGITS = "0123456789abcdef";
-    private static final String[] MINECRAFT_COLOR_ANSI = {"30", "34", "32", "36", "31", "35", "33", "37",
+    // Minecraft §7 is light gray; ANSI 37 often renders as white. Use the terminal's
+    // default foreground instead so localization does not brighten previously gray text.
+    private static final String[] MINECRAFT_COLOR_ANSI = {"30", "34", "32", "36", "31", "35", "33", "39",
         "90", "94", "92", "96", "91", "95", "93", "97"};
 
     private static final Map<String, List<Rule>> RULES_BY_LANGUAGE = new LinkedHashMap<String, List<Rule>>();
@@ -211,8 +215,13 @@ public final class HaswellCoreLang {
         }
         message = stripSourceDecoration(message);
         String unformattedMessage = MINECRAFT_FORMATTING_CODE.matcher(message).replaceAll("");
-        boolean haswellCoreMessage = "ru".equals(language)
-            && unformattedMessage.startsWith(HASWELLCORE_PREFIX);
+        String messageWithoutConsoleFormatting =
+            ANSI_CONSOLE_FORMATTING_CODE.matcher(unformattedMessage).replaceAll("");
+        boolean isHaswellCoreMessage = messageWithoutConsoleFormatting.startsWith(HASWELLCORE_PREFIX);
+        boolean haswellCoreMessage = "ru".equals(language) && isHaswellCoreMessage;
+        if (isHaswellCoreMessage) {
+            head = stripHaswellCoreInfoLevel(head);
+        }
         if ("ru".equals(language)) {
             String modRejection = translateFmlModRejection(unformattedMessage);
             if (modRejection != null) {
@@ -309,9 +318,17 @@ public final class HaswellCoreLang {
         return head;
     }
 
+    private static String stripHaswellCoreInfoLevel(String head) {
+        Matcher level = SHORT_FORMAT_LEVEL.matcher(head);
+        if (!level.matches() || !"INFO".equalsIgnoreCase(level.group(2))) {
+            return head;
+        }
+        int timestampEnd = head.indexOf(']');
+        return timestampEnd < 0 ? head : head.substring(0, timestampEnd + 1) + " ";
+    }
+
     private static String localizeHaswellCoreHead(String head) {
-        // Keep the severity alongside the [HaswellCore] tag so every console line follows
-        // the same timestamp + level + message shape as other logger output.
+        // stripHaswellCoreInfoLevel already removes INFO; retain/localize explicit WARN and ERROR.
         return localizeConsoleHead(head, false);
     }
 

@@ -31,13 +31,13 @@ public class HaswellCoreConsoleStream extends PrintStream {
         Pattern.compile("^\\[\\d{2}:\\d{2}:\\d{2}\\]");
     private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMPS = Pattern.compile(
         "^(\\[\\d{2}:\\d{2}:\\d{2}\\]) (?:\\[\\d{2}:\\d{2}:\\d{2}\\] )+"
-            + "(?=(?:\\u001B\\[[0-9;]*[A-Za-z])*\\[(?:\\u001B\\[[0-9;]*[A-Za-z])*HaswellCore)");
-    private static final String ANSI_ESCAPE = "\\u001B\\[[0-9;]*[A-Za-z]";
+            + "(?=(?:\u001B\\[[0-9;]*[A-Za-z])*\\[(?:\u001B\\[[0-9;]*[A-Za-z])*HaswellCore)");
+    private static final String ANSI_ESCAPE = "\u001B\\[[0-9;]*[A-Za-z]";
     private static final String LEVEL_NAMES =
         "TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|ПРЕДУПРЕЖДЕНИЕ|ОШИБКА";
     private static final int LEVEL_PATTERN_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern RAW_LEVEL_PREFIX = Pattern.compile(
-        "^\\[(?:" + ANSI_ESCAPE + ")*(" + LEVEL_NAMES + ")(?:" + ANSI_ESCAPE + ")*\\](?:\\s+|$)",
+        "^\\[(?:" + ANSI_ESCAPE + ")*(" + LEVEL_NAMES + ")(?:" + ANSI_ESCAPE + ")*\\](\\s+|$)",
         LEVEL_PATTERN_FLAGS);
     private static final Pattern RAW_LEGACY_LEVEL_PREFIX = Pattern.compile(
         "^\\[[^\\]]+/(?:" + ANSI_ESCAPE + ")*(" + LEVEL_NAMES + ")(?:" + ANSI_ESCAPE + ")*\\](?:\\s+|$)",
@@ -192,7 +192,8 @@ public class HaswellCoreConsoleStream extends PrintStream {
         if (timestamp.lookingAt()) {
             String remainder = line.substring(timestamp.end());
             if (hasExplicitLevelAfterTimestamp(remainder)) {
-                return line;
+                String normalized = colorTimestampedShortLevel(timestamp.group(), remainder);
+                return normalized == null ? line : normalized;
             }
             String message = remainder.replaceFirst("^\\s+", "");
             return timestamp.group() + " " + formatConsoleLevel(defaultLevel) + " " + message;
@@ -219,6 +220,23 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private static boolean hasExplicitLevelAfterTimestamp(String remainder) {
         Matcher shortLevel = RAW_LEVEL_PREFIX.matcher(remainder.trim());
         return shortLevel.lookingAt() || TIMESTAMPED_LEGACY_LEVEL_PREFIX.matcher(remainder).lookingAt();
+    }
+
+    private static String colorTimestampedShortLevel(String timestamp, String remainder) {
+        int leadingWhitespace = 0;
+        while (leadingWhitespace < remainder.length()
+                && Character.isWhitespace(remainder.charAt(leadingWhitespace))) {
+            leadingWhitespace++;
+        }
+        String prefixed = remainder.substring(leadingWhitespace);
+        Matcher level = RAW_LEVEL_PREFIX.matcher(prefixed);
+        if (!level.lookingAt()) {
+            // Legacy [thread/LEVEL] headers have their own layout and are left intact.
+            return null;
+        }
+        return timestamp + remainder.substring(0, leadingWhitespace)
+            + "[" + colorConsoleLevel(level.group(1)) + "]"
+            + level.group(2) + prefixed.substring(level.end());
     }
 
     private static String timestampConsoleLine(String level, String message) {
@@ -315,18 +333,22 @@ public class HaswellCoreConsoleStream extends PrintStream {
     }
 
     private static String colorConsoleLevel(String level) {
+        String normalized = canonicalConsoleLevel(level);
         String color;
-        if ("WARN".equals(level)) {
+        if ("WARN".equals(normalized)) {
             color = "33";
-        } else if ("ERROR".equals(level) || "FATAL".equals(level)) {
+        } else if ("ERROR".equals(normalized) || "FATAL".equals(normalized)) {
             color = "31";
-        } else if ("DEBUG".equals(level)) {
+        } else if ("DEBUG".equals(normalized)) {
             color = "36";
-        } else if ("TRACE".equals(level)) {
+        } else if ("TRACE".equals(normalized)) {
             color = "37";
         } else {
             color = "32";
         }
+        // Keep the displayed token (including its localized spelling) while choosing its
+        // ANSI color from the canonical severity. This also normalizes timestamped headers
+        // that arrived without any highlight escapes.
         return "\u001B[39m\u001B[1;" + color + "m" + level + "\u001B[39m";
     }
 
