@@ -477,7 +477,13 @@ public final class HaswellCoreCodeRegressionSelfTest {
         Class<?> holderClass = Class.forName("io.github.haswellcore.util.WorldChangeHolder");
         java.lang.reflect.Constructor<?> constructor = holderClass.getDeclaredConstructors()[0];
         Class<?> worldClass = constructor.getParameterTypes()[0];
-        Object world = allocateWithoutConstructor(worldClass);
+        // World (ahb) is abstract in the obfuscated release jar; allocate its concrete
+        // 1.7.10 WorldServer implementation (mt) so the constructor's obfuscated type matches.
+        Class<?> worldServerClass = Class.forName("mt");
+        if (!worldClass.isAssignableFrom(worldServerClass)) {
+            throw new IllegalStateException("Obfuscated WorldServer is not assignable to " + worldClass.getName());
+        }
+        Object world = allocateWithoutConstructor(worldServerClass);
         for (Class<?> type = worldClass; type != null; type = type.getSuperclass()) {
             for (Field field : type.getDeclaredFields()) {
                 if (!Modifier.isStatic(field.getModifiers())
