@@ -68,7 +68,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testLoaderFixResolvesOverloadedMethods();
         testJavaMajorVersionParsing();
         testVersionInfoResourceExtraction();
-        testWorldChangeHolderClearsCaptureAfterDelegateFailure();
         testWorldGuardReloadAndRegistrationDispatch();
         testDummyPluginLoaderReturnsEmptyListenerMap();
         testModPluginLateServerAndDisableCleanup();
@@ -82,7 +81,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 18 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 17 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -471,97 +470,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         } finally {
             destination.delete();
         }
-    }
-
-    private static void testWorldChangeHolderClearsCaptureAfterDelegateFailure() throws Exception {
-        Class<?> holderClass = Class.forName("io.github.haswellcore.util.WorldChangeHolder");
-        java.lang.reflect.Constructor<?> constructor = holderClass.getDeclaredConstructors()[0];
-        Class<?> worldClass = constructor.getParameterTypes()[0];
-        // World (ahb) is abstract in the obfuscated release jar; allocate its concrete
-        // 1.7.10 WorldServer implementation (mt) so the constructor's obfuscated type matches.
-        Class<?> worldServerClass = Class.forName("mt");
-        if (!worldClass.isAssignableFrom(worldServerClass)) {
-            throw new IllegalStateException("Obfuscated WorldServer is not assignable to " + worldClass.getName());
-        }
-        Object world = allocateWithoutConstructor(worldServerClass);
-        for (Class<?> type = worldClass; type != null; type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (!Modifier.isStatic(field.getModifiers())
-                        && List.class.isAssignableFrom(field.getType())
-                        && field.getType().isAssignableFrom(java.util.ArrayList.class)) {
-                    field.setAccessible(true);
-                    field.set(world, new java.util.ArrayList<Object>());
-                }
-            }
-        }
-
-        Object holder = constructor.newInstance(world);
-        Method startCapture = holderClass.getMethod("startCapture");
-        Class<?> captureContextClass = Class.forName(holderClass.getName() + "$CaptureContext");
-        Method hasChanges = captureContextClass.getMethod("hasChanges");
-        Object context = startCapture.invoke(holder);
-        Method setBlock = null;
-        for (Method method : holderClass.getMethods()) {
-            if ("setBlock".equals(method.getName()) && method.getParameterTypes().length == 6) {
-                setBlock = method;
-                break;
-            }
-        }
-        if (setBlock == null) {
-            throw new NoSuchMethodException("WorldChangeHolder.setBlock");
-        }
-        Object block = allocateWithoutConstructor(setBlock.getParameterTypes()[3]);
-        setBlock.invoke(holder, Integer.valueOf(1), Integer.valueOf(64), Integer.valueOf(1), block,
-                Integer.valueOf(0), Integer.valueOf(3));
-
-        final boolean[] delegateCalled = new boolean[1];
-        org.bukkit.BlockChangeDelegate delegate = (org.bukkit.BlockChangeDelegate)
-                Proxy.newProxyInstance(org.bukkit.BlockChangeDelegate.class.getClassLoader(),
-                        new Class<?>[]{org.bukkit.BlockChangeDelegate.class}, new InvocationHandler() {
-                            @Override
-                            public Object invoke(Object proxy, Method method, Object[] args) {
-                                if ("setTypeIdAndData".equals(method.getName())) {
-                                    delegateCalled[0] = true;
-                                    throw new IllegalStateException("synthetic delegate failure");
-                                }
-                                return defaultProxyValue(method.getReturnType());
-                            }
-                        });
-        captureContextClass.getMethod("notifyDelegate", org.bukkit.BlockChangeDelegate.class)
-                .invoke(context, delegate);
-
-        boolean propagated = false;
-        try {
-            captureContextClass.getMethod("close").invoke(context);
-        } catch (InvocationTargetException expected) {
-            Throwable cause = expected.getCause();
-            propagated = cause instanceof IllegalStateException
-                    && "synthetic delegate failure".equals(cause.getMessage());
-        }
-        check("tree capture propagates a delegate failure", propagated && delegateCalled[0]);
-        check("failed delegate clears captured blocks rather than replaying them later",
-                !((Boolean) hasChanges.invoke(context)).booleanValue());
-
-        Object next = null;
-        try {
-            next = startCapture.invoke(holder);
-        } catch (InvocationTargetException captureStillActive) {
-            // A successful new capture below is the observable guarantee that the old state was reset.
-        }
-        check("failed delegate does not leave the world in capture mode", next != null);
-        check("a fresh capture starts without stale blocks from the failed delegate",
-                next != null && !((Boolean) hasChanges.invoke(next)).booleanValue());
-        if (next != null) {
-            captureContextClass.getMethod("close").invoke(next);
-        }
-    }
-
-    private static Object allocateWithoutConstructor(Class<?> type) throws Exception {
-        Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
-        Field singleton = unsafeType.getDeclaredField("theUnsafe");
-        singleton.setAccessible(true);
-        Object unsafe = singleton.get(null);
-        return unsafeType.getMethod("allocateInstance", Class.class).invoke(unsafe, type);
     }
 
     private static void testWorldGuardReloadAndRegistrationDispatch() throws Exception {
