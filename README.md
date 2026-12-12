@@ -115,6 +115,7 @@ troubleshooting-чеклист. Подробные доки:
 + [Roadmap и статусы](docs/roadmap.md) · [Улучшения поверх базы](docs/improvements.md)
 + [Портированные фиксы UltramineCore](docs/ultraminecore.ru.md) · [Upstream-PR Crucible](docs/upstream-crucible-prs.ru.md)
 + [Ревью форка EquilCraft/Crucible и переносимых улучшений](docs/equilcraft-crucible-review.ru.md)
++ [Ревью форка EarthQuestMc/Crucible и восстановления `/version <plugin>`](docs/earthquestmc-crucible-review.ru.md)
 
 ## Полезные ссылки
 + [Документация HaswellCore](docs/gravitlauncher.ru.md) — запуск под GravitLauncher, офлайн-библиотеки,
