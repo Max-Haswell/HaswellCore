@@ -44,7 +44,7 @@ jobs:
 
     - name: Build HaswellCore distribution packages
       run: |
-        ./gradlew buildPackages packageLibraries
+        ./gradlew buildPackages
         libzip=build/distributions/HaswellCore-libraries.zip
         if [ -f build/distributions/libraries.zip ]; then
           mv -f build/distributions/libraries.zip "$libzip"

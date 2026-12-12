@@ -53,7 +53,7 @@ public class Config implements Converter {
         obj.loadFromMap(values, type);
         return obj;
     }
-    
+
     // Recursively constructs non-static member classes; static nested classes use their no-arg constructor.
     public Object newInstance(Class type) throws Exception {
         Class enclosingClass = type.getEnclosingClass();

@@ -115,7 +115,7 @@ jobs:
         # Tiger/GravitLauncher distributions shipped core + libraries separately.
         # The generated config reference is a checked-in doc; fail if its source annotations
         # or Russian comment translations changed without regenerating it.
-        ./gradlew checkConfigReference buildPackages packageLibraries exportVanillaServerLibraryForCiSmoke -PhaswellcoreReleaseTag=haswellcore-v${{ steps.version.outputs.v }} > packages.log 2>&1 || {
+        ./gradlew checkConfigReference buildPackages exportVanillaServerLibraryForCiSmoke -PhaswellcoreReleaseTag=haswellcore-v${{ steps.version.outputs.v }} > packages.log 2>&1 || {
           echo "::error::distribution packaging or CI smoke-jar export failed"
           diagnostics=$( (grep -nE 'error:|^e: |FAILURE: Build failed|What went wrong:|Execution failed for task|Exception|Caused by:|Could not (find|resolve)' packages.log || true) | tail -40 | tr '\n' '|' | cut -c1-3000)
           if [ -n "$diagnostics" ]; then

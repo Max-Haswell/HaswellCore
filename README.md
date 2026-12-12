@@ -92,7 +92,7 @@ CraftBukkit и Forge для Minecraft 1.7.10, умеющая загружать 
 * Создание workspace: `./gradlew setupHaswellCore`
 * После правок базовых исходников — пересоздание патчей: `./gradlew genPatches`
 * Сборка дистрибутивов: `./gradlew buildPackages`
-  * Готовые пакеты появятся в `build/distributions`
+  * Готовые пакеты и `libraries.zip` появятся в `build/distributions` (`HaswellCore-libraries.zip` в релизах)
 * Обновление исходников
   * `git pull origin <ветка>`
   * Пересоздание workspace: `./gradlew clean setupHaswellCore`
@@ -116,6 +116,35 @@ troubleshooting-чеклист. Подробные доки:
 + [Портированные фиксы UltramineCore](docs/ultraminecore.ru.md) · [Upstream-PR Crucible](docs/upstream-crucible-prs.ru.md)
 + [Ревью форка EquilCraft/Crucible и переносимых улучшений](docs/equilcraft-crucible-review.ru.md)
 + [Ревью форка EarthQuestMc/Crucible и восстановления `/version <plugin>`](docs/earthquestmc-crucible-review.ru.md)
++ [Ревью форка KAMKEEL/Crucible и сборки офлайн-библиотек](docs/kamkeel-crucible-review.ru.md)
++ [Ревью форка RealSilverMoon/Crucible: world-save, команды и cache LRU](docs/realsilvermoon-crucible-review.ru.md)
++ [Ревью форка Huaxidesu/Crucible и fastutil для GTNH 2.9.0](docs/huaxidesu-crucible-review.ru.md)
++ [Сводка аудита 24 репозиториев Crucible](docs/crucible-forks-review-2026-12.ru.md)
++ [Ревью форка juanmuscaria/Crucible: Anti-Xray и NBT в ItemStack](docs/juanmuscaria-crucible-review.ru.md)
++ [Ревью EatCroissant/Crucible: Gradle retries уже реализованы](docs/eatcroissant-crucible-review.ru.md)
++ [Ревью MikaM06/NeutrionMC: порт 1.8.9 и FFPatcher](docs/mikam06-neutrionmc-review.ru.md)
++ [Ревью GribanovIvan/Crucible: Gradle retries, Java 25 исключена](docs/gribanovivan-crucible-review.ru.md)
++ [Ревью Dreamfinity/Crucible: повтор ветки old-dev](docs/dreamfinity-crucible-review.ru.md)
++ [Ревью brunoxkk0/Crucible: нет уникальных изменений](docs/brunoxkk0-crucible-review.ru.md)
++ [Ревью MrYulik/Crucible: нет уникальных изменений](docs/mryulik-crucible-review.ru.md)
++ [Ревью Crucible-RIME: RFB/JUL уже в HaswellCore](docs/qianmo0721-crucible-rime-review.ru.md)
++ [Ревью Scrik/Crucible: нет уникальных изменений](docs/scrik-crucible-review.ru.md)
++ [Ревью paulzzh/Crucible: условная совместимость с Java 24](docs/paulzzh-crucible-review.ru.md)
++ [Ревью tooluanton/Crucible: отключение ванильных команд](docs/tooluanton-crucible-review.ru.md)
++ [Ревью RubilaxXxx/Crucible: повтор ветки old-dev](docs/rubilaxxxx-crucible-review.ru.md)
++ [Ревью WhitemountMC/Crucible: нет уникальных изменений](docs/whitemountmc-crucible-review.ru.md)
++ [Ревью DeathRealms/Crucible: anvil hook и dispenser](docs/deathrealms-crucible-review.ru.md)
++ [Ревью Aaur1s/Crucible: нет уникальных коммитов](docs/aaur1s-crucible-review.ru.md)
++ [Ревью Nukepowered/Crucible: null-check MFR уже есть локально](docs/nukepowered-crucible-review.ru.md)
++ [Ревью BloodstormCore: крупная проектная переработка](docs/bloodstormteam-bloodstormcore-review.ru.md)
++ [Ревью AlexCatze/Crucible: `/restart` уже блокируется конфигом](docs/alexcatze-crucible-review.ru.md)
++ [Ревью DarkishXiaoA/Crucible: рискованная генерация чанков](docs/darkishxiaoa-crucible-review.ru.md)
++ [Ревью GedeonGrays/Crucible: обновление SnakeYAML](docs/gedeongrays-crucible-review.ru.md)
++ [Ревью Brokkonaut/Crucible: FIFO scheduler уже реализован](docs/brokkonaut-crucible-review.ru.md)
++ [Ревью imzixel/Crucible: только GitHub Actions](docs/imzixel-crucible-review.ru.md)
++ [Ревью xstmass/Crucible: старые изменения и дубликаты](docs/xstmass-crucible-review.ru.md)
++ [Ревью Fox2Code/Crucible: старые dev-изменения и дубликаты](docs/fox2code-crucible-review.ru.md)
++ [Ревью Ghostlyr/Crucible: обработка книг уже есть локально](docs/ghostlyr-crucible-review.ru.md)
 
 ## Полезные ссылки
 + [Документация HaswellCore](docs/gravitlauncher.ru.md) — запуск под GravitLauncher, офлайн-библиотеки,

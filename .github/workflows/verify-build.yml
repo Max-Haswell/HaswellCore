@@ -31,3 +31,12 @@ jobs:
 
       - name: Build HaswellCore distribution packages
         run: ./gradlew buildPackages
+
+      - name: Verify buildPackages includes offline libraries
+        run: |
+          archive=build/distributions/libraries.zip
+          if [ ! -s "$archive" ]; then
+            echo "::error::buildPackages did not produce the required offline libraries archive"
+            ls -la build/distributions || true
+            exit 1
+          fi

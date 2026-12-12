@@ -244,7 +244,7 @@ public class HaswellCoreConfigs extends YamlConfig {
     @Comment("Maximum time (in milliseconds) a packet can take before getting dumped.")
     public long haswell_logging_packetTimeoutMs = 500;
 
-    @Comment("List of world names where the usage of modded itens and blocks will be disabled for ")
+    @Comment("World names where the use of modded items and blocks is disabled.")
     public List<String> haswell_protectedWorld = Collections.singletonList("spawn");
 
     @Comment("List of numeric item IDs for modded items that can be used in protected worlds")

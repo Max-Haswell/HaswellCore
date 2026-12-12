@@ -361,6 +361,12 @@ tasks.register<Zip>("packageLibraries") {
     description = "Package all necessary libraries and checksums for an offline HaswellCore installation"
 }
 
+// buildPackages is the documented distribution entry point; include the required offline
+// libraries archive there too, rather than relying on callers to remember a separate task.
+tasks.named("buildPackages").configure {
+    dependsOn("packageLibraries")
+}
+
 // The public libraries ZIP contains GravitLauncher AuthLib, so standalone-server smoke tests
 // need the upstream server library as a test-only baseline. This copy is never a release asset.
 tasks.register("exportVanillaServerLibraryForCiSmoke") {
