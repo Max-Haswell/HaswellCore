@@ -32,6 +32,8 @@ public class HaswellCoreConsoleStream extends PrintStream {
     private static final Pattern ANSI_RESET = Pattern.compile("\u001B\\[(?:[0-9]+;)*0m");
     private static final Pattern ANSI_GRAY_FOREGROUND = Pattern.compile(
         "\u001B\\[([0-9;]*)(?:37|39|90)m");
+    private static final Pattern NATIVE_STACK_TRACE_LINE = Pattern.compile(
+        "^(?:[ \\t]*(?:at\\s+.*|Caused by:.*|Suppressed:.*|\\.\\.\\.\\s+\\d+\\s+more))$");
     private static final Pattern EXISTING_CONSOLE_TIMESTAMP = Pattern.compile(
         "^(?:" + ANSI_ESCAPE + ")*\\[\\d{2}:\\d{2}:\\d{2}\\](?:" + ANSI_ESCAPE + ")*");
     private static final Pattern DUPLICATE_HASWELLCORE_TIMESTAMPS = Pattern.compile(
@@ -358,7 +360,7 @@ public class HaswellCoreConsoleStream extends PrintStream {
     }
 
     private static String whiteConsoleGrayText(String line) {
-        if (line.trim().isEmpty()) {
+        if (NATIVE_STACK_TRACE_LINE.matcher(line).matches() || line.trim().isEmpty()) {
             return line;
         }
         String white = ANSI_RESET.matcher(line).replaceAll(Matcher.quoteReplacement("\u001B[0;97m"));
