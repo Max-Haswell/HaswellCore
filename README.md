@@ -114,6 +114,7 @@ troubleshooting-чеклист. Подробные доки:
 + [ASM / StackMapTables / Mixin на Java 9+](docs/asm-frame-safety.ru.md)
 + [Roadmap и статусы](docs/roadmap.md) · [Улучшения поверх базы](docs/improvements.md)
 + [Портированные фиксы UltramineCore](docs/ultraminecore.ru.md) · [Upstream-PR Crucible](docs/upstream-crucible-prs.ru.md)
++ [Ревью форка EquilCraft/Crucible и переносимых улучшений](docs/equilcraft-crucible-review.ru.md)
 
 ## Полезные ссылки
 + [Документация HaswellCore](docs/gravitlauncher.ru.md) — запуск под GravitLauncher, офлайн-библиотеки,
