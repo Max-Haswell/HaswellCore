@@ -35,6 +35,7 @@ public final class LegacyServerConfigMigrationSelfTest {
         testConfigConverterConstructsNestedConfigs();
         testConfigCollectionsPreserveNullElements();
         testArrayConfigNullHandling();
+        testNullConfigFields();
         testConfigSectionPathCollisions();
         testMapFromConfigSupportsDeclaredTypes();
         testMapConfigSerializationDoesNotMutateSource();
@@ -43,7 +44,7 @@ public final class LegacyServerConfigMigrationSelfTest {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 15 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 16 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -558,6 +559,48 @@ public final class LegacyServerConfigMigrationSelfTest {
             java.util.Arrays.equals(new String[]{"first", "second"}, loaded.values));
     }
 
+    private static void testNullConfigFields() throws Exception {
+        File configFile = File.createTempFile("haswell-null-config-fields-", ".yml");
+        try {
+            NullableConfigFields config = new NullableConfigFields();
+            config.init(configFile);
+            check("YAML config can initialize null collections and a missing nested config",
+                config.items == null && config.labels == null
+                    && config.nested instanceof StaticNestedYamlConfig);
+            check("a null generic map keeps the existing empty-map fallback",
+                config.properties != null && config.properties.isEmpty());
+
+            config.save();
+            NullableConfigFields reloaded = new NullableConfigFields();
+            reloaded.init(configFile);
+            check("null collections and the default nested config survive a save/reload cycle",
+                reloaded.items == null && reloaded.labels == null
+                    && reloaded.nested instanceof StaticNestedYamlConfig);
+            check("empty generic map survives a save/reload cycle",
+                reloaded.properties != null && reloaded.properties.isEmpty());
+
+            InternalConverter converters = new InternalConverter();
+            io.github.haswellcore.util.config.converter.List listConverter =
+                new io.github.haswellcore.util.config.converter.List(converters);
+            io.github.haswellcore.util.config.converter.Set setConverter =
+                new io.github.haswellcore.util.config.converter.Set(converters);
+            io.github.haswellcore.util.config.converter.Map mapConverter =
+                new io.github.haswellcore.util.config.converter.Map(converters);
+            io.github.haswellcore.util.config.converter.Config configConverter =
+                new io.github.haswellcore.util.config.converter.Config(converters);
+            check("collection and config converters preserve null during serialization",
+                listConverter.toConfig(java.util.List.class, null, null) == null
+                    && setConverter.toConfig(java.util.Set.class, null, null) == null
+                    && mapConverter.toConfig(Map.class, null, null) == null
+                    && configConverter.toConfig(StaticNestedYamlConfig.class, null, null) == null);
+            check("nested config converter uses declared defaults when the section is absent",
+                configConverter.fromConfig(StaticNestedYamlConfig.class, null, null)
+                    instanceof StaticNestedYamlConfig);
+        } finally {
+            configFile.delete();
+        }
+    }
+
     private static void testConfigSectionPathCollisions() throws Exception {
         ConfigSection root = new ConfigSection();
         root.set("scalar", "preserved");
@@ -747,6 +790,13 @@ public final class LegacyServerConfigMigrationSelfTest {
     public static final class NoDefaultSet<E> extends LinkedHashSet<E> {
         public NoDefaultSet(String ignored) {
         }
+    }
+
+    public static final class NullableConfigFields extends YamlConfig {
+        public java.util.List<String> items;
+        public java.util.Set<String> labels;
+        public Map<String, Object> properties;
+        public StaticNestedYamlConfig nested;
     }
 
     public static final class CollectionYamlConfig extends YamlConfig {

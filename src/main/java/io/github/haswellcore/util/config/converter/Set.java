@@ -21,6 +21,9 @@ public class Set implements Converter {
 
     @Override
     public Object toConfig(Class<?> type, Object obj, ParameterizedType genericType) throws Exception {
+        if (obj == null) {
+            return null;
+        }
         java.util.Set<Object> values = (java.util.Set<Object>) obj;
         java.util.List newList = new ArrayList();
 

@@ -7,6 +7,7 @@ import io.github.haswellcore.util.config.YamlConfig;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
+import java.util.Collections;
 import java.util.Map;
 
 /**
@@ -21,7 +22,10 @@ public class Config implements Converter {
 
     @Override
     public Object toConfig(Class<?> type, Object obj, ParameterizedType parameterizedType) throws Exception {
-        return (obj instanceof Map) ? obj : ((YamlConfig) obj).saveToMap( obj.getClass() );
+        if (obj == null) {
+            return null;
+        }
+        return (obj instanceof Map) ? obj : ((YamlConfig) obj).saveToMap(obj.getClass());
     }
 
     @Override
@@ -33,7 +37,20 @@ public class Config implements Converter {
             obj.addConverter(aClass);
         }
 
-        obj.loadFromMap((section instanceof Map) ? (Map) section : ((ConfigSection) section).getRawMap(), type);
+        Map values;
+        if (section instanceof Map) {
+            values = (Map) section;
+        } else if (section instanceof ConfigSection) {
+            values = ((ConfigSection) section).getRawMap();
+        } else if (section == null) {
+            // A missing nested section means "use the nested config's own defaults".
+            values = Collections.emptyMap();
+        } else {
+            throw new IllegalArgumentException("Expected a map or config section for "
+                + type.getName() + ", got " + section.getClass().getName());
+        }
+
+        obj.loadFromMap(values, type);
         return obj;
     }
     

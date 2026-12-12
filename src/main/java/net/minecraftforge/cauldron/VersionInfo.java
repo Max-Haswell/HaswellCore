@@ -17,10 +17,13 @@ public class VersionInfo {
 
     public VersionInfo() {
         InputStream installProfile = getClass().getResourceAsStream("/cauldron_libs.json");
+        if (installProfile == null) {
+            throw new IllegalStateException("Missing bundled version profile /cauldron_libs.json");
+        }
         JdomParser parser = new JdomParser();
 
-        try {
-            versionData = parser.parse(new InputStreamReader(installProfile, Charsets.UTF_8));
+        try (InputStreamReader reader = new InputStreamReader(installProfile, Charsets.UTF_8)) {
+            versionData = parser.parse(reader);
         } catch (Exception e) {
             throw Throwables.propagate(e);
         }
@@ -80,9 +83,21 @@ public class VersionInfo {
     }
 
     private void doFileExtract(File path) throws IOException {
-        InputStream inputStream = getClass().getResourceAsStream("/" + getContainedFile());
-        FileOutputStream outputStream = new FileOutputStream(path);
-        System.out.println("doFileExtract path = " + path.getAbsolutePath() + ", inputStream = " + inputStream + ", outputStream = " + outputStream);
-        ByteStreams.copy(inputStream, outputStream);
+        String resourcePath = "/" + getContainedFile();
+        InputStream inputStream = getClass().getResourceAsStream(resourcePath);
+        System.out.println("doFileExtract path = " + path.getAbsolutePath() + ", resource = " + resourcePath);
+        ResourceExtractor.copy(inputStream, path, resourcePath);
+    }
+
+    /** Owns and closes both streams; kept separate so extraction can be tested without a resource file. */
+    static final class ResourceExtractor {
+        static void copy(InputStream inputStream, File path, String resourcePath) throws IOException {
+            if (inputStream == null) {
+                throw new FileNotFoundException("Bundled resource not found: " + resourcePath);
+            }
+            try (InputStream input = inputStream; FileOutputStream output = new FileOutputStream(path)) {
+                ByteStreams.copy(input, output);
+            }
+        }
     }
 }

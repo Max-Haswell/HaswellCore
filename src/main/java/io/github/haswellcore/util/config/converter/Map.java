@@ -26,6 +26,9 @@ public class Map implements Converter {
 
     @Override
     public Object toConfig(Class<?> type, Object obj, ParameterizedType genericType) throws Exception {
+        if (obj == null) {
+            return null;
+        }
         java.util.Map<Object, Object> values = (java.util.Map<Object, Object>) obj;
         java.util.Map<Object, Object> converted = new LinkedHashMap<Object, Object>();
 

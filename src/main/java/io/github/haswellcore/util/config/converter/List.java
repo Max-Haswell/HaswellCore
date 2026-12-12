@@ -22,6 +22,9 @@ public class List implements Converter {
 
     @Override
     public Object toConfig(Class<?> type, Object obj, ParameterizedType genericType) throws Exception {
+        if (obj == null) {
+            return null;
+        }
         java.util.List values = (java.util.List) obj;
         java.util.List newList = new ArrayList();
 

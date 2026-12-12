@@ -474,16 +474,6 @@ public final class HaswellCoreLoaderFix {
             }
             Class<?> type = value.getClass();
             String name = type.getName();
-            // Boot-loader types are the very same class in every loader, so they must pass
-            // through untouched: Strings, boxed primitives (the v49 log showed a
-            // java.lang.Integer being field-copied until the depth limit, with "Can not set
-            // final int field java.lang.Integer.value to null" on every level), UUIDs, Class
-            // objects and friends. Field-copying any of these both mangles the value (a
-            // boxed Integer would arrive as 0) and wastes a whole recursion per field.
-            if (name.startsWith("java.") || name.startsWith("javax.")
-                || name.startsWith("sun.") || name.startsWith("com.sun.")) {
-                return value;
-            }
             if (depth >= MAX_CONV_DEPTH) {
                 convIssue("  conv depth limit at " + name + ", truncating");
                 return null;
@@ -534,6 +524,13 @@ public final class HaswellCoreLoaderFix {
                         out.add(conv(element, from, to, seen, depth + 1));
                     }
                     return out;
+                }
+                // Containers are bootstrap-loaded too, but their contents may belong to the
+                // other loader. Convert maps/lists above before passing through ordinary JDK
+                // values (Strings, boxed primitives, UUIDs, Class objects, and friends).
+                if (name.startsWith("java.") || name.startsWith("javax.")
+                    || name.startsWith("sun.") || name.startsWith("com.sun.")) {
+                    return value;
                 }
                 Object known = seen.get(value);
                 if (known != null) {

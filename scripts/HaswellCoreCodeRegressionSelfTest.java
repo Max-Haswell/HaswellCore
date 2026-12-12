@@ -42,6 +42,7 @@ import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
@@ -64,6 +65,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testArrayCommonSuperTypes();
         testDamageCacheSeparatesWorlds();
         testLoaderFixResolvesOverloadedMethods();
+        testVersionInfoResourceExtraction();
         testWorldGuardReloadAndRegistrationDispatch();
         testDummyPluginLoaderReturnsEmptyListenerMap();
         testModPluginLateServerAndDisableCleanup();
@@ -77,7 +79,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 15 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 16 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -410,6 +412,51 @@ public final class HaswellCoreCodeRegressionSelfTest {
         Object crossLoaderResult = invokeBridge(crossLoaderBridge, isolatedMethod, new Object[]{payload});
         checkEquals("LoaderFix converts and invokes the matching cross-loader overload",
                 "payload:cross-loader", crossLoaderResult);
+
+        Method convert = bridgeClass.getDeclaredMethod("conv", Object.class, ClassLoader.class, ClassLoader.class);
+        convert.setAccessible(true);
+        java.util.List<Object> payloadList = new java.util.ArrayList<Object>();
+        payloadList.add(payload);
+        Map<String, Object> payloadMap = new HashMap<String, Object>();
+        payloadMap.put("items", payloadList);
+        Map<?, ?> convertedMap = (Map<?, ?>) convert.invoke(null, payloadMap, duplicateLoader, loader);
+        List<?> convertedList = (List<?>) convertedMap.get("items");
+        Object convertedPayload = convertedList.get(0);
+        check("LoaderFix recursively converts classloader-specific values inside JDK maps and lists",
+                convertedMap != payloadMap && convertedList != payloadList
+                        && convertedPayload.getClass() == LoaderFixPayload.class
+                        && "cross-loader".equals(LoaderFixPayload.class.getField("value").get(convertedPayload)));
+    }
+
+    private static void testVersionInfoResourceExtraction() throws Exception {
+        Class<?> extractor = Class.forName("net.minecraftforge.cauldron.VersionInfo$ResourceExtractor");
+        Method copy = extractor.getDeclaredMethod("copy", InputStream.class, File.class, String.class);
+        copy.setAccessible(true);
+
+        File destination = File.createTempFile("haswell-version-extract-", ".bin");
+        byte[] expected = "resource contents".getBytes("UTF-8");
+        TrackingInputStream input = new TrackingInputStream(expected);
+        try {
+            copy.invoke(null, input, destination, "/test-resource");
+            check("VersionInfo extraction copies bytes and closes its input stream",
+                    input.closed && java.util.Arrays.equals(expected,
+                            java.nio.file.Files.readAllBytes(destination.toPath())));
+
+            byte[] previous = "keep existing file".getBytes("UTF-8");
+            java.nio.file.Files.write(destination.toPath(), previous);
+            Throwable missingResource = null;
+            try {
+                copy.invoke(null, new Object[]{null, destination, "/missing-resource"});
+            } catch (InvocationTargetException expectedFailure) {
+                missingResource = expectedFailure.getCause();
+            }
+            check("VersionInfo rejects a missing resource without truncating the destination",
+                    missingResource instanceof java.io.FileNotFoundException
+                            && java.util.Arrays.equals(previous,
+                                    java.nio.file.Files.readAllBytes(destination.toPath())));
+        } finally {
+            destination.delete();
+        }
     }
 
     private static void testWorldGuardReloadAndRegistrationDispatch() throws Exception {
@@ -918,6 +965,20 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
     public static final class LoaderFixPayload {
         public String value;
+    }
+
+    private static final class TrackingInputStream extends java.io.ByteArrayInputStream {
+        boolean closed;
+
+        TrackingInputStream(byte[] contents) {
+            super(contents);
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            closed = true;
+            super.close();
+        }
     }
 
     public static final class CrossLoaderRequestTarget {
