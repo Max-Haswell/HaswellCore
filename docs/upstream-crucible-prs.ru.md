@@ -3,13 +3,14 @@
 Инженерный рекорд: что было проверено в четырёх открытых PR репозитория
 [CrucibleMC/Crucible](https://github.com/CrucibleMC/Crucible/pulls) (нашего апстрим-сиблинга,
 все четыре цельчатся в `staging`), что из этого взято в HaswellCore, а что осознанно отложено —
-и почему. Документ написан по состоянию на v68; выводы сделаны по чтению diff'ов и сверке с
-нашим деревом, ничего не запускалось.
+и почему. Основной ревью-срез написан по состоянию на v68; его первоначальные выводы сделаны по
+чтению diff'ов и сверке с нашим деревом, без запуска кода. Последующее решение по #215 и причины
+пересмотра отмечены отдельным разделом ниже.
 
 | PR | Автор | Что делает | Размер | Состояние | Решение |
 |---|---|---|---|---|---|
 | [#193](https://github.com/CrucibleMC/Crucible/pull/193) | GribanovIvan | Java 24/25: пересчёт устаревших StackMapTable + JEP 486 | +414/−4, 6 файлов, 4 коммита | dirty | **взято** (v68), с изменениями |
-| [#215](https://github.com/CrucibleMC/Crucible/pull/215) | EverNife | `chunksToUnload` снова типизируется как `Set` | +132/−37, 5 файлов, 1 коммит | clean | **отложено**: баг в адаптере + нет подтверждения нужды |
+| [#215](https://github.com/CrucibleMC/Crucible/pull/215) | EverNife | `chunksToUnload` снова типизируется как `Set` | +132/−37, 5 файлов, 1 коммит | clean | **перенесено в текущей ветке** после перепроверки формата ключа Minecraft 1.7.10 |
 | [#166](https://github.com/CrucibleMC/Crucible/pull/166) | gravit0 | свойство `tick-distance` для радиуса случайных тиков | +7/−1, 2 файла, 1 коммит | clean | **отложено**: изменение геймплея, по умолчанию no-op |
 | [#192](https://github.com/CrucibleMC/Crucible/pull/192) | gravit0 | сборка на Java 21 | +453/−36, 8 файлов, 3 коммита | dirty | **отклонено** |
 
@@ -76,65 +77,37 @@ faithfully; любое «улучшение» здесь было бы непр�
 
 ---
 
-## #215 — отложено: идея верная, реализация сломана в главной половине
+## #215 — перенесён: Forge-совместимый `Set` поверх unboxed-очереди
 
-**Что чинит (реально и у нас тоже).** Crucible объявил поле очереди выгрузки как `LongHashSet`.
-В нашем дереве ровно то же: `patches/net/minecraft/world/gen/ChunkProviderServer.java.patch:79` —
-`public LongHashSet chunksToUnload = new LongHashSet();`. Причём `LongHashSet` **вовсе не реализует
-`java.util.Set`** (`src/main/java/org/bukkit/craftbukkit/v1_7_R4/util/LongHashSet.java:24` —
-`public class LongHashSet {`), то есть:
-
-* любой мод, приводящий поле к `Set`, получает `ClassCastException`;
-* любой `@Shadow` с дескриптором `Ljava/util/Set;` не резолвится →
-  `InvalidMixinException: @Shadow field field_73248_b was not located` (issue #189, мод Lumi).
-
-**Почему не взяли.** В `ChunkKeySet` апстрима метод `toLongHash` считает ключ неверно:
+**Почему первоначальное решение изменилось.** В ревью для v68 PR отложили из-за предполагаемого
+несовпадения форматов `ChunkCoordIntPair.chunkXZ2Int` и `LongHash`. Вывод был основан на зеркале
+исходников другой версии Minecraft и для 1.7.10 оказался неверным. Байткод
+`agu.a(II)J` из `build-support/gravit-authlib/server-1.7.10.jar` подтверждает: ванильный ключ
+содержит `x` в младших 32 битах и `z` в старших 32. Поэтому используемое апстримом преобразование
 
 ```java
-private static long toLongHash(long vanillaKey) {
-    return LongHash.toLong((int) vanillaKey, (int) (vanillaKey >> 32));
-}
+LongHash.toLong((int) vanillaKey, (int) (vanillaKey >>> 32))
 ```
 
-Наш `LongHash.toLong(msw,lsw) = ((long)msw << 32) + lsw - Integer.MIN_VALUE`, и `LongHashSet.add(x,z)`
-кладёт `toLong(x,z)` (`LongHashSet.java:81-83`). Ванильный ключ упакован иначе —
-`ChunkCoordIntPair.chunkXZ2Int(x,z) = (x<0?0x80000000:0) | (x&0x7FFF)<<16 | (z<0?0x8000:0) | (z&0x7FFF)`
-(сверено по зеркалу исходников 1.7.3). Для x=5, z=7:
+сохраняет координаты; этот путь дополнительно покрыт round-trip регресс-тестом.
 
-* правильно: `toLong(5,7)` = `0x0000000580000007`;
-* даёт PR: `toLong(0x00050007, 0)` = `0x0005000780000000`.
+**Что перенесено.** `src/main/java/io/github/haswellcore/util/ChunkKeySet.java` адаптирован из
+реализации Пётруса Прадельи (Pétrus Pradella) в
+[AutoArchives/Crucible, commit `f924c23`](https://github.com/AutoArchives/cruciblemc-crucible/commit/f924c23ed3cab9a55e8917621163d60fa83385ec).
+Оба проекта распространяются по GPL-3.0; источник отмечен в Javadoc, лицензия проекта сохранена.
 
-То есть `add(Long)`, `contains(Object)`, `remove(Object)` живут в **другом** пространстве ключей,
-чем `add(int,int)` / `contains(int,int)` / `popFirst()` / `iterator()`. А это ровно тот `Set`-API,
-которым и пользуются моды, ради которых PR и пишется: ложное «чанта не в очереди», молча
-несработавший `remove`, мусорные координаты из `iterator()`. Корректно было бы
+* В `ChunkProviderServer` поле `chunksToUnload` имеет JVM-дескриптор `Set` (`Ljava/util/Set;`),
+  нужный Forge-модам и Mixin `@Shadow`; оно указывает на тот же объект, что и `unloadQueue`.
+* Внутренний путь выгрузки остаётся unboxed: координатные `add/contains/remove(x,z)` и
+  `popFirst()` работают с `LongHash`, а `Set<Long>` API принимает и выдаёт ванильные ключи.
+* Обращения в `WorldServer`, `CraftWorld` и `CauldronHooks` переведены на `unloadQueue`, чтобы
+  не терять быстрые координатные методы.
+* Регресс-тест проверяет реальный тип поля, положительные/отрицательные и крайние координаты,
+  согласованность `Set`-операций с координатными методами, `iterator()`/`Iterator.remove()` и
+  преобразование результата `popFirst()`.
 
-```java
-LongHash.toLong((int) (vanillaKey >> 16), (short) vanillaKey)
-```
-
-Дополнительная шероховатость API: `popFirst()` возвращает LongHash-кодированный long, а
-`iterator()` — ванильный ключ; два «достать ключ» с разной кодировкой.
-
-**Почему именно отложено, а не «взято с фиксом».**
-
-1. В логе пользователя (v66, 18 модов, Hodgepodge+GTNHLib+EventHelper, Java 1.8.0_504,
-   `Done (1,555s)`) — ноль вхождений `field_73248_b`, `InvalidMixinException`, `chunksToUnload`.
-   То есть сейчас это не стреляет.
-2. Наши собственные вызовы используют только `(int,int)`-перегрузки (строки
-   `chunksToUnload.add(Long.valueOf(chunkXZ2Int(...)))` у нас удалены патчем), поэтому баг
-   задел бы только сторонние моды — а их в тестовом паке нет.
-3. Правильный `toLongHash` пришлось бы писать самим, в пути выгрузки чанков, который здесь
-   нечем протестировать. Регрессия в этом пути = утечки чанков или повреждение мира.
-   Это худшее соотношение «польза/риск» из всех четырёх PR.
-
-**Что сделать, если потребуется.** Переносить структуру (`ChunkKeySet` + алиас
-`public Set chunksToUnload`), но с исправленным `toLongHash`, и обязательно тестом на round-trip:
-`add(int,int)` → `iterator()`/`contains(Object)` → `add(Long)` → `contains(Object)`/`popFirst()`.
-Порт задевает три патч-файла (`ChunkProviderServer`, `WorldServer`, `CauldronHooks`/`CraftWorld` —
-у нас последние два лежат полными исходниками в `src/main/java/`), причём в тех же hunk'ах у нас
-есть Thermos/KC-код (`loadedChunkHashMap_KC`, `rawThermos()`), которого у апстрима нет.
-Повод для возврата к теме: в логе появляется `InvalidMixinException ... field_73248_b`.
+Таким образом, основание старого отказа опровергнуто проверкой байткода именно Minecraft 1.7.10;
+перенос сохраняет нужный Forge-дескриптор и существующий быстрый путь очереди.
 
 ---
 

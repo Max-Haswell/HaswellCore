@@ -6,8 +6,10 @@ import io.github.haswellcore.api.HaswellCoreModPlugin;
 import io.github.haswellcore.api.HaswellCoreProtection;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
+import io.github.haswellcore.util.ChunkKeySet;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
+import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraftforge.cauldron.CauldronHooks;
 import net.minecraftforge.cauldron.api.WeightedRandomFishable;
 import net.minecraftforge.cauldron.command.CauldronCommand;
@@ -19,6 +21,7 @@ import net.minecraftforge.cauldron.configuration.Setting;
 import net.minecraftforge.cauldron.apiimpl.inventory.OreDictionaryInterface;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
+import org.bukkit.craftbukkit.v1_7_R4.util.LongHash;
 import org.bukkit.command.CommandSender;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -67,6 +70,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testDamageCacheSeparatesWorlds();
         testLoaderFixResolvesOverloadedMethods();
         testJavaMajorVersionParsing();
+        testChunkKeySetPreservesVanillaSetContract();
         testVersionInfoResourceExtraction();
         testWorldGuardReloadAndRegistrationDispatch();
         testDummyPluginLoaderReturnsEmptyListenerMap();
@@ -81,7 +85,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 17 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 18 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -439,6 +443,69 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 parse.invoke(null, "25-ea+12"));
         checkEquals("Java 21 version with build metadata reports feature 21", Integer.valueOf(21),
                 parse.invoke(null, "21.0.2+13"));
+    }
+
+    private static void testChunkKeySetPreservesVanillaSetContract() throws Exception {
+        Class<?> provider = Class.forName("net.minecraft.world.gen.ChunkProviderServer", false,
+                HaswellCoreCodeRegressionSelfTest.class.getClassLoader());
+        Field compatibilityField = provider.getDeclaredField("chunksToUnload");
+        check("ChunkProviderServer keeps the Forge Set field descriptor",
+                compatibilityField.getType() == java.util.Set.class);
+
+        int[][] coordinates = new int[][]{
+                {0, 0}, {5, 7}, {-5, -7}, {123456, -654321},
+                {-1875000, 1875000}, {1875000, -1875000},
+                {Integer.MIN_VALUE, Integer.MAX_VALUE}, {Integer.MAX_VALUE, Integer.MIN_VALUE}
+        };
+        for (int[] coordinate : coordinates) {
+            int x = coordinate[0];
+            int z = coordinate[1];
+            long vanillaKey = ChunkCoordIntPair.chunkXZ2Int(x, z);
+            long longHashKey = LongHash.toLong(x, z);
+            ChunkKeySet queue = new ChunkKeySet();
+
+            check("ChunkKeySet adds an unboxed coordinate", queue.add(x, z));
+            check("ChunkKeySet finds an unboxed coordinate", queue.contains(x, z));
+            check("ChunkKeySet Set view finds the matching vanilla long key",
+                    queue.contains(Long.valueOf(vanillaKey)));
+            check("ChunkKeySet rejects duplicate vanilla-key insertion",
+                    !queue.add(Long.valueOf(vanillaKey)));
+
+            Iterator<Long> iterator = queue.iterator();
+            boolean iteratorMatches = iterator.hasNext()
+                    && iterator.next().longValue() == vanillaKey
+                    && !iterator.hasNext();
+            if (iteratorMatches) {
+                iterator.remove();
+            }
+            check("ChunkKeySet iterator exposes vanilla keys and removes from the queue",
+                    iteratorMatches && queue.isEmpty());
+
+            check("ChunkKeySet Set.add(Long) shares the unboxed coordinate key",
+                    queue.add(Long.valueOf(vanillaKey)) && queue.contains(x, z));
+            check("ChunkKeySet popFirst maps Set.add(Long) to LongHash encoding",
+                    queue.popFirst() == longHashKey && queue.isEmpty());
+
+            check("ChunkKeySet removes a vanilla Set<Long> key",
+                    queue.add(Long.valueOf(vanillaKey))
+                            && queue.remove(Long.valueOf(vanillaKey)) && queue.isEmpty());
+            check("ChunkKeySet removes an unboxed coordinate",
+                    queue.add(x, z));
+            queue.remove(x, z);
+            check("ChunkKeySet coordinate remove empties the queue", queue.isEmpty());
+
+            check("ChunkKeySet popFirst preserves the internal LongHash coordinate encoding",
+                    queue.add(x, z) && queue.popFirst() == longHashKey && queue.isEmpty());
+            check("ChunkKeySet follows Set null lookup semantics",
+                    !queue.contains(null) && !queue.remove(null));
+            boolean nullAddRejected = false;
+            try {
+                queue.add((Long) null);
+            } catch (NullPointerException expected) {
+                nullAddRejected = true;
+            }
+            check("ChunkKeySet rejects a null Set element", nullAddRejected);
+        }
     }
 
     private static void testVersionInfoResourceExtraction() throws Exception {

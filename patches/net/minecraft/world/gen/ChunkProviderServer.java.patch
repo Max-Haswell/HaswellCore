@@ -47,7 +47,7 @@
 +
 +import org.bukkit.Server;
 +import org.bukkit.craftbukkit.v1_7_R4.util.LongHash;
-+import org.bukkit.craftbukkit.v1_7_R4.util.LongHashSet;
++import io.github.haswellcore.util.ChunkKeySet;
 +import org.bukkit.event.world.ChunkUnloadEvent;
 +
 +
@@ -76,7 +76,8 @@
 +*/
 +
 +    private static final Logger logger = LogManager.getLogger();
-+    public LongHashSet chunksToUnload = new LongHashSet(); // LongHashSet
++    public final ChunkKeySet unloadQueue = new ChunkKeySet();
++    public Set<Long> chunksToUnload = this.unloadQueue; // Forge field descriptor compatibility
 +    public Chunk defaultEmptyChunk;
 +    public IChunkProvider currentChunkProvider;
 +    public IChunkLoader currentChunkLoader;
@@ -132,7 +133,7 @@
              if (k < -short1 || k > short1 || l < -short1 || l > short1)
              {
 -                this.chunksToUnload.add(Long.valueOf(ChunkCoordIntPair.chunkXZ2Int(p_73241_1_, p_73241_2_)));
-+                this.chunksToUnload.add(p_73241_1_, p_73241_2_);
++                this.unloadQueue.add(p_73241_1_, p_73241_2_);
 +                Chunk c = (this.loadedChunkHashMap_KC.rawThermos().get(p_73241_1_, p_73241_2_)); //Thermos replacement
 +
 +                if (c != null)
@@ -148,7 +149,7 @@
          {
 -            this.chunksToUnload.add(Long.valueOf(ChunkCoordIntPair.chunkXZ2Int(p_73241_1_, p_73241_2_)));
 +            // CraftBukkit start
-+            this.chunksToUnload.add(p_73241_1_, p_73241_2_);
++            this.unloadQueue.add(p_73241_1_, p_73241_2_);
 +            Chunk c = (this.loadedChunkHashMap_KC.rawThermos().get(p_73241_1_, p_73241_2_)); //KCauldron replacement
 +
 +            if (c != null)
@@ -186,7 +187,7 @@
 -        long k = ChunkCoordIntPair.chunkXZ2Int(par1, par2);
 -        this.chunksToUnload.remove(Long.valueOf(k));
 -        Chunk chunk = (Chunk)this.loadedChunkHashMap.getValueByKey(k);
-+        this.chunksToUnload.remove(par1, par2);
++        this.unloadQueue.remove(par1, par2);
 +        Chunk chunk = this.loadedChunkHashMap_KC.rawThermos().get(par1,par2); //Thermos replacement
 +        boolean newChunk = false;
          AnvilChunkLoader loader = null;
@@ -208,7 +209,7 @@
 -        long k = ChunkCoordIntPair.chunkXZ2Int(p_73158_1_, p_73158_2_);
 -        this.chunksToUnload.remove(Long.valueOf(k));
 -        Chunk chunk = (Chunk)this.loadedChunkHashMap.getValueByKey(k);
-+        this.chunksToUnload.remove(p_73158_1_, p_73158_2_);
++        this.unloadQueue.remove(p_73158_1_, p_73158_2_);
 +        Chunk chunk = this.loadedChunkHashMap_KC.rawThermos().get(p_73158_1_, p_73158_2_); //Thermos replacement
 +        boolean newChunk = false; // CraftBukkit
  
@@ -467,12 +468,12 @@
          {
 -            for (ChunkCoordIntPair forced : this.worldObj.getPersistentChunks().keySet())
 +            // Cauldron start - remove any chunk that has a ticket associated with it
-+            if (!this.chunksToUnload.isEmpty())
++            if (!this.unloadQueue.isEmpty())
              {
 -                this.chunksToUnload.remove(ChunkCoordIntPair.chunkXZ2Int(forced.chunkXPos, forced.chunkZPos));
 +                for (ChunkCoordIntPair forcedChunk : this.worldObj.getPersistentChunks().keySet())
 +                {
-+                    this.chunksToUnload.remove(forcedChunk.chunkXPos, forcedChunk.chunkZPos);
++                    this.unloadQueue.remove(forcedChunk.chunkXPos, forcedChunk.chunkZPos);
 +                }
              }
 +            // Cauldron end
@@ -480,10 +481,10 @@
 +            Server server = this.worldObj.getServer();
  
 -            for (int i = 0; i < 100; ++i)
-+            for (int i = 0; i < 100 && !this.chunksToUnload.isEmpty(); i++)
++            for (int i = 0; i < 100 && !this.unloadQueue.isEmpty(); i++)
              {
 -                if (!this.chunksToUnload.isEmpty())
-+                long chunkcoordinates = this.chunksToUnload.popFirst();
++                long chunkcoordinates = this.unloadQueue.popFirst();
 +                Chunk chunk = (Chunk) this.loadedChunkHashMap_KC.getValueByKey(chunkcoordinates);
 +
 +                if (chunk == null)
@@ -559,7 +560,7 @@
      public String makeString()
      {
 -        return "ServerChunkCache: " + this.loadedChunkHashMap.getNumHashElements() + " Drop: " + this.chunksToUnload.size();
-+        return "ServerChunkCache: " + this.loadedChunkHashMap_KC.rawThermos().size() + " Drop: " + this.chunksToUnload.size(); // Cauldron
++        return "ServerChunkCache: " + this.loadedChunkHashMap_KC.rawThermos().size() + " Drop: " + this.unloadQueue.size(); // Cauldron
      }
  
      public List getPossibleCreatures(EnumCreatureType p_73155_1_, int p_73155_2_, int p_73155_3_, int p_73155_4_)
