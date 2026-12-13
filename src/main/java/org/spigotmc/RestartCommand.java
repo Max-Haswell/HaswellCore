@@ -20,6 +20,15 @@ public class RestartCommand extends Command {
         return osName != null && osName.toLowerCase(Locale.ROOT).startsWith("windows");
     }
 
+    /**
+     * Builds a Windows command that invokes the configured script as one process argument.
+     * {@code inheritIO()} lets the new command continue using the server console without
+     * depending on cmd.exe's {@code start} window-title parsing.
+     */
+    private static ProcessBuilder windowsRestartCommand(File file) {
+        return new ProcessBuilder("cmd.exe", "/d", "/c", "call", file.getAbsolutePath()).inheritIO();
+    }
+
     public static void restart() {
         restart(false);
     }
@@ -70,7 +79,7 @@ public class RestartCommand extends Command {
                         try {
                             String os = System.getProperty("os.name");
                             if (isWindowsOs(os)) {
-                                Runtime.getRuntime().exec("cmd /c start " + file.getPath());
+                                windowsRestartCommand(file).start();
                             } else {
                                 Runtime.getRuntime().exec(new String[]
                                         {

@@ -49,6 +49,36 @@ if (Test-Path -LiteralPath $smokeRoot) {
 }
 New-Item -ItemType Directory -Path $smokeRoot -Force | Out-Null
 
+# Exercise RestartCommand's real cmd.exe argument vector. A path with spaces and '&' used
+# to be concatenated into one unquoted command string, so Windows could not relaunch it.
+$restartTestRoot = Join-Path $env:RUNNER_TEMP 'HaswellCore restart path regression with spaces'
+if (Test-Path -LiteralPath $restartTestRoot) {
+    Remove-Item -LiteralPath $restartTestRoot -Recurse -Force
+}
+$restartTestClasses = Join-Path $restartTestRoot 'classes'
+$restartTestLibraries = Join-Path $restartTestRoot 'libraries'
+New-Item -ItemType Directory -Path $restartTestClasses -Force | Out-Null
+Expand-Archive -LiteralPath $libraryArchive -DestinationPath $restartTestLibraries -Force
+$restartLibraryJars = @(
+    Get-ChildItem -LiteralPath (Join-Path $restartTestLibraries 'libraries') -Recurse -File -Filter '*.jar' |
+        ForEach-Object { $_.FullName }
+)
+$restartTestClasspath = (@($serverJar, $restartTestClasses) + $restartLibraryJars) -join ';'
+$restartTestSource = Join-Path $PSScriptRoot 'RestartCommandWindowsSelfTest.java'
+$restartCompileOutput = @(& javac.exe -encoding UTF-8 -d $restartTestClasses $restartTestSource 2>&1)
+$restartCompileExit = $LASTEXITCODE
+if ($restartCompileExit -ne 0) {
+    $restartCompileDiagnostics = ($restartCompileOutput | ForEach-Object { $_.ToString() }) -join ' | '
+    throw "Could not compile RestartCommandWindowsSelfTest.java (exit=$restartCompileExit): $restartCompileDiagnostics"
+}
+$restartTestOutput = @(& java.exe -cp $restartTestClasspath RestartCommandWindowsSelfTest 2>&1)
+$restartTestExit = $LASTEXITCODE
+$restartTestOutput | ForEach-Object { Write-Output $_ }
+if ($restartTestExit -ne 0) {
+    $restartTestDiagnostics = ($restartTestOutput | ForEach-Object { $_.ToString() }) -join ' | '
+    throw "RestartCommand Windows path smoke test failed (exit=$restartTestExit): $restartTestDiagnostics"
+}
+
 function Read-EncodedLog {
     param(
         [Parameter(Mandatory = $true)][string]$Path,

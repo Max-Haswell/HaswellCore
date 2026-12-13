@@ -106,6 +106,13 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertLess(lock_hunk.index("this.randomGenerator = null;"), lock_hunk.index("decorateLock.unlock();"))
         self.assertNotIn("Thaumcraft causes an NPE", patch_source)
 
+    def test_chunk_save_aborts_when_session_lock_is_lost(self):
+        save = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "public void saveChunk(")
+        self.assertIn("p_75816_1_.checkSessionLock();", save)
+        self.assertIn("HaswellCore - abort saving after losing ownership", save)
+        self.assertNotIn("catch (MinecraftException", save)
+        self.assertNotIn("ex.printStackTrace();", save)
+
     def test_chunk_save_queue_indexes_fifo_and_preserves_hodgepodge_hooks(self):
         # GTNH's storage mixins shadow both vanilla fields and redirect these exact call sites.
         patch_source = patched_source(ANVIL_CHUNK_LOADER_PATCH)

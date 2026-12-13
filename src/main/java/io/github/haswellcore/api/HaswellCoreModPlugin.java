@@ -286,20 +286,20 @@ public class HaswellCoreModPlugin implements Plugin {
         if (!outFile.exists() || replace) {
             InputStream in = getResource(resourcePath);
             if (in != null) {
+                OutputStream out = null;
                 try {
-                    OutputStream out = new FileOutputStream(outFile);
+                    out = new FileOutputStream(outFile);
                     byte[] buf = new byte[8192];
                     int length;
-                    try {
-                        while ((length = in.read(buf)) != -1) {
-                            out.write(buf, 0, length);
-                        }
-                    } finally {
-                        closeQuietly(in);
-                        closeQuietly(out);
+                    while ((length = in.read(buf)) != -1) {
+                        out.write(buf, 0, length);
                     }
                 } catch (IOException ex) {
                     getLogger().log(Level.SEVERE, "Could not save " + outFile + " to " + outFile, ex);
+                } finally {
+                    // Close the resource even when opening the destination fails.
+                    closeQuietly(in);
+                    closeQuietly(out);
                 }
             } else {
                 getLogger().severe("The resource " + resourcePath + " does not exist");

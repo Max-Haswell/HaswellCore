@@ -123,22 +123,12 @@
                  // Have to move tile entities since we don't load them at this stage
                  NBTTagList tileEntities = p_75822_4_.getCompoundTag("Level").getTagList("TileEntities", 10);
  
-@@ -187,7 +193,17 @@
+@@ -187,7 +193,7 @@
  
      public void saveChunk(World p_75816_1_, Chunk p_75816_2_) throws MinecraftException, IOException
      {
 -        p_75816_1_.checkSessionLock();
-+        // CraftBukkit start - "handle" exception
-+        try
-+        {
-+            p_75816_1_.checkSessionLock();
-+        }
-+        catch (MinecraftException ex)
-+        {
-+            ex.printStackTrace();
-+        }
-+
-+        // CraftBukkit end
++        p_75816_1_.checkSessionLock(); // HaswellCore - abort saving after losing ownership of the world
  
          try
          {

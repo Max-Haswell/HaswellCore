@@ -66,6 +66,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testHashedArrayListNestedSubLists();
         testNbtArrayMarkers();
         testLocaleNeutralCaseHandling();
+        testWindowsRestartCommandPreservesPathArguments();
         testArrayCommonSuperTypes();
         testDamageCacheSeparatesWorlds();
         testLoaderFixResolvesOverloadedMethods();
@@ -74,6 +75,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testVersionInfoResourceExtraction();
         testWorldGuardReloadAndRegistrationDispatch();
         testDummyPluginLoaderReturnsEmptyListenerMap();
+        testModPluginSaveResourceClosesInputAfterOutputOpenFailure();
         testModPluginLateServerAndDisableCleanup();
         testFishingDamageFractionIsStored();
         testTickCachesSeparateWorlds();
@@ -85,7 +87,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 18 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 20 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -280,6 +282,32 @@ public final class HaswellCoreCodeRegressionSelfTest {
             Locale.setDefault(previousLocale);
             org.spigotmc.VanillaCommandWrapper.allowedCommands.clear();
             org.spigotmc.VanillaCommandWrapper.allowedCommands.addAll(previousCommands);
+        }
+    }
+
+    private static void testWindowsRestartCommandPreservesPathArguments() {
+        try {
+            Method commandBuilder = org.spigotmc.RestartCommand.class
+                    .getDeclaredMethod("windowsRestartCommand", File.class);
+            commandBuilder.setAccessible(true);
+            File script = new File("server directory & restart/restart script.bat");
+            ProcessBuilder builder = (ProcessBuilder) commandBuilder.invoke(null, script);
+            List<String> command = builder.command();
+
+            boolean validCommand = command != null && command.size() == 5
+                    && "cmd.exe".equals(command.get(0))
+                    && "/d".equals(command.get(1))
+                    && "/c".equals(command.get(2))
+                    && "call".equals(command.get(3))
+                    && script.getAbsolutePath().equals(command.get(4))
+                    && builder.redirectInput() == ProcessBuilder.Redirect.INHERIT
+                    && builder.redirectOutput() == ProcessBuilder.Redirect.INHERIT
+                    && builder.redirectError() == ProcessBuilder.Redirect.INHERIT;
+            check("Windows restart calls the script with its full path as one argument and inherits console IO",
+                    validCommand);
+        } catch (Throwable failure) {
+            check("Windows restart command construction executes", false);
+            failure.printStackTrace(System.err);
         }
     }
 
@@ -649,6 +677,52 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 listeners != null && listeners.isEmpty());
     }
 
+    private static void testModPluginSaveResourceClosesInputAfterOutputOpenFailure() {
+        Field bukkitServerField = null;
+        Server previousServer = null;
+        File dataFolder = null;
+        TrackingInputStream resource = new TrackingInputStream(new byte[] { 1, 2, 3 });
+        try {
+            bukkitServerField = Bukkit.class.getDeclaredField("server");
+            bukkitServerField.setAccessible(true);
+            previousServer = (Server) bukkitServerField.get(null);
+            final java.util.logging.Logger logger =
+                    java.util.logging.Logger.getLogger("HaswellCoreSaveResourceProbe");
+            Server testServer = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(),
+                    new Class<?>[] { Server.class }, new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if ("getLogger".equals(method.getName())) return logger;
+                            return defaultProxyValue(method.getReturnType());
+                        }
+                    });
+            bukkitServerField.set(null, testServer);
+
+            String name = "HCCoreSaveResourceProbe" + Long.toHexString(System.nanoTime());
+            SaveResourceProbePlugin plugin = new SaveResourceProbePlugin(name, resource);
+            dataFolder = plugin.getDataFolder();
+            File destinationDirectory = new File(dataFolder, "target-is-a-directory");
+            boolean directoryReady = destinationDirectory.mkdirs() || destinationDirectory.isDirectory();
+            check("saveResource regression fixture creates an unopenable destination", directoryReady);
+            if (directoryReady) {
+                plugin.saveResource("target-is-a-directory", true);
+            }
+            check("saveResource closes its resource stream when opening the destination fails",
+                    resource.closed);
+        } catch (Throwable failure) {
+            check("saveResource closes its resource stream when opening the destination fails", false);
+            failure.printStackTrace(System.err);
+        } finally {
+            if (bukkitServerField != null) {
+                try {
+                    bukkitServerField.set(null, previousServer);
+                } catch (IllegalAccessException ignored) {
+                }
+            }
+            deleteRecursively(dataFolder);
+        }
+    }
+
     private static void testModPluginLateServerAndDisableCleanup() throws Exception {
         Field bukkitServerField = Bukkit.class.getDeclaredField("server");
         bukkitServerField.setAccessible(true);
@@ -945,6 +1019,20 @@ public final class HaswellCoreCodeRegressionSelfTest {
             }
         }
         file.delete();
+    }
+
+    private static final class SaveResourceProbePlugin extends HaswellCoreModPlugin {
+        private final InputStream resource;
+
+        SaveResourceProbePlugin(String name, InputStream resource) {
+            super(name, "1.0");
+            this.resource = resource;
+        }
+
+        @Override
+        public InputStream getResource(String filename) {
+            return resource;
+        }
     }
 
     private static final class LifecycleProbePlugin extends HaswellCoreModPlugin {
