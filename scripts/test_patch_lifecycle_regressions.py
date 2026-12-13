@@ -94,6 +94,7 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
 
         replacement = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "ListIterator iterator = this.chunksToRemove.listIterator()")
         self.assertIn("iterator.next()", replacement)
+        self.assertIn("p_75824_1_", replacement)
         self.assertIn("iterator.set(new AnvilChunkLoader.PendingChunk", replacement)
         self.assertIn("this.chunksToRemove.add(new AnvilChunkLoader.PendingChunk", replacement)
         self.assertGreater(

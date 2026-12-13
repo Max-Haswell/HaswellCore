@@ -98,14 +98,14 @@
 @@ -214,15 +238,16 @@
              if (this.pendingAnvilChunksCoordinates.contains(p_75824_1_))
              {
--                for (int var4 = 0; var4 < this.chunksToRemove.size(); ++var4)
+-                for (int i = 0; i < this.chunksToRemove.size(); ++i)
 +                ListIterator iterator = this.chunksToRemove.listIterator();
 +                while (iterator.hasNext())
                  {
--                    if (((AnvilChunkLoader.PendingChunk)this.chunksToRemove.get(var4)).chunkCoordinate.equals(p_75824_1_))
+-                    if (((AnvilChunkLoader.PendingChunk)this.chunksToRemove.get(i)).chunkCoordinate.equals(p_75824_1_))
 +                    if (((AnvilChunkLoader.PendingChunk)iterator.next()).chunkCoordinate.equals(p_75824_1_))
                      {
--                        this.chunksToRemove.set(var4, new AnvilChunkLoader.PendingChunk(p_75824_1_, p_75824_2_));
+-                        this.chunksToRemove.set(i, new AnvilChunkLoader.PendingChunk(p_75824_1_, p_75824_2_));
 +                        iterator.set(new AnvilChunkLoader.PendingChunk(p_75824_1_, p_75824_2_));
                          return;
                      }
