@@ -9,7 +9,6 @@ import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.ChunkKeySet;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.cauldron.CauldronHooks;
@@ -846,40 +845,81 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 usesBukkitCopy[0] && !usesCraftMirror[0]);
     }
 
-    private static void testDimensionDataMigrationAndSparseRoundTrip() {
+    private static void testDimensionDataMigrationAndSparseRoundTrip() throws Exception {
         DimensionManager.init();
 
-        NBTTagCompound legacy = new NBTTagCompound();
-        legacy.setIntArray("DimensionArray", new int[] {(1 << 1) | (1 << 31), 1});
-        DimensionManager.loadDimensionDataMap(legacy);
+        Object legacy = newDimensionDataTag();
+        setDimensionDataIntArray(legacy, "DimensionArray", new int[] {(1 << 1) | (1 << 31), 1});
+        loadDimensionDataMap(legacy);
 
-        NBTTagCompound migrated = DimensionManager.saveDimensionDataMap();
-        int[] migratedIds = migrated.getIntArray("UsedIDs");
+        Object migrated = saveDimensionDataMap();
+        int[] migratedIds = getDimensionDataIntArray(migrated, "UsedIDs");
         check("legacy DimensionArray bits migrate to sorted sparse used IDs",
                 Arrays.equals(new int[] {1, 31, 32}, migratedIds));
         check("new dimension saves no longer write the dense legacy array",
-                !migrated.hasKey("DimensionArray"));
+                getDimensionDataIntArray(migrated, "DimensionArray").length == 0);
 
-        NBTTagCompound sparse = new NBTTagCompound();
-        sparse.setIntArray("UsedIDs", new int[] {Integer.MAX_VALUE, 32, 1, 31});
-        DimensionManager.loadDimensionDataMap(sparse);
-        int[] roundTripIds = DimensionManager.saveDimensionDataMap().getIntArray("UsedIDs");
+        Object sparse = newDimensionDataTag();
+        setDimensionDataIntArray(sparse, "UsedIDs", new int[] {Integer.MAX_VALUE, 32, 1, 31});
+        loadDimensionDataMap(sparse);
+        int[] roundTripIds = getDimensionDataIntArray(saveDimensionDataMap(), "UsedIDs");
         check("sparse dimension IDs round-trip without dense padding",
                 Arrays.equals(new int[] {1, 31, 32, Integer.MAX_VALUE}, roundTripIds));
 
-        DimensionManager.loadDimensionDataMap(legacy);
+        loadDimensionDataMap(legacy);
         int allocated = DimensionManager.getNextFreeDimId();
         check("dimension allocation still skips registered vanilla IDs", allocated != 0 && allocated != 1);
 
-        DimensionManager.loadDimensionDataMap(legacy);
+        loadDimensionDataMap(legacy);
         int reservedId = DimensionManager.getNextFreeDimId();
         DimensionManager.registerDimension(reservedId, 0);
         DimensionManager.unregisterDimension(reservedId);
-        int[] afterUnregister = DimensionManager.saveDimensionDataMap().getIntArray("UsedIDs");
+        int[] afterUnregister = getDimensionDataIntArray(saveDimensionDataMap(), "UsedIDs");
         check("unregistered dimension IDs remain reserved",
                 Arrays.binarySearch(afterUnregister, reservedId) >= 0
                         && DimensionManager.getNextFreeDimId() != reservedId);
-        DimensionManager.loadDimensionDataMap(null);
+        loadDimensionDataMap(null);
+    }
+
+    private static Class<?> dimensionDataTagType() throws Exception {
+        return DimensionManager.class.getMethod("saveDimensionDataMap").getReturnType();
+    }
+
+    private static Object newDimensionDataTag() throws Exception {
+        java.lang.reflect.Constructor<?> constructor = dimensionDataTagType().getDeclaredConstructor();
+        constructor.setAccessible(true);
+        return constructor.newInstance();
+    }
+
+    private static Object saveDimensionDataMap() throws Exception {
+        return DimensionManager.class.getMethod("saveDimensionDataMap").invoke(null);
+    }
+
+    private static void loadDimensionDataMap(Object compoundTag) throws Exception {
+        Method method = DimensionManager.class.getMethod("loadDimensionDataMap", dimensionDataTagType());
+        method.invoke(null, compoundTag);
+    }
+
+    private static void setDimensionDataIntArray(Object compoundTag, String key, int[] value) throws Exception {
+        Method method = findDimensionDataMethod(compoundTag.getClass(), Void.TYPE, String.class, int[].class);
+        method.invoke(compoundTag, key, value);
+    }
+
+    private static int[] getDimensionDataIntArray(Object compoundTag, String key) throws Exception {
+        Method method = findDimensionDataMethod(compoundTag.getClass(), int[].class, String.class);
+        return (int[]) method.invoke(compoundTag, key);
+    }
+
+    private static Method findDimensionDataMethod(Class<?> owner, Class<?> returnType,
+                                                  Class<?>... parameterTypes) throws NoSuchMethodException {
+        for (Method method : owner.getMethods()) {
+            if (method.getReturnType() == returnType
+                    && Arrays.equals(method.getParameterTypes(), parameterTypes)) {
+                method.setAccessible(true);
+                return method;
+            }
+        }
+        throw new NoSuchMethodException(owner.getName() + " " + Arrays.toString(parameterTypes));
     }
 
     private static void testConfigCommandPreservesSettingTypes() throws Exception {
