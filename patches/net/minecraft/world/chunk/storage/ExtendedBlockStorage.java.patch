@@ -46,7 +46,7 @@
          return Block.getBlockById(l);
      }
  
-@@ -139,6 +168,106 @@
+@@ -139,6 +168,116 @@
  
      public void removeInvalidBlocks()
      {
@@ -163,7 +163,7 @@
          this.blockRefCount = 0;
          this.tickRefCount = 0;
  
-@@ -175,51 +304,112 @@
+@@ -175,51 +314,112 @@
          this.blockMSBArray = null;
      }
  
