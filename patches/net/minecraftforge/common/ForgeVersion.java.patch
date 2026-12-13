@@ -97,12 +97,10 @@
 -                }
 -            }
 -        }.start();
-+        // HaswellCore - the Forge update check is disabled: files.minecraftforge.net is dead, so
-+        // there is nothing to check against. The anonymous thread class (ForgeVersion$1) and the
-+        // new URL(String) call inside run() are kept on purpose: Hodgepodge's mixin
-+        // MixinForgeVersion_FixUpdateCheck rewrites that exact call (http -> https) and logs
-+        // "target not found" when the class is gone. Keeping the class lets the mixin apply and
-+        // the update check stay off; the thread is never started, so no network call ever runs.
++        // HaswellCore does not run Forge's automatic version check. Keep the anonymous thread
++        // class (ForgeVersion$1) and its new URL(String) instruction only as a bytecode target
++        // for Hodgepodge's MixinForgeVersion_FixUpdateCheck. ForgeModContainer no longer calls
++        // this method, and the thread is never started, so no network request is made.
 +        new Thread("Forge Version Check")
 +        {
 +            @Override

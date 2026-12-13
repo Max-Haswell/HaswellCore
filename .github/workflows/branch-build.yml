@@ -586,6 +586,14 @@ jobs:
         jar = Path(sys.argv[1])
         Path(sys.argv[2]).write_text(hashlib.md5(jar.read_bytes()).hexdigest(), encoding="ascii")
         PY
+        # Seed an old Forge config; the smoke test below verifies startup removes the obsolete key.
+        mkdir -p config
+        cat > config/forge.cfg <<'EOF'
+        # Configuration file
+        general {
+            B:disableVersionCheck=false
+        }
+        EOF
         echo "eula=true" > eula.txt
         timeout -k 15 300 java -Xmx1G -jar server.jar nogui > boot.log 2>&1 || true
         echo "--- tail of offline boot log ---"
@@ -610,6 +618,15 @@ jobs:
             echo "::error::vanilla baseline smoke: boot banner missing or wrong: ${banner:-(line not found)}"
             exit 1
           fi
+          if [ ! -f config/forge.cfg ]; then
+            echo "::error::vanilla baseline smoke: Forge did not create config/forge.cfg"
+            exit 1
+          fi
+          if grep -q 'disableVersionCheck' config/forge.cfg; then
+            echo "::error::vanilla baseline smoke: obsolete disableVersionCheck entry remains in config/forge.cfg"
+            exit 1
+          fi
+          echo "FORGE VERSION CHECK REMOVAL OK: the legacy option was removed from an existing forge.cfg"
           echo "SMOKE OK (vanilla AuthLib baseline): the server reached Done without runtime downloads; the published Gravit archive is checked separately"
         else
           # Runner logs are not always reachable from the outside, so carry the interesting
