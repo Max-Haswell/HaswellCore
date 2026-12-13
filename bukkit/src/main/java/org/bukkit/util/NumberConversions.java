@@ -6,6 +6,18 @@ package org.bukkit.util;
 public final class NumberConversions {
     private NumberConversions() {}
 
+    public static void checkFinite(double value, String message) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    public static void checkFinite(float value, String message) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
     public static int floor(double num) {
         final int floor = (int) num;
         return floor == num ? floor : floor - (int) (Double.doubleToRawLongBits(num) >>> 63);

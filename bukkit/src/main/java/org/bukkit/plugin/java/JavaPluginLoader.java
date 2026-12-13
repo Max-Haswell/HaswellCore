@@ -122,9 +122,16 @@ public final class JavaPluginLoader implements PluginLoader {
             }
         }
 
+        final String classLoaderOf = description.getClassLoaderOf();
+        final PluginClassLoader parentLoader = classLoaderOf == null ? null : loaders.get(classLoaderOf);
+        if (classLoaderOf != null && parentLoader == null) {
+            throw new UnknownDependencyException(classLoaderOf);
+        }
+        final ClassLoader parent = parentLoader == null ? getClass().getClassLoader() : parentLoader;
+
         final PluginClassLoader loader;
         try {
-            loader = new PluginClassLoader(this, getClass().getClassLoader(), description, dataFolder, file);
+            loader = new PluginClassLoader(this, parent, description, dataFolder, file);
         } catch (InvalidPluginException ex) {
             throw ex;
         } catch (Throwable ex) {

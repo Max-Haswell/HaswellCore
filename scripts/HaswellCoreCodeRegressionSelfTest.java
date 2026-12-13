@@ -21,8 +21,9 @@ import net.minecraftforge.cauldron.configuration.Setting;
 import net.minecraftforge.cauldron.apiimpl.inventory.OreDictionaryInterface;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
-import org.bukkit.craftbukkit.v1_7_R4.util.LongHash;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.SimpleCommandMap;
+import org.bukkit.craftbukkit.v1_7_R4.util.LongHash;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -33,6 +34,8 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredListener;
 import org.bukkit.plugin.ServicesManager;
+import org.bukkit.plugin.SimplePluginManager;
+import org.bukkit.plugin.java.JavaPluginLoader;
 import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.objectweb.asm.ClassReader;
@@ -41,7 +44,9 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -50,12 +55,22 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.Locale;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.logging.Logger;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 
 /** Regression checks for previously identified core/API correctness defects. Run against the built server jar. */
 public final class HaswellCoreCodeRegressionSelfTest {
@@ -82,12 +97,14 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testConfigCommandPreservesSettingTypes();
         testCommandTabCompletionStopsAfterValue();
         testOreDefinitionsAreDefensiveCopies();
+        testNumberConversionsCheckFinite();
+        testClassLoaderOfUsesNamedPluginAsParent();
 
         if (failures > 0) {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 20 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 22 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -192,6 +209,216 @@ public final class HaswellCoreCodeRegressionSelfTest {
         }
         check("unsupported long-array marker is rejected instead of misread as an int array",
                 rejectedLongArray);
+    }
+
+    private static void testNumberConversionsCheckFinite() {
+        boolean finiteAccepted = true;
+        try {
+            org.bukkit.util.NumberConversions.checkFinite(12.5D, "double not finite");
+            org.bukkit.util.NumberConversions.checkFinite(-3.25F, "float not finite");
+        } catch (IllegalArgumentException unexpected) {
+            finiteAccepted = false;
+        }
+        check("NumberConversions.checkFinite accepts finite floats and doubles", finiteAccepted);
+        check("NumberConversions.checkFinite rejects NaN and infinities for doubles",
+                rejectsNonFiniteDoubles());
+        check("NumberConversions.checkFinite rejects NaN and infinities for floats",
+                rejectsNonFiniteFloats());
+    }
+
+    private static boolean rejectsNonFiniteDoubles() {
+        for (double value : new double[] { Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY }) {
+            try {
+                org.bukkit.util.NumberConversions.checkFinite(value, "double not finite");
+                return false;
+            } catch (IllegalArgumentException expected) {
+                if (!"double not finite".equals(expected.getMessage())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean rejectsNonFiniteFloats() {
+        for (float value : new float[] { Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY }) {
+            try {
+                org.bukkit.util.NumberConversions.checkFinite(value, "float not finite");
+                return false;
+            } catch (IllegalArgumentException expected) {
+                if (!"float not finite".equals(expected.getMessage())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void testClassLoaderOfUsesNamedPluginAsParent() {
+        File fixtureRoot = null;
+        try {
+            JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+            if (compiler == null) {
+                throw new IllegalStateException("A JDK is required to compile the class-loader fixture plugins");
+            }
+
+            fixtureRoot = Files.createTempDirectory("haswell-class-loader-of-").toFile();
+            File pluginsDirectory = new File(fixtureRoot, "plugins");
+            File providerSources = new File(fixtureRoot, "provider-src");
+            File consumerSources = new File(fixtureRoot, "consumer-src");
+            File providerClasses = new File(fixtureRoot, "provider-classes");
+            File consumerClasses = new File(fixtureRoot, "consumer-classes");
+            if (!pluginsDirectory.mkdirs()) {
+                throw new IOException("Could not create plugin fixture directory " + pluginsDirectory);
+            }
+
+            File providerApiSource = writeFixtureSource(providerSources, "fixture/provider/SharedApi.java",
+                    "package fixture.provider;\n"
+                    + "public final class SharedApi {\n"
+                    + "    public static int value() { return 42; }\n"
+                    + "}\n");
+            File providerMainSource = writeFixtureSource(providerSources, "fixture/provider/ProviderPlugin.java",
+                    "package fixture.provider;\n"
+                    + "public final class ProviderPlugin extends org.bukkit.plugin.java.JavaPlugin { }\n");
+            String baseClasspath = System.getProperty("java.class.path");
+            compileFixtureSources(compiler, providerClasses, baseClasspath, providerApiSource, providerMainSource);
+
+            File consumerMainSource = writeFixtureSource(consumerSources, "fixture/consumer/ConsumerPlugin.java",
+                    "package fixture.consumer;\n"
+                    + "public final class ConsumerPlugin extends org.bukkit.plugin.java.JavaPlugin {\n"
+                    + "    public ConsumerPlugin() {\n"
+                    + "        if (fixture.provider.SharedApi.value() != 42) {\n"
+                    + "            throw new IllegalStateException();\n"
+                    + "        }\n"
+                    + "    }\n"
+                    + "}\n");
+            compileFixtureSources(compiler, consumerClasses,
+                    baseClasspath + File.pathSeparator + providerClasses.getAbsolutePath(), consumerMainSource);
+
+            // The manager's name map iterates SecondPlugin before FirstPlugin without an ordering rule.
+            Map<String, Boolean> discoveryOrder = new HashMap<String, Boolean>();
+            discoveryOrder.put("FirstPlugin", Boolean.TRUE);
+            discoveryOrder.put("SecondPlugin", Boolean.TRUE);
+            Iterator<String> discoveryIterator = discoveryOrder.keySet().iterator();
+            boolean consumerWouldLoadFirst = discoveryIterator.hasNext()
+                    && "SecondPlugin".equals(discoveryIterator.next());
+            if (!consumerWouldLoadFirst) {
+                throw new AssertionError("The fixture plugin names no longer exercise consumer-first discovery");
+            }
+
+            // Create the consumer jar first as well, so it is encountered before its provider.
+            createFixturePluginJar(new File(pluginsDirectory, "SecondPlugin.jar"), consumerClasses,
+                    "name: SecondPlugin\nversion: 1.0\nmain: fixture.consumer.ConsumerPlugin\n"
+                    + "class-loader-of: FirstPlugin\n");
+            createFixturePluginJar(new File(pluginsDirectory, "FirstPlugin.jar"), providerClasses,
+                    "name: FirstPlugin\nversion: 1.0\nmain: fixture.provider.ProviderPlugin\n");
+
+            final SimplePluginManager[] managerRef = new SimplePluginManager[1];
+            final Logger logger = Logger.getLogger("HaswellClassLoaderOfSelfTest");
+            Server testServer = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(),
+                    new Class<?>[] { Server.class }, new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if ("getLogger".equals(method.getName())) return logger;
+                            if ("getUpdateFolder".equals(method.getName())) return "";
+                            if ("getPluginManager".equals(method.getName())) return managerRef[0];
+                            return defaultProxyValue(method.getReturnType());
+                        }
+                    });
+            managerRef[0] = new SimplePluginManager(testServer, new SimpleCommandMap(testServer));
+            managerRef[0].registerInterface(JavaPluginLoader.class);
+            Plugin[] loaded = managerRef[0].loadPlugins(pluginsDirectory);
+
+            Plugin provider = null;
+            Plugin consumer = null;
+            for (Plugin plugin : loaded) {
+                if ("FirstPlugin".equals(plugin.getDescription().getName())) provider = plugin;
+                if ("SecondPlugin".equals(plugin.getDescription().getName())) consumer = plugin;
+            }
+            boolean providerLoadedFirst = loaded.length == 2
+                    && "FirstPlugin".equals(loaded[0].getDescription().getName())
+                    && "SecondPlugin".equals(loaded[1].getDescription().getName());
+            check("class-loader-of orders the named provider before a consumer encountered first",
+                    providerLoadedFirst);
+
+            ClassLoader providerLoader = provider == null ? null : provider.getClass().getClassLoader();
+            ClassLoader consumerLoader = consumer == null ? null : consumer.getClass().getClassLoader();
+            check("class-loader-of uses the named plugin loader as the consumer's parent",
+                    providerLoader != null && consumerLoader != null
+                            && consumerLoader.getParent() == providerLoader);
+
+            boolean sharedApiResolvedFromProvider = false;
+            if (consumerLoader != null && providerLoader != null) {
+                try {
+                    Class<?> sharedApi = Class.forName("fixture.provider.SharedApi", false, consumerLoader);
+                    sharedApiResolvedFromProvider = sharedApi.getClassLoader() == providerLoader;
+                } catch (ClassNotFoundException ignored) {
+                }
+            }
+            check("consumer resolves the provider API through the specified class loader",
+                    sharedApiResolvedFromProvider);
+        } catch (Throwable failure) {
+            check("class-loader-of plugin integration fixture executes", false);
+            failure.printStackTrace(System.err);
+        } finally {
+            deleteRecursively(fixtureRoot);
+        }
+    }
+
+    private static File writeFixtureSource(File sourceRoot, String relativePath, String source) throws IOException {
+        File file = new File(sourceRoot, relativePath);
+        Files.createDirectories(file.toPath().getParent());
+        Files.write(file.toPath(), source.getBytes(StandardCharsets.UTF_8));
+        return file;
+    }
+
+    private static void compileFixtureSources(JavaCompiler compiler, File outputDirectory,
+                                              String classpath, File... sourceFiles) throws IOException {
+        if (!outputDirectory.mkdirs() && !outputDirectory.isDirectory()) {
+            throw new IOException("Could not create fixture output directory " + outputDirectory);
+        }
+        List<String> arguments = new ArrayList<String>();
+        arguments.add("-encoding");
+        arguments.add("UTF-8");
+        arguments.add("-classpath");
+        arguments.add(classpath);
+        arguments.add("-d");
+        arguments.add(outputDirectory.getAbsolutePath());
+        for (File sourceFile : sourceFiles) {
+            arguments.add(sourceFile.getAbsolutePath());
+        }
+        ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
+        int exitCode = compiler.run(null, diagnostics, diagnostics, arguments.toArray(new String[arguments.size()]));
+        if (exitCode != 0) {
+            throw new IOException("Fixture javac failed (exit=" + exitCode + "): " + diagnostics.toString("UTF-8"));
+        }
+    }
+
+    private static void createFixturePluginJar(File jarFile, File classesDirectory, String pluginDescription)
+            throws IOException {
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(jarFile.toPath()))) {
+            jar.putNextEntry(new JarEntry("plugin.yml"));
+            jar.write(pluginDescription.getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+            addFixtureClassesToJar(jar, classesDirectory, classesDirectory);
+        }
+    }
+
+    private static void addFixtureClassesToJar(JarOutputStream jar, File root, File directory) throws IOException {
+        File[] entries = directory.listFiles();
+        if (entries == null) {
+            throw new IOException("Could not list fixture classes in " + directory);
+        }
+        for (File entry : entries) {
+            if (entry.isDirectory()) {
+                addFixtureClassesToJar(jar, root, entry);
+            } else {
+                String name = root.toPath().relativize(entry.toPath()).toString().replace(File.separatorChar, '/');
+                jar.putNextEntry(new JarEntry(name));
+                Files.copy(entry.toPath(), jar);
+                jar.closeEntry();
+            }
+        }
     }
 
     private static Object getCompoundTagValue(Object compound, String key) throws Exception {

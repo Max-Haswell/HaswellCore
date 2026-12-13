@@ -97,6 +97,10 @@ import com.google.common.collect.ImmutableSet;
  *     <td>{@link #getDepend()}</td>
  *     <td>Other required plugins</td>
  * </tr><tr>
+ *     <td><code>class-loader-of</code></td>
+ *     <td>{@link #getClassLoaderOf()}</td>
+ *     <td>A required plugin whose class loader will be used as this plugin's parent</td>
+ * </tr><tr>
  *     <td><code>softdepend</code></td>
  *     <td>{@link #getSoftDepend()}</td>
  *     <td>Other plugins that add functionality</td>
@@ -862,9 +866,14 @@ public final class PluginDescriptionFile {
     }
 
     /**
-     * @deprecated unused
+     * Gets the name of the required plugin whose class loader will be used as
+     * this plugin's parent class loader. The named plugin must be loaded first;
+     * a missing plugin is treated as an unknown dependency.
+     * <p>
+     * In the plugin.yml, this entry is named <code>class-loader-of</code>.
+     *
+     * @return the parent plugin name, or null when not specified
      */
-    @Deprecated
     public String getClassLoaderOf() {
         return classLoaderOf;
     }
@@ -945,7 +954,7 @@ public final class PluginDescriptionFile {
         }
 
         if (map.get("class-loader-of") != null) {
-            classLoaderOf = map.get("class-loader-of").toString();
+            classLoaderOf = map.get("class-loader-of").toString().replace(' ', '_');
         }
 
         depend = makePluginNameList(map, "depend");

@@ -169,8 +169,13 @@ public final class SimplePluginManager implements PluginManager {
                 }
             }
 
-            Collection<String> dependencySet = description.getDepend();
-            if (dependencySet != null && !dependencySet.isEmpty()) {
+            Collection<String> dependencySet = new LinkedList<String>(description.getDepend());
+            String classLoaderOf = description.getClassLoaderOf();
+            if (classLoaderOf != null && !dependencySet.contains(classLoaderOf)) {
+                // The parent loader must exist before this plugin's main class is resolved.
+                dependencySet.add(classLoaderOf);
+            }
+            if (!dependencySet.isEmpty()) {
                 dependencies.put(description.getName(), new LinkedList<String>(dependencySet));
             }
 
