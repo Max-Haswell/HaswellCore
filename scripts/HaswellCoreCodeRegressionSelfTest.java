@@ -9,12 +9,14 @@ import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.ChunkKeySet;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraftforge.cauldron.CauldronHooks;
 import net.minecraftforge.cauldron.api.WeightedRandomFishable;
 import net.minecraftforge.cauldron.command.CauldronCommand;
 import net.minecraftforge.cauldron.command.SushchestvoCommand;
 import net.minecraftforge.cauldron.command.TileEntityCommand;
+import net.minecraftforge.cauldron.configuration.CauldronConfig;
 import net.minecraftforge.cauldron.configuration.ConfigBase;
 import net.minecraftforge.cauldron.configuration.IntSetting;
 import net.minecraftforge.cauldron.configuration.Setting;
@@ -295,23 +297,24 @@ public final class HaswellCoreCodeRegressionSelfTest {
             compileFixtureSources(compiler, consumerClasses,
                     baseClasspath + File.pathSeparator + providerClasses.getAbsolutePath(), consumerMainSource);
 
-            // The manager's name map iterates SecondPlugin before FirstPlugin without an ordering rule.
-            Map<String, Boolean> discoveryOrder = new HashMap<String, Boolean>();
-            discoveryOrder.put("FirstPlugin", Boolean.TRUE);
-            discoveryOrder.put("SecondPlugin", Boolean.TRUE);
-            Iterator<String> discoveryIterator = discoveryOrder.keySet().iterator();
-            boolean consumerWouldLoadFirst = discoveryIterator.hasNext()
-                    && "SecondPlugin".equals(discoveryIterator.next());
-            if (!consumerWouldLoadFirst) {
-                throw new AssertionError("The fixture plugin names no longer exercise consumer-first discovery");
-            }
-
-            // Create the consumer jar first as well, so it is encountered before its provider.
-            createFixturePluginJar(new File(pluginsDirectory, "SecondPlugin.jar"), consumerClasses,
+            // Explicitly supply the consumer first. SimplePluginManager preserves this order while
+            // resolving dependencies, so the test does not depend on filesystem or HashMap order.
+            final File consumerJar = new File(pluginsDirectory, "SecondPlugin.jar");
+            final File providerJar = new File(pluginsDirectory, "FirstPlugin.jar");
+            createFixturePluginJar(consumerJar, consumerClasses,
                     "name: SecondPlugin\nversion: 1.0\nmain: fixture.consumer.ConsumerPlugin\n"
                     + "class-loader-of: FirstPlugin\n");
-            createFixturePluginJar(new File(pluginsDirectory, "FirstPlugin.jar"), providerClasses,
+            createFixturePluginJar(providerJar, providerClasses,
                     "name: FirstPlugin\nversion: 1.0\nmain: fixture.provider.ProviderPlugin\n");
+            File consumerFirstDirectory = new File(pluginsDirectory.getPath()) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                public File[] listFiles() {
+                    return new File[] { consumerJar, providerJar };
+                }
+            };
+            initializeClassLoaderFixtureConfig(fixtureRoot);
 
             final SimplePluginManager[] managerRef = new SimplePluginManager[1];
             final Logger logger = Logger.getLogger("HaswellClassLoaderOfSelfTest");
@@ -327,7 +330,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
                     });
             managerRef[0] = new SimplePluginManager(testServer, new SimpleCommandMap(testServer));
             managerRef[0].registerInterface(JavaPluginLoader.class);
-            Plugin[] loaded = managerRef[0].loadPlugins(pluginsDirectory);
+            Plugin[] loaded = managerRef[0].loadPlugins(consumerFirstDirectory);
 
             Plugin provider = null;
             Plugin consumer = null;
@@ -363,6 +366,26 @@ public final class HaswellCoreCodeRegressionSelfTest {
         } finally {
             deleteRecursively(fixtureRoot);
         }
+    }
+
+    private static void initializeClassLoaderFixtureConfig(File fixtureRoot) {
+        CauldronConfig testConfig = new CauldronConfig(
+                new File(fixtureRoot, "cauldron-test.yml").getAbsolutePath(), "self-test") {
+            @Override
+            public void addCommands() {
+                // The fixture only needs plugin-class-loader settings, not server commands.
+            }
+
+            @Override
+            public void init() {
+                // Avoid bootstrapping the full MinecraftServer while retaining real config getters.
+            }
+        };
+        testConfig.set("plugin-settings.default.custom-class-loader", false);
+        testConfig.set("plugin-settings.default.rfb-transformers", false);
+        testConfig.set("plugin-settings.default.lw-transformers", false);
+        testConfig.set("plugin-settings.default.plugin-transformers", false);
+        MinecraftServer.cauldronConfig = testConfig;
     }
 
     private static File writeFixtureSource(File sourceRoot, String relativePath, String source) throws IOException {

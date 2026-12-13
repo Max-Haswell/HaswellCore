@@ -403,14 +403,15 @@ jobs:
         classpath="$jar:$deobf_server_jar:$server_jar${libcp:+:$libcp}"
         fixtures=$(find scripts/fixtures/worldguard -type f -name '*.java' | sort)
         if ! javac -encoding UTF-8 -cp "$classpath" -d "$testdir" \
-          scripts/HaswellCoreCodeRegressionSelfTest.java $fixtures >"$testdir/javac.log" 2>&1; then
+          scripts/HaswellCoreCodeRegressionSelfTest.java \
+          scripts/HaswellCoreCodeRegressionSelfTestLauncher.java $fixtures >"$testdir/javac.log" 2>&1; then
           cat "$testdir/javac.log"
           diagnostic=$(tail -40 "$testdir/javac.log" | tr '\n' '|' | cut -c1-3000)
           echo "::error::core regression self-test compilation failed: $diagnostic"
           exit 1
         fi
         cat "$testdir/javac.log"
-        if ! java -cp "$testdir:$classpath" HaswellCoreCodeRegressionSelfTest >"$testdir/output.log" 2>&1; then
+        if ! java -cp "$testdir:$classpath" HaswellCoreCodeRegressionSelfTestLauncher >"$testdir/output.log" 2>&1; then
           cat "$testdir/output.log"
           diagnostic=$(tail -40 "$testdir/output.log" | tr '\n' '|' | cut -c1-3000)
           echo "::error::core regression self-test failed: $diagnostic"
