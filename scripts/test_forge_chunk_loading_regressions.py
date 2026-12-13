@@ -67,11 +67,18 @@ class ForgeChunkLoadingRegressionTests(unittest.TestCase):
         self.assertNotIn("EntityJoinWorldEvent(p_72942_1_, this)", self.world_patch)
 
     def test_dimension_ids_are_sparse_and_legacy_bit_arrays_remain_readable(self):
-        self.assertIn("Set<Integer> dimensionMap = new HashSet<Integer>()", self.dimension_manager)
-        self.assertIn('dimMap.setIntArray("UsedIDs", usedIds)', self.dimension_manager)
-        self.assertIn('compoundTag.getIntArray("UsedIDs")', self.dimension_manager)
-        self.assertIn('compoundTag.getIntArray("DimensionArray")', self.dimension_manager)
-        unregister = method_body(self.dimension_manager, "public static void unregisterDimension(int id)")
+        source = self.dimension_manager
+        self.assertIn("Set<Integer> dimensionMap = new HashSet<Integer>()", source)
+        self.assertNotIn("BitSet", source)
+        self.assertNotIn("dimensionMap.length()", source)
+        self.assertIn('dimMap.setIntArray("UsedIDs", usedIds)', source)
+        self.assertIn("Arrays.sort(usedIds)", source)
+        self.assertIn('compoundTag.getIntArray("UsedIDs")', source)
+        self.assertIn('compoundTag.getIntArray("DimensionArray")', source)
+        self.assertIn("long id = (long) i * Integer.SIZE + j", source)
+        self.assertIn("if ((data & (1 << j)) != 0 && id <= Integer.MAX_VALUE)", source)
+        self.assertIn("lastUsedId = 0", source)
+        unregister = method_body(source, "public static void unregisterDimension(int id)")
         self.assertNotIn("dimensionMap.remove", unregister)
 
 
