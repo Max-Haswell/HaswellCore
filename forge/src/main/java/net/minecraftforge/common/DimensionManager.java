@@ -3,12 +3,13 @@ package net.minecraftforge.common;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
+import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 
 import org.apache.logging.log4j.Level;
@@ -43,7 +44,8 @@ public class DimensionManager
     private static boolean hasInit = false;
     private static Hashtable<Integer, Integer> dimensions = new Hashtable<Integer, Integer>();
     private static ArrayList<Integer> unloadQueue = new ArrayList<Integer>();
-    private static BitSet dimensionMap = new BitSet(Long.SIZE << 4);
+    private static Set<Integer> dimensionMap = new HashSet<Integer>();
+    private static int lastUsedId = 0;
     private static ConcurrentMap<World, World> weakWorldMap = new MapMaker().weakKeys().weakValues().<World,World>makeMap();
     private static Multiset<Integer> leakedWorlds = HashMultiset.create();
 
@@ -120,7 +122,7 @@ public class DimensionManager
         dimensions.put(id, providerType);
         if (id >= 0)
         {
-            dimensionMap.set(id);
+            dimensionMap.add(id);
         }
     }
 
@@ -345,60 +347,85 @@ public class DimensionManager
      * block of free ids. Always call for each individual ID you wish to get.
      * @return the next free dimension ID
      */
-    public static int getNextFreeDimId() {
-        int next = 0;
-        while (true)
+    public static int getNextFreeDimId()
+    {
+        int next = lastUsedId;
+        while (dimensionMap.contains(next) || !checkAvailable(next))
         {
-            next = dimensionMap.nextClearBit(next);
-            if (dimensions.containsKey(next))
+            if (next == Integer.MAX_VALUE)
             {
-                dimensionMap.set(next);
+                throw new IllegalStateException("No free non-negative dimension IDs remain");
             }
-            else
-            {
-                return next;
-            }
+            next++;
         }
+        return lastUsedId = next;
+    }
+
+    private static boolean checkAvailable(int id)
+    {
+        if (dimensions.containsKey(id))
+        {
+            dimensionMap.add(id);
+            return false;
+        }
+        return true;
     }
 
     public static NBTTagCompound saveDimensionDataMap()
     {
-        int[] data = new int[(dimensionMap.length() + Integer.SIZE - 1 )/ Integer.SIZE];
-        NBTTagCompound dimMap = new NBTTagCompound();
-        for (int i = 0; i < data.length; i++)
+        int[] usedIds = new int[dimensionMap.size()];
+        int index = 0;
+        for (Integer id : dimensionMap)
         {
-            int val = 0;
-            for (int j = 0; j < Integer.SIZE; j++)
-            {
-                val |= dimensionMap.get(i * Integer.SIZE + j) ? (1 << j) : 0;
-            }
-            data[i] = val;
+            usedIds[index++] = id;
         }
-        dimMap.setIntArray("DimensionArray", data);
+        Arrays.sort(usedIds);
+
+        NBTTagCompound dimMap = new NBTTagCompound();
+        dimMap.setIntArray("UsedIDs", usedIds);
         return dimMap;
     }
 
     public static void loadDimensionDataMap(NBTTagCompound compoundTag)
     {
         dimensionMap.clear();
+        lastUsedId = 0;
         if (compoundTag == null)
         {
             for (Integer id : dimensions.keySet())
             {
                 if (id >= 0)
                 {
-                    dimensionMap.set(id);
+                    dimensionMap.add(id);
                 }
             }
         }
         else
         {
+            for (int id : compoundTag.getIntArray("UsedIDs"))
+            {
+                if (id >= 0)
+                {
+                    dimensionMap.add(id);
+                }
+            }
+
+            // Legacy Forge saves used a dense bit array. Keep reading it after migration.
             int[] intArray = compoundTag.getIntArray("DimensionArray");
             for (int i = 0; i < intArray.length; i++)
             {
+                int data = intArray[i];
+                if (data == 0)
+                {
+                    continue;
+                }
                 for (int j = 0; j < Integer.SIZE; j++)
                 {
-                    dimensionMap.set(i * Integer.SIZE + j, (intArray[i] & (1 << j)) != 0);
+                    long id = (long) i * Integer.SIZE + j;
+                    if ((data & (1 << j)) != 0 && id <= Integer.MAX_VALUE)
+                    {
+                        dimensionMap.add((int) id);
+                    }
                 }
             }
         }

@@ -9,7 +9,9 @@ import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.ChunkKeySet;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.ChunkCoordIntPair;
+import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.cauldron.CauldronHooks;
 import net.minecraftforge.cauldron.api.WeightedRandomFishable;
 import net.minecraftforge.cauldron.command.CauldronCommand;
@@ -50,6 +52,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
@@ -80,12 +83,13 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testConfigCommandPreservesSettingTypes();
         testCommandTabCompletionStopsAfterValue();
         testOreDefinitionsAreDefensiveCopies();
+        testDimensionDataMigrationAndSparseRoundTrip();
 
         if (failures > 0) {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 18 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 19 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -840,6 +844,42 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
         check("OreDictionary definitions use defensive Bukkit copies, not inventory mirrors",
                 usesBukkitCopy[0] && !usesCraftMirror[0]);
+    }
+
+    private static void testDimensionDataMigrationAndSparseRoundTrip() {
+        DimensionManager.init();
+
+        NBTTagCompound legacy = new NBTTagCompound();
+        legacy.setIntArray("DimensionArray", new int[] {(1 << 1) | (1 << 31), 1});
+        DimensionManager.loadDimensionDataMap(legacy);
+
+        NBTTagCompound migrated = DimensionManager.saveDimensionDataMap();
+        int[] migratedIds = migrated.getIntArray("UsedIDs");
+        check("legacy DimensionArray bits migrate to sorted sparse used IDs",
+                Arrays.equals(new int[] {1, 31, 32}, migratedIds));
+        check("new dimension saves no longer write the dense legacy array",
+                !migrated.hasKey("DimensionArray"));
+
+        NBTTagCompound sparse = new NBTTagCompound();
+        sparse.setIntArray("UsedIDs", new int[] {Integer.MAX_VALUE, 32, 1, 31});
+        DimensionManager.loadDimensionDataMap(sparse);
+        int[] roundTripIds = DimensionManager.saveDimensionDataMap().getIntArray("UsedIDs");
+        check("sparse dimension IDs round-trip without dense padding",
+                Arrays.equals(new int[] {1, 31, 32, Integer.MAX_VALUE}, roundTripIds));
+
+        DimensionManager.loadDimensionDataMap(legacy);
+        int allocated = DimensionManager.getNextFreeDimId();
+        check("dimension allocation still skips registered vanilla IDs", allocated != 0 && allocated != 1);
+
+        DimensionManager.loadDimensionDataMap(legacy);
+        int reservedId = DimensionManager.getNextFreeDimId();
+        DimensionManager.registerDimension(reservedId, 0);
+        DimensionManager.unregisterDimension(reservedId);
+        int[] afterUnregister = DimensionManager.saveDimensionDataMap().getIntArray("UsedIDs");
+        check("unregistered dimension IDs remain reserved",
+                Arrays.binarySearch(afterUnregister, reservedId) >= 0
+                        && DimensionManager.getNextFreeDimId() != reservedId);
+        DimensionManager.loadDimensionDataMap(null);
     }
 
     private static void testConfigCommandPreservesSettingTypes() throws Exception {

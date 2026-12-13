@@ -518,7 +518,8 @@ public class ForgeChunkManager
                 if (tickets.size() > maxTicketLength)
                 {
                     FMLLog.warning("The mod %s has too many open chunkloading tickets %d. Excess will be dropped", modId, tickets.size());
-                    tickets.subList(maxTicketLength, tickets.size()).clear();
+                    // Do not mutate the callback's list: mods may return an immutable list.
+                    tickets = tickets.subList(0, maxTicketLength);
                 }
                 ForgeChunkManager.tickets.get(world).putAll(modId, tickets);
                 loadingCallback.ticketsLoaded(ImmutableList.copyOf(tickets), world);
@@ -815,7 +816,8 @@ public class ForgeChunkManager
      */
     public static ImmutableSetMultimap<ChunkCoordIntPair, Ticket> getPersistentChunksFor(World world)
     {
-        return forcedChunks.containsKey(world) ? forcedChunks.get(world) : ImmutableSetMultimap.<ChunkCoordIntPair,Ticket>of();
+        ImmutableSetMultimap<ChunkCoordIntPair, Ticket> persistentChunks = forcedChunks.get(world);
+        return persistentChunks != null ? persistentChunks : ImmutableSetMultimap.<ChunkCoordIntPair,Ticket>of();
     }
 
     static void saveWorld(World world)

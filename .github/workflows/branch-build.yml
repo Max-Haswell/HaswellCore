@@ -67,6 +67,9 @@ jobs:
     - name: Test Forge server Scala runtime dependencies
       run: python3 -m unittest discover -s scripts -p 'test_scala_runtime_dependencies.py'
 
+    - name: Test Forge chunk-loading regressions
+      run: python3 -m unittest discover -s scripts -p 'test_forge_chunk_loading_regressions.py' -v
+
     - name: Compute build version
       id: version
       run: |

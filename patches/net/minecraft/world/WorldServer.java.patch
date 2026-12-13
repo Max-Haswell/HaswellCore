@@ -693,7 +693,7 @@
              MinecraftForge.EVENT_BUS.post(new WorldEvent.Save(this));
              ArrayList arraylist = Lists.newArrayList(this.theChunkProviderServer.func_152380_a());
              Iterator iterator = arraylist.iterator();
-@@ -876,6 +615,20 @@
+@@ -876,6 +615,26 @@
  
      public boolean addWeatherEffect(Entity p_72942_1_)
      {
@@ -709,6 +709,12 @@
 +                return false;
 +            }
 +            // CraftBukkit end
++
++            // Lightning bolts use addWeatherEffect instead of the normal entity-spawn path.
++            if (MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.EntityJoinWorldEvent(p_72942_1_, this)))
++            {
++                return false;
++            }
 +        }
 +        // Cauldron end
          if (super.addWeatherEffect(p_72942_1_))
