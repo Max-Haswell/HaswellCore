@@ -362,6 +362,7 @@ public class ConsoleLangSelfTest {
         check("unset language remains English",
             "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]",
             "[13:14:21] [INFO] [Max_Haswell: Given [Blaster] * 1 to Max_Haswell]");
+        checkForgeConfigCommentLocalization();
 
         cleanupLocalizationFixtures();
         if (failures > 0) {
@@ -369,6 +370,23 @@ public class ConsoleLangSelfTest {
             System.exit(1);
         }
         System.out.println("ConsoleLangSelfTest: all " + cases + " cases passed");
+    }
+
+    private static void checkForgeConfigCommentLocalization() {
+        String english = "Unloaded chunks can first be kept in a dormant cache for quicker\n"
+            + "loading times. Specify the size (in chunks) of that cache here";
+        String russian = "Выгруженные чанки могут временно храниться в кэше, чтобы ускорить повторную загрузку.\n"
+            + "Укажите здесь размер кэша в чанках.";
+
+        System.setProperty("haswellcore.language", "ru");
+        checkExact("Forge config comments use Russian when explicitly requested",
+            HaswellCoreLang.translateComment(english), russian);
+        System.setProperty("haswellcore.language", "en");
+        checkExact("Forge config comments stay English for explicit en",
+            HaswellCoreLang.translateComment(english), english);
+        System.clearProperty("haswellcore.language");
+        checkExact("Forge config comments default to English when unset",
+            HaswellCoreLang.translateComment(english), english);
     }
 
     private static void prepareLocalizationFixtures() {

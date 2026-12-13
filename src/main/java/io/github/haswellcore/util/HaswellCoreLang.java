@@ -30,8 +30,8 @@ import cpw.mods.fml.common.registry.LanguageRegistry;
  *
  * <p>Two catalogs live under {@code assets/haswellcore/lang/} inside the server jar:
  * {@code ru_RU.properties} / {@code en_US.properties} (console line rules) and
- * {@code comments.properties} (English -> Russian descriptions for HaswellCore.yml
- * parameters), plus {@code achievement-titles-ru.properties} and
+ * {@code comments.properties} (English -> Russian descriptions for HaswellCore and Forge
+ * configuration comments), plus {@code achievement-titles-ru.properties} and
  * {@code item-names-ru.properties} for console-only name translations. Every catalog can be
  * overridden or extended from the directory
  * {@code haswellcore-lang/} next to the server jar (or {@code -Dhaswellcore.console.langdir=...}),

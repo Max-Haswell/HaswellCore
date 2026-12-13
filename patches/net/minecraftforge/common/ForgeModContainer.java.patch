@@ -38,7 +38,7 @@
 -        propOrder.add(prop.getName());
  
          prop = config.get(Configuration.CATEGORY_GENERAL, "clumpingThreshold", 64,
-                 "Controls the number threshold at which Packet51 is preferred over Packet52, default and minimum 64, maximum 1024", 64, 1024);
+                 HaswellCoreLang.translateComment("Controls the number threshold at which Packet51 is preferred over Packet52, default and minimum 64, maximum 1024"), 64, 1024);
 @@ -278,10 +280,6 @@
          ForgeChunkManager.captureConfig(evt.getModConfigurationDirectory());
          FMLCommonHandler.instance().bus().register(this);

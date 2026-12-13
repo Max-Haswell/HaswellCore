@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import io.github.haswellcore.util.HaswellCoreLang;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
@@ -143,7 +144,7 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
         propOrder.add(prop.getName());
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "clumpingThreshold", 64,
-                "Controls the number threshold at which Packet51 is preferred over Packet52, default and minimum 64, maximum 1024", 64, 1024);
+                HaswellCoreLang.translateComment("Controls the number threshold at which Packet51 is preferred over Packet52, default and minimum 64, maximum 1024"), 64, 1024);
         prop.setLanguageKey("forge.configgui.clumpingThreshold").setRequiresWorldRestart(true);
         clumpingThreshold = prop.getInt(64);
         if (clumpingThreshold > 1024 || clumpingThreshold < 64)
@@ -154,13 +155,13 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
         propOrder.add(prop.getName());
 
         prop = config.get(CATEGORY_GENERAL, "sortRecipies", true);
-        prop.comment = "Set to true to enable the post initialization sorting of crafting recipes using Forge's sorter. May cause desyncing on conflicting recipies. MUST RESTART MINECRAFT IF CHANGED FROM THE CONFIG GUI.";
+        prop.comment = HaswellCoreLang.translateComment("Set to true to enable the post initialization sorting of crafting recipes using Forge's sorter. May cause desyncing on conflicting recipies. MUST RESTART MINECRAFT IF CHANGED FROM THE CONFIG GUI.");
         prop.setLanguageKey("forge.configgui.sortRecipies").setRequiresMcRestart(true);
         shouldSortRecipies = prop.getBoolean(shouldSortRecipies);
         propOrder.add(prop.getName());
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "removeErroringEntities", false);
-        prop.comment = "Set this to true to remove any Entity that throws an error in its update method instead of closing the server and reporting a crash log. BE WARNED THIS COULD SCREW UP EVERYTHING USE SPARINGLY WE ARE NOT RESPONSIBLE FOR DAMAGES.";
+        prop.comment = HaswellCoreLang.translateComment("Set this to true to remove any Entity that throws an error in its update method instead of closing the server and reporting a crash log. BE WARNED THIS COULD SCREW UP EVERYTHING USE SPARINGLY WE ARE NOT RESPONSIBLE FOR DAMAGES.");
         prop.setLanguageKey("forge.configgui.removeErroringEntities").setRequiresWorldRestart(true);
         removeErroringEntities = prop.getBoolean(false);
         propOrder.add(prop.getName());
@@ -171,7 +172,7 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
         }
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "removeErroringTileEntities", false);
-        prop.comment = "Set this to true to remove any TileEntity that throws an error in its update method instead of closing the server and reporting a crash log. BE WARNED THIS COULD SCREW UP EVERYTHING USE SPARINGLY WE ARE NOT RESPONSIBLE FOR DAMAGES.";
+        prop.comment = HaswellCoreLang.translateComment("Set this to true to remove any TileEntity that throws an error in its update method instead of closing the server and reporting a crash log. BE WARNED THIS COULD SCREW UP EVERYTHING USE SPARINGLY WE ARE NOT RESPONSIBLE FOR DAMAGES.");
         prop.setLanguageKey("forge.configgui.removeErroringTileEntities").setRequiresWorldRestart(true);
         removeErroringTileEntities = prop.getBoolean(false);
         propOrder.add(prop.getName());
@@ -186,48 +187,46 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
         //disableStitchedFileSaving = prop.getBoolean(true);
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "fullBoundingBoxLadders", false);
-        prop.comment = "Set this to true to check the entire entity's collision bounding box for ladders instead of just the block they are in. Causes noticable differences in mechanics so default is vanilla behavior. Default: false";
+        prop.comment = HaswellCoreLang.translateComment("Set this to true to check the entire entity's collision bounding box for ladders instead of just the block they are in. Causes noticable differences in mechanics so default is vanilla behavior. Default: false");
         prop.setLanguageKey("forge.configgui.fullBoundingBoxLadders").setRequiresWorldRestart(true);
         fullBoundingBoxLadders = prop.getBoolean(false);
         propOrder.add(prop.getName());
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "biomeSkyBlendRange", new int[] { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34 });
-        prop.comment = "Control the range of sky blending for colored skies in biomes.";
+        prop.comment = HaswellCoreLang.translateComment("Control the range of sky blending for colored skies in biomes.");
         prop.setLanguageKey("forge.configgui.biomeSkyBlendRange");
         blendRanges = prop.getIntList();
         propOrder.add(prop.getName());
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "zombieBaseSummonChance", 0.1,
-                "Base zombie summoning spawn chance. Allows changing the bonus zombie summoning mechanic.", 0.0D, 1.0D);
+                HaswellCoreLang.translateComment("Base zombie summoning spawn chance. Allows changing the bonus zombie summoning mechanic."), 0.0D, 1.0D);
         prop.setLanguageKey("forge.configgui.zombieBaseSummonChance").setRequiresWorldRestart(true);
         zombieSummonBaseChance = prop.getDouble(0.1);
         propOrder.add(prop.getName());
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "zombieBabyChance", 0.05,
-                "Chance that a zombie (or subclass) is a baby. Allows changing the zombie spawning mechanic.", 0.0D, 1.0D);
+                HaswellCoreLang.translateComment("Chance that a zombie (or subclass) is a baby. Allows changing the zombie spawning mechanic."), 0.0D, 1.0D);
         prop.setLanguageKey("forge.configgui.zombieBabyChance").setRequiresWorldRestart(true);
         zombieBabyChance = (float) prop.getDouble(0.05);
         propOrder.add(prop.getName());
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "defaultSpawnFuzz", 20,
-            "The spawn fuzz when a player respawns in the world, this is controlable by WorldType, this config option is for the default overworld.",
+            HaswellCoreLang.translateComment("The spawn fuzz when a player respawns in the world, this is controlable by WorldType, this config option is for the default overworld."),
             1, Integer.MAX_VALUE);
         prop.setLanguageKey("forge.configgui.spawnfuzz").setRequiresWorldRestart(false);
         defaultSpawnFuzz = prop.getInt(20);
         propOrder.add(prop.getName());
 
         prop = config.get(Configuration.CATEGORY_GENERAL, "spawnHasFuzz", Boolean.TRUE,
-                "If the overworld has ANY spawn fuzz at all. If not, the spawn will always be the exact same location.");
+                HaswellCoreLang.translateComment("If the overworld has ANY spawn fuzz at all. If not, the spawn will always be the exact same location."));
         prop.setLanguageKey("forge.configgui.hasspawnfuzz").setRequiresWorldRestart(false);
         defaultHasSpawnFuzz = prop.getBoolean(Boolean.TRUE);
         propOrder.add(prop.getName());
 
         config.setCategoryPropertyOrder(CATEGORY_GENERAL, propOrder);
 
-        if (config.hasChanged())
-        {
-            config.save();
-        }
+        // The comments follow haswellcore.language, so rewrite them even when values are unchanged.
+        config.save();
     }
 
     /**

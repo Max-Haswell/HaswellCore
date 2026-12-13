@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import io.github.haswellcore.util.HaswellCoreLang;
 import org.apache.logging.log4j.Level;
 
 import com.google.common.cache.Cache;
@@ -958,41 +959,41 @@ public class ForgeChunkManager
         // Property order lists are defined per-ConfigCategory.
         List<String> propOrder = new ArrayList<String>();
 
-        config.setCategoryComment("defaults", "Default configuration for forge chunk loading control")
+        config.setCategoryComment("defaults", HaswellCoreLang.translateComment("Default configuration for forge chunk loading control"))
                 .setCategoryRequiresWorldRestart("defaults", true);
 
         Property temp = config.get("defaults", "enabled", true);
-        temp.comment = "Are mod overrides enabled?";
+        temp.comment = HaswellCoreLang.translateComment("Are mod overrides enabled?");
         temp.setLanguageKey("forge.configgui.enableModOverrides");
         overridesEnabled = temp.getBoolean(true);
         propOrder.add("enabled");
 
         temp = config.get("defaults", "maximumChunksPerTicket", 25);
-        temp.comment = "The default maximum number of chunks a mod can force, per ticket, \n" +
-                    "for a mod without an override. This is the maximum number of chunks a single ticket can force.";
+        temp.comment = HaswellCoreLang.translateComment("The default maximum number of chunks a mod can force, per ticket, \n" +
+                    "for a mod without an override. This is the maximum number of chunks a single ticket can force.");
         temp.setLanguageKey("forge.configgui.maximumChunksPerTicket");
         temp.setMinValue(0);
         defaultMaxChunks = temp.getInt(25);
         propOrder.add("maximumChunksPerTicket");
 
         temp = config.get("defaults", "maximumTicketCount", 200);
-        temp.comment = "The default maximum ticket count for a mod which does not have an override\n" +
-                    "in this file. This is the number of chunk loading requests a mod is allowed to make.";
+        temp.comment = HaswellCoreLang.translateComment("The default maximum ticket count for a mod which does not have an override\n" +
+                    "in this file. This is the number of chunk loading requests a mod is allowed to make.");
         temp.setLanguageKey("forge.configgui.maximumTicketCount");
         temp.setMinValue(0);
         defaultMaxCount = temp.getInt(200);
         propOrder.add("maximumTicketCount");
 
         temp = config.get("defaults", "playerTicketCount", 500);
-        temp.comment = "The number of tickets a player can be assigned instead of a mod. This is shared across all mods and it is up to the mods to use it.";
+        temp.comment = HaswellCoreLang.translateComment("The number of tickets a player can be assigned instead of a mod. This is shared across all mods and it is up to the mods to use it.");
         temp.setLanguageKey("forge.configgui.playerTicketCount");
         temp.setMinValue(0);
         playerTicketLength = temp.getInt(500);
         propOrder.add("playerTicketCount");
 
         temp = config.get("defaults", "dormantChunkCacheSize", 0);
-        temp.comment = "Unloaded chunks can first be kept in a dormant cache for quicker\n" +
-                    "loading times. Specify the size (in chunks) of that cache here";
+        temp.comment = HaswellCoreLang.translateComment("Unloaded chunks can first be kept in a dormant cache for quicker\n" +
+                    "loading times. Specify the size (in chunks) of that cache here");
         temp.setLanguageKey("forge.configgui.dormantChunkCacheSize");
         temp.setMinValue(0);
         dormantChunkCacheSize = temp.getInt(0);
@@ -1001,15 +1002,15 @@ public class ForgeChunkManager
 
         config.setCategoryPropertyOrder("defaults", propOrder);
 
-        config.addCustomCategoryComment("Forge", "Sample mod specific control section.\n" +
+        config.addCustomCategoryComment("Forge", HaswellCoreLang.translateComment("Sample mod specific control section.\n" +
                 "Copy this section and rename the with the modid for the mod you wish to override.\n" +
                 "A value of zero in either entry effectively disables any chunkloading capabilities\n" +
-                "for that mod");
+                "for that mod"));
 
         temp = config.get("Forge", "maximumTicketCount", 200);
-        temp.comment = "Maximum ticket count for the mod. Zero disables chunkloading capabilities.";
+        temp.comment = HaswellCoreLang.translateComment("Maximum ticket count for the mod. Zero disables chunkloading capabilities.");
         temp = config.get("Forge", "maximumChunksPerTicket", 25);
-        temp.comment = "Maximum chunks per ticket for the mod.";
+        temp.comment = HaswellCoreLang.translateComment("Maximum chunks per ticket for the mod.");
         for (String mod : config.getCategoryNames())
         {
             if (mod.equals("Forge") || mod.equals("defaults"))
@@ -1020,10 +1021,8 @@ public class ForgeChunkManager
             config.get(mod, "maximumChunksPerTicket", 25).setLanguageKey("forge.configgui.maximumChunksPerTicket").setMinValue(0);
         }
 
-        if (config.hasChanged())
-        {
-            config.save();
-        }
+        // Comments follow haswellcore.language, so refresh them even when values are unchanged.
+        config.save();
     }
 
     public static Configuration getConfig()

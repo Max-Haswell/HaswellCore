@@ -9,6 +9,8 @@
 | `HaswellCore.yml` | `io.github.haswellcore.util.config` | главный конфиг: настройки HaswellCore и перенесённые legacy-ключи |
 | `inject.properties` | бутстрап | свойства `-D` до старта JVM-ядра: `haswellcore.*` (язык, целостность библиотек, репозитории). Создаётся при первом запуске **с закомментированным шаблоном** всех ключей и никогда не перезаписывается |
 | `server.properties` | vanilla | ванильные настройки сервера |
+| `config/forge.cfg` | Forge | общие настройки Forge; комментарии переключаются на русский через `-Dhaswellcore.language=ru` |
+| `config/forgeChunkLoading.cfg` | Forge | лимиты chunkloading и кэш выгруженных чанков; комментарии переключаются тем же флагом без изменения значений |
 | `eula.txt` | vanilla | acceptance EULA |
 
 ## Легаси-файлы (сохраняются для совместимости и fallback)
@@ -88,7 +90,7 @@ StarayaNova=Novaya
 
 | ключ | значения | смысл |
 |---|---|---|
-| `haswellcore.language` | `ru` / `en` | язык консоли и комментариев `HaswellCore.yml` |
+| `haswellcore.language` | `ru` / `en` | язык консоли и комментариев конфигов HaswellCore/Forge; по умолчанию английский |
 | `haswellcore.libraryIntegrity` | `strict` (default) / `warn` | `strict` останавливает запуск при несовпадении контрольной суммы; `warn` оставляет изменённую библиотеку и обновляет `.md5` (например, после патча ServerWrapper). Библиотеки не скачиваются автоматически. |
 | `haswellcore.console.langdir` | путь | папка внешних словарей (default `haswellcore-lang/`) |
 | `haswellcore.skipLibraryVerification` | `true` | пропустить проверку целостности библиотек (не устанавливает отсутствующие файлы) |

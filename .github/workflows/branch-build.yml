@@ -40,6 +40,9 @@ jobs:
     - name: Test config reference generator
       run: python3 -m unittest discover -s scripts -p 'test_generate_config_reference.py'
 
+    - name: Test Forge config comment localization
+      run: python3 -m unittest discover -s scripts -p 'test_forge_config_localization.py' -v
+
     - name: Test release change table renderer
       run: python3 -m unittest discover -s scripts -p 'test_generate_release_changelog.py'
 
@@ -586,12 +589,22 @@ jobs:
         jar = Path(sys.argv[1])
         Path(sys.argv[2]).write_text(hashlib.md5(jar.read_bytes()).hexdigest(), encoding="ascii")
         PY
-        # Seed an old Forge config; the smoke test below verifies startup removes the obsolete key.
+        # Seed existing Forge configs with admin-selected values. The first boot (no language
+        # property) must keep English comments; the RU smoke below reuses these files to test
+        # a language switch on the next start without resetting any values.
         mkdir -p config
         cat > config/forge.cfg <<'EOF'
         # Configuration file
         general {
             B:disableVersionCheck=false
+            B:sortRecipies=false
+            I:clumpingThreshold=128
+        }
+        EOF
+        cat > config/forgeChunkLoading.cfg <<'EOF'
+        # Configuration file
+        defaults {
+            I:dormantChunkCacheSize=17
         }
         EOF
         echo "eula=true" > eula.txt
@@ -626,6 +639,26 @@ jobs:
             echo "::error::vanilla baseline smoke: obsolete disableVersionCheck entry remains in config/forge.cfg"
             exit 1
           fi
+          if [ ! -f config/forgeChunkLoading.cfg ]; then
+            echo "::error::vanilla baseline smoke: Forge did not create config/forgeChunkLoading.cfg"
+            exit 1
+          fi
+          if ! grep -Fq '# Controls the number threshold at which Packet51 is preferred over Packet52, default and minimum 64, maximum 1024' config/forge.cfg; then
+            echo "::error::Forge config localization: unset language did not keep forge.cfg comments in English"
+            exit 1
+          fi
+          if ! grep -Fq '# Default configuration for forge chunk loading control' config/forgeChunkLoading.cfg || \
+             ! grep -Fq '# Unloaded chunks can first be kept in a dormant cache for quicker' config/forgeChunkLoading.cfg; then
+            echo "::error::Forge config localization: unset language did not keep forgeChunkLoading.cfg comments in English"
+            exit 1
+          fi
+          if ! grep -Fq 'I:clumpingThreshold=128' config/forge.cfg || \
+             ! grep -Fq 'B:sortRecipies=false' config/forge.cfg || \
+             ! grep -Fq 'I:dormantChunkCacheSize=17' config/forgeChunkLoading.cfg; then
+            echo "::error::Forge config localization: English startup changed an existing admin value"
+            exit 1
+          fi
+          echo "FORGE CONFIG COMMENTS OK: unset language kept English; existing settings values were preserved"
           echo "FORGE VERSION CHECK REMOVAL OK: the legacy option was removed from an existing forge.cfg"
           echo "SMOKE OK (vanilla AuthLib baseline): the server reached Done without runtime downloads; the published Gravit archive is checked separately"
         else
@@ -663,6 +696,11 @@ jobs:
         fi
         rm -rf /tmp/smoke-ru && mkdir -p /tmp/smoke-ru && cd /tmp/smoke-ru
         cp "$jar" ./server.jar
+        if [ ! -d /tmp/smoke/config ]; then
+          echo "::error::RU smoke: English boot did not leave Forge configs to switch to Russian"
+          exit 1
+        fi
+        cp -r /tmp/smoke/config ./config
         echo "eula=true" > eula.txt
         # Reuse the libraries extracted from HaswellCore-libraries.zip in the English
         # smoke test; this boot also stays fully offline.
@@ -749,6 +787,26 @@ jobs:
         if grep -q 'appenders:' boot-ru.log; then
           echo "::error::RU smoke: appender inventory leaked to the console - it must stay file-only"
           fail=1
+        fi
+        if [ ! -f config/forge.cfg ] || [ ! -f config/forgeChunkLoading.cfg ]; then
+          echo "::error::RU smoke: existing Forge config files were not retained"
+          fail=1
+        else
+          if ! grep -Fq '# Задаёт порог количества, при котором Packet51 предпочтительнее Packet52. По умолчанию и минимум — 64, максимум — 1024.' config/forge.cfg; then
+            echo "::error::RU smoke: existing forge.cfg comments did not switch to Russian"
+            fail=1
+          fi
+          if ! grep -Fq '# Настройки по умолчанию для управления принудительной загрузкой чанков Forge.' config/forgeChunkLoading.cfg || \
+             ! grep -Fq '# Выгруженные чанки могут временно храниться в кэше, чтобы ускорить повторную загрузку.' config/forgeChunkLoading.cfg; then
+            echo "::error::RU smoke: existing forgeChunkLoading.cfg comments did not switch to Russian"
+            fail=1
+          fi
+          if ! grep -Fq 'I:clumpingThreshold=128' config/forge.cfg || \
+             ! grep -Fq 'B:sortRecipies=false' config/forge.cfg || \
+             ! grep -Fq 'I:dormantChunkCacheSize=17' config/forgeChunkLoading.cfg; then
+            echo "::error::RU smoke: switching comment language changed an admin-selected value"
+            fail=1
+          fi
         fi
         if [ "$fail" = 1 ]; then
           pack() { tr '\n' '|' | cut -c1-3000; }
@@ -947,11 +1005,13 @@ jobs:
 
           java -Dfile.encoding=UTF-8 -Dhaswellcore.language=ru -jar HaswellCore-1.7.10-v${{ needs.build.outputs.version }}.jar nogui
 
-          Консоль переключается сразу же. Описания конфигов (HaswellCore.yml, bukkit.yml,
-          commands.yml, spigot.yml) пишутся по-русски только при ПЕРВОЙ генерации файла:
-          для уже существующего конфига удалите его (или отложите в сторону) и перезапустите
-          сервер - ядро создаст новый с русскими комментариями. Правки существующего файла
-          администратор всегда сохраняет: ядро их никогда не перезаписывает.
+          Консоль переключается сразу же. Комментарии `forge.cfg` и `forgeChunkLoading.cfg`
+          обновляются на каждом старте: при `ru` они русские, при `en` или отсутствии свойства —
+          английские. При смене языка эти файлы удалять не нужно, значения настроек сохраняются.
+          Комментарии в `HaswellCore.yml`, `bukkit.yml`, `commands.yml` и `spigot.yml`
+          записываются по-русски только при первой генерации: для существующего файла удалите
+          его (или отложите в сторону) и перезапустите сервер. Правки существующих файлов
+          администратор всегда сохраняет — ядро их не перезаписывает.
 
           ---
 
