@@ -21,6 +21,9 @@ jobs:
     - name: Check patch files
       run: python3 scripts/check-patches.py patches
 
+    - name: Test patch lifecycle regressions
+      run: python3 -m unittest discover -s scripts -p 'test_patch_lifecycle_regressions.py' -v
+
     - name: Test release change table renderer
       run: python3 -m unittest discover -s scripts -p 'test_generate_release_changelog.py'
 

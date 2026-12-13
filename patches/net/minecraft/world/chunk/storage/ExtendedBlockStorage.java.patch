@@ -38,16 +38,11 @@
      public Block getBlockByExtId(int p_150819_1_, int p_150819_2_, int p_150819_3_)
      {
          int l = this.blockLSBArray[p_150819_2_ << 8 | p_150819_3_ << 4 | p_150819_1_] & 255;
-@@ -39,7 +63,12 @@
+@@ -39,7 +63,7 @@
          {
              l |= this.blockMSBArray.get(p_150819_1_, p_150819_2_, p_150819_3_) << 8;
          }
-+        
-+        // Thermos instant delete block IDs which are banned
-+        //TODO-Cucible: This create a bunch of ghost blocks for the client until it's replaced with another block
-+        if (HaswellCoreConfigs.configs.cauldron_protection_instantRemoval.contains(l)) return Blocks.air;
  
-+        
          return Block.getBlockById(l);
      }
  
@@ -56,6 +51,10 @@
      public void removeInvalidBlocks()
      {
 +        // CraftBukkit start - Optimize for speed
++        // Remove banned IDs here while the section is being validated, not during
++        // getBlockByExtId reads; clearing the backing arrays prevents ghost blocks
++        // and keeps the section reference counts accurate.
++        java.util.List<Integer> instantRemovalIds = HaswellCoreConfigs.configs.cauldron_protection_instantRemoval;
 +        byte[] blkIds = this.blockLSBArray;
 +        int cntNonEmpty = 0;
 +        int cntTicking = 0;
@@ -68,7 +67,9 @@
 +
 +                if (l > 0)
 +                {
-+                    if (Block.getBlockById(l) == null)
++                    Block block = Block.getBlockById(l);
++
++                    if (block == null || instantRemovalIds.contains(l))
 +                    {
 +                        blkIds[off] = 0;
 +                    }
@@ -76,7 +77,7 @@
 +                    {
 +                        ++cntNonEmpty;
 +
-+                        if (Block.getBlockById(l).getTickRandomly())
++                        if (block.getTickRandomly())
 +                        {
 +                            ++cntTicking;
 +                        }
@@ -96,7 +97,9 @@
 +
 +                if (l > 0)
 +                {
-+                    if (Block.getBlockById(l) == null)
++                    Block block = Block.getBlockById(l);
++
++                    if (block == null || instantRemovalIds.contains(l))
 +                    {
 +                        blkIds[off] = 0;
 +                        ext[off2] &= 0xF0;
@@ -105,7 +108,7 @@
 +                    {
 +                        ++cntNonEmpty;
 +
-+                        if (Block.getBlockById(l).getTickRandomly())
++                        if (block.getTickRandomly())
 +                        {
 +                            ++cntTicking;
 +                        }
@@ -117,7 +120,9 @@
 +
 +                if (l > 0)
 +                {
-+                    if (Block.getBlockById(l) == null)
++                    Block block = Block.getBlockById(l);
++
++                    if (block == null || instantRemovalIds.contains(l))
 +                    {
 +                        blkIds[off] = 0;
 +                        ext[off2] &= 0x0F;
@@ -126,7 +131,7 @@
 +                    {
 +                        ++cntNonEmpty;
 +
-+                        if (Block.getBlockById(l).getTickRandomly())
++                        if (block.getTickRandomly())
 +                        {
 +                            ++cntTicking;
 +                        }

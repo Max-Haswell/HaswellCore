@@ -999,14 +999,21 @@
  
              if (entity.ridingEntity != null)
              {
-@@ -1884,7 +2440,10 @@
+@@ -1884,7 +2440,16 @@
              {
                  try
                  {
 +                    ++TimingHistory.entityTicks; // Paper //TODO HaswellCore: Is this the right place? I think so
 +                    MinecraftTimings.tickEntityTimer.startTiming(); // Spigot
-                     this.updateEntity(entity);
-+                    MinecraftTimings.tickEntityTimer.stopTiming(); // Spigot
++                    try
++                    {
+-                    this.updateEntity(entity);
++                        this.updateEntity(entity);
++                    }
++                    finally
++                    {
++                        MinecraftTimings.tickEntityTimer.stopTiming(); // Spigot
++                    }
                  }
                  catch (Throwable throwable1)
                  {

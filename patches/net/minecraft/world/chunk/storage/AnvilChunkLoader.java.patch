@@ -1,14 +1,16 @@
 --- ../src-base/minecraft/net/minecraft/world/chunk/storage/AnvilChunkLoader.java
 +++ ../src-work/minecraft/net/minecraft/world/chunk/storage/AnvilChunkLoader.java
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,9 @@
  import java.io.File;
  import java.io.IOException;
  import java.util.ArrayList;
 +import java.util.Collection;
  import java.util.HashSet;
  import java.util.Iterator;
++import java.util.LinkedList;
  import java.util.List;
-@@ -26,6 +27,7 @@
++import java.util.ListIterator;
+@@ -26,6 +29,7 @@
  import net.minecraft.world.storage.IThreadedFileIO;
  import net.minecraft.world.storage.ThreadedFileIOBase;
  import net.minecraftforge.common.MinecraftForge;
@@ -16,7 +18,7 @@
  import net.minecraftforge.event.world.ChunkDataEvent;
  
  import org.apache.logging.log4j.Level;
-@@ -33,6 +35,11 @@
+@@ -33,6 +37,11 @@
  import org.apache.logging.log4j.Logger;
  
  import cpw.mods.fml.common.FMLLog;
@@ -28,7 +30,9 @@
  
  public class AnvilChunkLoader implements IChunkLoader, IThreadedFileIO
  {
-@@ -41,6 +48,7 @@
+@@ -40,7 +49,8 @@
+-    private List chunksToRemove = new ArrayList();
++    private LinkedList chunksToRemove = new LinkedList();
      private Set pendingAnvilChunksCoordinates = new HashSet();
      private Object syncLockObject = new Object();
      public final File chunkSaveLocation;
@@ -36,7 +40,7 @@
      private static final String __OBFID = "CL_00000384";
  
      public AnvilChunkLoader(File p_i2003_1_)
-@@ -68,18 +76,22 @@
+@@ -68,18 +78,22 @@
              }
          }
  
@@ -60,7 +64,7 @@
              return chunk;
          }
  
-@@ -156,8 +168,8 @@
+@@ -156,8 +170,8 @@
              if (!chunk.isAtLocation(p_75822_2_, p_75822_3_))
              {
                  logger.error("Chunk file at " + p_75822_2_ + "," + p_75822_3_ + " is in the wrong location; relocating. (Expected " + p_75822_2_ + ", " + p_75822_3_ + ", got " + chunk.xPosition + ", " + chunk.zPosition + ")");
@@ -71,7 +75,7 @@
                  // Have to move tile entities since we don't load them at this stage
                  NBTTagList tileEntities = p_75822_4_.getCompoundTag("Level").getTagList("TileEntities", 10);
  
-@@ -187,8 +199,18 @@
+@@ -187,8 +201,18 @@
  
      public void saveChunk(World p_75816_1_, Chunk p_75816_2_) throws MinecraftException, IOException
      {
@@ -91,7 +95,28 @@
          try
          {
              NBTTagCompound nbttagcompound = new NBTTagCompound();
-@@ -230,7 +252,7 @@
+@@ -214,15 +238,16 @@
+             if (this.pendingAnvilChunksCoordinates.contains(p_75819_1_))
+             {
+-                for (int i = 0; i < this.chunksToRemove.size(); ++i)
++                ListIterator iterator = this.chunksToRemove.listIterator();
++                while (iterator.hasNext())
+                 {
+-                    if (((AnvilChunkLoader.PendingChunk)this.chunksToRemove.get(i)).chunkCoordinate.equals(p_75819_1_))
++                    if (((AnvilChunkLoader.PendingChunk)iterator.next()).chunkCoordinate.equals(p_75819_1_))
+                     {
+-                        this.chunksToRemove.set(i, new AnvilChunkLoader.PendingChunk(p_75819_1_, p_75819_2_));
++                        iterator.set(new AnvilChunkLoader.PendingChunk(p_75819_1_, p_75819_2_));
+                         return;
+                     }
+                 }
+             }
+-
++
+             this.chunksToRemove.add(new AnvilChunkLoader.PendingChunk(p_75819_1_, p_75819_2_));
+             this.pendingAnvilChunksCoordinates.add(p_75819_1_);
+             ThreadedFileIOBase.threadedIOInstance.queueIO(this);
+@@ -230,7 +255,7 @@
  
      public boolean writeNextIO()
      {
@@ -100,13 +125,13 @@
          Object object = this.syncLockObject;
  
          synchronized (this.syncLockObject)
-@@ -240,15 +262,15 @@
+@@ -240,15 +265,15 @@
                  return false;
              }
  
 -            pendingchunk = (AnvilChunkLoader.PendingChunk)this.chunksToRemove.remove(0);
 -            this.pendingAnvilChunksCoordinates.remove(pendingchunk.chunkCoordinate);
-+            pendingchunktosave = (PendingChunk) this.chunksToRemove.remove(0);
++            pendingchunktosave = (PendingChunk) this.chunksToRemove.removeFirst();
 +            this.pendingAnvilChunksCoordinates.remove(pendingchunktosave.chunkCoordinate);
          }
  
@@ -120,7 +145,7 @@
              }
              catch (Exception exception)
              {
-@@ -259,7 +281,7 @@
+@@ -259,7 +284,7 @@
          return true;
      }
  
@@ -129,7 +154,7 @@
      {
          DataOutputStream dataoutputstream = RegionFileCache.getChunkOutputStream(this.chunkSaveLocation, p_75821_1_.chunkCoordinate.chunkXPos, p_75821_1_.chunkCoordinate.chunkZPos);
          CompressedStreamTools.write(p_75821_1_.nbtTags, dataoutputstream);
-@@ -307,19 +329,19 @@
+@@ -307,19 +332,19 @@
  
                  if (extendedblockstorage.getBlockMSBArray() != null)
                  {
@@ -338,7 +363,7 @@
          if (p_75823_2_.hasKey("TileTicks", 9))
          {
              NBTTagList nbttaglist3 = p_75823_2_.getTagList("TileTicks", 10);
-@@ -515,6 +599,33 @@
+@@ -515,6 +602,33 @@
                  }
              }
          }
