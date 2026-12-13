@@ -448,6 +448,26 @@ jobs:
         fi
         cat "$testdir/output.log"
 
+    - name: DimensionManager sparse save migration self-test
+      run: |
+        jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        libs_zip="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        server_jar="$GITHUB_WORKSPACE/build/tmp/ci-smoke/vanilla-server-1.7.10.jar"
+        if [ -z "$jar" ] || [ ! -f "$libs_zip" ] || [ ! -f "$server_jar" ]; then
+          echo "::error::DimensionManager migration self-test: server jar, libraries archive, or vanilla server classpath is missing"
+          exit 1
+        fi
+        libdir=/tmp/dimension-manager-migration-libs
+        testdir=/tmp/dimension-manager-migration-test
+        rm -rf "$libdir" "$testdir" && mkdir -p "$libdir" "$testdir"
+        unzip -q "$libs_zip" -d "$libdir"
+        libcp=$(find "$libdir/libraries" -type f -name '*.jar' -print | paste -sd: -)
+        # Use the obfuscated vanilla class graph paired with the reobfuscated distribution;
+        # the broader core self-test intentionally uses the MCP-mapped Cauldron test jar.
+        classpath="$jar:$server_jar${libcp:+:$libcp}"
+        javac -encoding UTF-8 -cp "$classpath" -d "$testdir" scripts/DimensionManagerMigrationSelfTest.java
+        java -cp "$testdir:$classpath" DimensionManagerMigrationSelfTest
+
     - name: WorldChangeHolder capture cleanup self-test
       run: |
         jar=$(find "$GITHUB_WORKSPACE"/build/distributions -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
