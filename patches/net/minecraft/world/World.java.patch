@@ -980,7 +980,7 @@
              try
              {
                  ++entity.ticksExisted;
-@@ -1862,10 +2413,15 @@
+@@ -1862,10 +2413,14 @@
  
          this.unloadedEntityList.clear();
          this.theProfiler.endStartSection("regular");
@@ -990,7 +990,6 @@
 -        for (i = 0; i < this.loadedEntityList.size(); ++i)
 -        {
 -            entity = (Entity)this.loadedEntityList.get(i);
-+        TimingHistory.entityTicks += this.loadedEntityList.size(); // Paper
 +        int entitiesThisCycle = 0;
 +        if (tickPosition < 0) tickPosition = 0;
 +        for (entityLimiter.initTick(); entitiesThisCycle < loadedEntityList.size() && (entitiesThisCycle % 10 == 0 || entityLimiter.shouldContinue()); tickPosition++, entitiesThisCycle++) {
@@ -999,11 +998,11 @@
  
              if (entity.ridingEntity != null)
              {
-@@ -1884,7 +2440,16 @@
+@@ -1884,7 +2439,16 @@
              {
                  try
                  {
-+                    ++TimingHistory.entityTicks; // Paper //TODO HaswellCore: Is this the right place? I think so
++                    ++TimingHistory.entityTicks; // Paper - count only entities actually ticked
 +                    MinecraftTimings.tickEntityTimer.startTiming(); // Spigot
 +                    try
 +                    {
@@ -1017,7 +1016,7 @@
                  }
                  catch (Throwable throwable1)
                  {
-@@ -1916,30 +2481,82 @@
+@@ -1916,30 +2480,82 @@
                  {
                      this.getChunkFromChunkCoords(j, l).removeEntity(entity);
                  }
@@ -1107,7 +1106,7 @@
                      crashreport = CrashReport.makeCrashReport(throwable, "Ticking block entity");
                      crashreportcategory = crashreport.makeCategory("Block entity being ticked");
                      tileentity.func_145828_a(crashreportcategory);
-@@ -1955,23 +2572,13 @@
+@@ -1955,23 +2571,13 @@
                      }
                  }
              }
@@ -1136,7 +1135,7 @@
          if (!this.field_147483_b.isEmpty())
          {
              for (Object tile : field_147483_b)
-@@ -1981,6 +2588,7 @@
+@@ -1981,6 +2587,7 @@
              this.loadedTileEntityList.removeAll(this.field_147483_b);
              this.field_147483_b.clear();
          }
@@ -1144,7 +1143,7 @@
  
          this.field_147481_N = false;
  
-@@ -1992,14 +2600,14 @@
+@@ -1992,14 +2599,14 @@
              {
                  TileEntity tileentity1 = (TileEntity)this.addedTileEntityList.get(k);
  
@@ -1161,7 +1160,7 @@
                  {
                      if (this.chunkExists(tileentity1.xCoord >> 4, tileentity1.zCoord >> 4))
                      {
-@@ -2016,17 +2624,25 @@
+@@ -2016,17 +2623,25 @@
              this.addedTileEntityList.clear();
          }
  
@@ -1190,7 +1189,7 @@
      }
  
      public void updateEntity(Entity p_72870_1_)
-@@ -2036,11 +2652,16 @@
+@@ -2036,11 +2651,16 @@
  
      public void updateEntityWithOptionalForce(Entity p_72866_1_, boolean p_72866_2_)
      {
@@ -1210,7 +1209,7 @@
  
          if (!canUpdate)
          {
-@@ -2048,9 +2669,30 @@
+@@ -2048,9 +2668,30 @@
              MinecraftForge.EVENT_BUS.post(event);
              canUpdate = event.canUpdate;
          }
@@ -1242,7 +1241,7 @@
              p_72866_1_.lastTickPosX = p_72866_1_.posX;
              p_72866_1_.lastTickPosY = p_72866_1_.posY;
              p_72866_1_.lastTickPosZ = p_72866_1_.posZ;
-@@ -2065,20 +2699,28 @@
+@@ -2065,20 +2698,28 @@
              this.theProfiler.startSection("chunkCheck");
  
 -            if (Double.isNaN(p_72866_1_.posX) || Double.isInfinite(p_72866_1_.posX))
@@ -1281,7 +1280,7 @@
              if (Double.isNaN((double)p_72866_1_.rotationPitch) || Double.isInfinite((double)p_72866_1_.rotationPitch))
              {
                  p_72866_1_.rotationPitch = p_72866_1_.prevRotationPitch;
-@@ -2134,6 +2776,7 @@
+@@ -2134,6 +2775,7 @@
                      p_72866_1_.riddenByEntity = null;
                  }
              }
@@ -1289,7 +1288,7 @@
          }
      }
  
-@@ -2517,6 +3160,16 @@
+@@ -2517,6 +3159,16 @@
              int l;
              TileEntity tileentity1;
  
@@ -1306,7 +1305,7 @@
              if (this.field_147481_N)
              {
                  for (l = 0; l < this.addedTileEntityList.size(); ++l)
-@@ -2570,7 +3223,7 @@
+@@ -2570,7 +3222,7 @@
              return;
          }
  
@@ -1315,7 +1314,7 @@
          {
              if (this.field_147481_N)
              {
-@@ -2606,13 +3259,33 @@
+@@ -2606,13 +3258,33 @@
      public void removeTileEntity(int p_147475_1_, int p_147475_2_, int p_147475_3_)
      {
          Chunk chunk = getChunkFromChunkCoords(p_147475_1_ >> 4, p_147475_3_ >> 4);
@@ -1350,7 +1349,7 @@
      }
  
      public boolean func_147469_q(int p_147469_1_, int p_147469_2_, int p_147469_3_)
-@@ -2718,7 +3391,15 @@
+@@ -2718,7 +3390,15 @@
  
                      if (i <= 0)
                      {
@@ -1367,7 +1366,7 @@
                      }
                  }
  
-@@ -2754,7 +3435,15 @@
+@@ -2754,7 +3434,15 @@
  
                      if (j <= 0)
                      {
@@ -1384,7 +1383,7 @@
                      }
                  }
  
-@@ -2777,8 +3466,41 @@
+@@ -2777,8 +3465,41 @@
      protected void setActivePlayerChunksAndCheckLight()
      {
          this.activeChunkSet.clear();
@@ -1427,7 +1426,7 @@
          int i;
          EntityPlayer entityplayer;
          int j;
-@@ -2788,17 +3510,28 @@
+@@ -2788,17 +3509,28 @@
          for (i = 0; i < this.playerEntities.size(); ++i)
          {
              entityplayer = (EntityPlayer)this.playerEntities.get(i);
@@ -1462,7 +1461,7 @@
          }
  
          this.theProfiler.endSection();
-@@ -2810,7 +3543,7 @@
+@@ -2810,7 +3542,7 @@
  
          this.theProfiler.startSection("playerCheckLight");
  
@@ -1471,7 +1470,7 @@
          {
              i = this.rand.nextInt(this.playerEntities.size());
              entityplayer = (EntityPlayer)this.playerEntities.get(i);
-@@ -3034,9 +3767,9 @@
+@@ -3034,9 +3766,9 @@
          }
      }
  
@@ -1483,7 +1482,7 @@
          {
              return false;
          }
-@@ -3166,6 +3899,28 @@
+@@ -3166,6 +3898,28 @@
                  }
              }
  
@@ -1512,7 +1511,7 @@
              this.theProfiler.endSection();
              return true;
          }
-@@ -3188,7 +3943,7 @@
+@@ -3188,7 +3942,7 @@
  
      public List getEntitiesWithinAABBExcludingEntity(Entity p_94576_1_, AxisAlignedBB p_94576_2_, IEntitySelector p_94576_3_)
      {
@@ -1521,7 +1520,7 @@
          int i = MathHelper.floor_double((p_94576_2_.minX - MAX_ENTITY_RADIUS) / 16.0D);
          int j = MathHelper.floor_double((p_94576_2_.maxX + MAX_ENTITY_RADIUS) / 16.0D);
          int k = MathHelper.floor_double((p_94576_2_.minZ - MAX_ENTITY_RADIUS) / 16.0D);
-@@ -3219,7 +3974,7 @@
+@@ -3219,7 +3973,7 @@
          int j = MathHelper.floor_double((p_82733_2_.maxX + MAX_ENTITY_RADIUS) / 16.0D);
          int k = MathHelper.floor_double((p_82733_2_.minZ - MAX_ENTITY_RADIUS) / 16.0D);
          int l = MathHelper.floor_double((p_82733_2_.maxZ + MAX_ENTITY_RADIUS) / 16.0D);
@@ -1530,7 +1529,7 @@
  
          for (int i1 = i; i1 <= j; ++i1)
          {
-@@ -3284,8 +4039,21 @@
+@@ -3284,8 +4038,21 @@
          {
              Entity entity = (Entity)this.loadedEntityList.get(j);
  
@@ -1553,7 +1552,7 @@
                  ++i;
              }
          }
-@@ -3298,6 +4066,7 @@
+@@ -3298,6 +4065,7 @@
          for (int i = 0; i < p_72868_1_.size(); ++i)
          {
              Entity entity = (Entity)p_72868_1_.get(i);
@@ -1561,7 +1560,7 @@
              if (!MinecraftForge.EVENT_BUS.post(new EntityJoinWorldEvent(entity, this)))
              {
                  loadedEntityList.add(entity);
-@@ -3314,8 +4083,17 @@
+@@ -3314,8 +4082,17 @@
      public boolean canPlaceEntityOnSide(Block p_147472_1_, int p_147472_2_, int p_147472_3_, int p_147472_4_, boolean p_147472_5_, int p_147472_6_, Entity p_147472_7_, ItemStack p_147472_8_)
      {
          Block block1 = this.getBlock(p_147472_2_, p_147472_3_, p_147472_4_);
@@ -1580,7 +1579,7 @@
      }
  
      public PathEntity getPathEntityToEntity(Entity p_72865_1_, Entity p_72865_2_, float p_72865_3_, boolean p_72865_4_, boolean p_72865_5_, boolean p_72865_6_, boolean p_72865_7_)
-@@ -3464,6 +4242,12 @@
+@@ -3464,6 +4241,12 @@
          for (int i = 0; i < this.playerEntities.size(); ++i)
          {
              EntityPlayer entityplayer1 = (EntityPlayer)this.playerEntities.get(i);
@@ -1593,7 +1592,7 @@
              double d5 = entityplayer1.getDistanceSq(p_72977_1_, p_72977_3_, p_72977_5_);
  
              if ((p_72977_7_ < 0.0D || d5 < p_72977_7_ * p_72977_7_) && (d4 == -1.0D || d5 < d4))
-@@ -3489,7 +4273,12 @@
+@@ -3489,7 +4272,12 @@
          for (int i = 0; i < this.playerEntities.size(); ++i)
          {
              EntityPlayer entityplayer1 = (EntityPlayer)this.playerEntities.get(i);
@@ -1607,7 +1606,7 @@
              if (!entityplayer1.capabilities.disableDamage && entityplayer1.isEntityAlive())
              {
                  double d5 = entityplayer1.getDistanceSq(p_72846_1_, p_72846_3_, p_72846_5_);
-@@ -3660,6 +4449,18 @@
+@@ -3660,6 +4448,18 @@
  
      public void updateAllPlayersSleepingFlag() {}
  
@@ -1626,7 +1625,7 @@
      public float getWeightedThunderStrength(float p_72819_1_)
      {
          return (this.prevThunderingStrength + (this.thunderingStrength - this.prevThunderingStrength) * p_72819_1_) * this.getRainStrength(p_72819_1_);
-@@ -3932,8 +4733,8 @@
+@@ -3932,8 +4732,8 @@
       */
      public void addTileEntity(TileEntity entity)
      {
@@ -1637,7 +1636,7 @@
          {
              dest.add(entity);
          }
-@@ -4029,4 +4830,132 @@
+@@ -4029,4 +4829,132 @@
          }
          return count;
      }

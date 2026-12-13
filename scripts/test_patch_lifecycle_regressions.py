@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENDED_BLOCK_STORAGE_PATCH = ROOT / "patches/net/minecraft/world/chunk/storage/ExtendedBlockStorage.java.patch"
+CHUNK_PATCH = ROOT / "patches/net/minecraft/world/chunk/Chunk.java.patch"
 WORLD_PATCH = ROOT / "patches/net/minecraft/world/World.java.patch"
 BIOME_DECORATOR_PATCH = ROOT / "patches/net/minecraft/world/biome/BiomeDecorator.java.patch"
 ANVIL_CHUNK_LOADER_PATCH = ROOT / "patches/net/minecraft/world/chunk/storage/AnvilChunkLoader.java.patch"
@@ -57,6 +58,17 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertIn("this.blockRefCount = cntNonEmpty;", cleanup)
         self.assertIn("this.tickRefCount = cntTicking;", cleanup)
 
+    def test_banned_block_ids_are_rejected_on_runtime_chunk_writes(self):
+        setter = source_hunk(CHUNK_PATCH, "public boolean func_150807_a(")
+        self.assertIn("int haswell_blockId = p_150807_4_ == null ? 0 : Block.getIdFromBlock(p_150807_4_);", setter)
+        self.assertIn("if (haswell_blockId > 0", setter)
+        self.assertIn(
+            "HaswellCoreConfigs.configs.cauldron_protection_instantRemoval.contains(haswell_blockId)",
+            setter,
+        )
+        self.assertIn("return false;", setter)
+        self.assertLess(setter.index("if (haswell_blockId > 0"), setter.index("int i1 = p_150807_3_"))
+
     def test_entity_tick_timer_stops_in_finally_before_exception_handler(self):
         hunk = source_hunk(WORLD_PATCH, "MinecraftTimings.tickEntityTimer.startTiming()")
         self.assertRegex(
@@ -71,6 +83,14 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertIn("catch (Throwable throwable1)", hunk)
         self.assertLess(hunk.index("tickEntityTimer.stopTiming()"), hunk.index("catch (Throwable throwable1)"))
 
+    def test_entity_tick_metric_counts_only_actual_updates_once(self):
+        patch_source = patched_source(WORLD_PATCH)
+        hunk = source_hunk(WORLD_PATCH, "++TimingHistory.entityTicks;")
+        self.assertEqual(1, patch_source.count("TimingHistory.entityTicks"))
+        self.assertNotIn("TimingHistory.entityTicks +=", patch_source)
+        self.assertIn("// Paper - count only entities actually ticked", hunk)
+        self.assertLess(hunk.index("++TimingHistory.entityTicks;"), hunk.index("this.updateEntity(entity);"))
+
     def test_biome_decorator_uses_bounded_interruptible_lock_wait(self):
         patch_source = patched_source(BIOME_DECORATOR_PATCH)
         lock_hunk = source_hunk(BIOME_DECORATOR_PATCH, "tryLock(10L, TimeUnit.SECONDS)")
@@ -81,29 +101,48 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertNotIn("Thread.sleep", patch_source)
         self.assertNotIn("decorateLock.isLocked()", patch_source)
         self.assertLess(lock_hunk.index("this.genDecorations(p_150512_3_);"), lock_hunk.index("finally"))
-        self.assertLess(lock_hunk.index("finally"), lock_hunk.index("decorateLock.unlock();"))
+        self.assertLess(lock_hunk.index("finally"), lock_hunk.index("this.currentWorld = null;"))
+        self.assertLess(lock_hunk.index("this.currentWorld = null;"), lock_hunk.index("this.randomGenerator = null;"))
+        self.assertLess(lock_hunk.index("this.randomGenerator = null;"), lock_hunk.index("decorateLock.unlock();"))
+        self.assertNotIn("Thaumcraft causes an NPE", patch_source)
 
-    def test_chunk_save_queue_keeps_fifo_with_constant_time_head_removal(self):
+    def test_chunk_save_queue_indexes_coordinates_and_keeps_fifo(self):
         patch_source = patched_source(ANVIL_CHUNK_LOADER_PATCH)
-        self.assertIn("private LinkedList chunksToRemove = new LinkedList();", patch_source)
-        self.assertIn("import java.util.ListIterator;", patch_source)
+        self.assertIn("import java.util.LinkedHashMap;", patch_source)
+        self.assertIn(
+            "private final LinkedHashMap<ChunkCoordIntPair, PendingChunk> pendingChunks = new LinkedHashMap<ChunkCoordIntPair, PendingChunk>();",
+            patch_source,
+        )
+        self.assertIn("coordinate lookups in O(1) and keeps pending writes in FIFO order", patch_source)
+        self.assertNotIn("pendingAnvilChunksCoordinates", patch_source)
+        self.assertNotIn("chunksToRemove", patch_source)
+        self.assertNotIn("ListIterator", patch_source)
+
+        exists = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "this.pendingChunks.containsKey(chunkcoordintpair)")
+        self.assertIn("synchronized (this.syncLockObject)", exists)
+        self.assertIn("return true;", exists)
+
+        loading = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "this.pendingChunks.get(chunkcoordintpair)")
+        self.assertIn("synchronized (this.syncLockObject)", loading)
+        self.assertIn("nbttagcompound = pendingChunk.nbtTags;", loading)
+        self.assertNotIn("while (iter.hasNext())", loading)
+
+        replacement = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "boolean alreadyQueued = this.pendingChunks.containsKey(p_75824_1_)")
+        self.assertIn("this.pendingChunks.put(p_75824_1_, new AnvilChunkLoader.PendingChunk", replacement)
+        self.assertIn("if (!alreadyQueued)", replacement)
+        self.assertLess(
+            replacement.index("this.pendingChunks.put(p_75824_1_"),
+            replacement.index("if (!alreadyQueued)"),
+        )
+        self.assertLess(replacement.index("if (!alreadyQueued)"), replacement.index("queueIO(this)"))
+        self.assertNotIn("iterator.set(", replacement)
 
         writer = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "public boolean writeNextIO()")
         self.assertIn("synchronized (this.syncLockObject)", writer)
-        self.assertIn("this.chunksToRemove.removeFirst()", patch_source)
-
-        replacement = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "ListIterator iterator = this.chunksToRemove.listIterator()")
-        self.assertIn("iterator.next()", replacement)
-        self.assertIn("p_75824_1_", replacement)
-        self.assertIn("iterator.set(new AnvilChunkLoader.PendingChunk", replacement)
-        self.assertIn("this.chunksToRemove.add(new AnvilChunkLoader.PendingChunk", replacement)
-        self.assertGreater(
-            replacement.index("this.chunksToRemove.add(new AnvilChunkLoader.PendingChunk"),
-            replacement.index("iterator.set(new AnvilChunkLoader.PendingChunk"),
-        )
-        self.assertNotIn("this.chunksToRemove.get(i)", patch_source)
-        self.assertNotIn("this.chunksToRemove.set(i,", patch_source)
-        self.assertNotIn("this.chunksToRemove.remove(0)", patch_source)
+        self.assertIn("this.pendingChunks.isEmpty()", writer)
+        self.assertIn("this.pendingChunks.values().iterator()", writer)
+        self.assertIn("iterator.remove();", writer)
+        self.assertNotIn("remove(0)", writer)
 
 
 if __name__ == "__main__":

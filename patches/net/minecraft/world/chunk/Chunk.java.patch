@@ -147,7 +147,7 @@
              }
          }
  
-@@ -538,19 +588,28 @@
+@@ -538,19 +588,35 @@
  
      public int getBlockMetadata(int p_76628_1_, int p_76628_2_, int p_76628_3_)
      {
@@ -173,6 +173,13 @@
 +            return false;
 +        }
 +        // HaswellCore (UltramineCore #086) end
++
++        // HaswellCore - reject configured forbidden IDs on every normal chunk write.
++        int haswell_blockId = p_150807_4_ == null ? 0 : Block.getIdFromBlock(p_150807_4_);
++        if (haswell_blockId > 0 && io.github.haswellcore.HaswellCoreConfigs.configs.cauldron_protection_instantRemoval.contains(haswell_blockId))
++        {
++            return false;
++        }
 +
          int i1 = p_150807_3_ << 4 | p_150807_1_;
  
