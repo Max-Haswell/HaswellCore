@@ -106,17 +106,20 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertLess(lock_hunk.index("this.randomGenerator = null;"), lock_hunk.index("decorateLock.unlock();"))
         self.assertNotIn("Thaumcraft causes an NPE", patch_source)
 
-    def test_chunk_save_queue_indexes_coordinates_and_keeps_fifo(self):
+    def test_chunk_save_queue_indexes_fifo_and_preserves_hodgepodge_hooks(self):
+        # GTNH's storage mixins shadow both vanilla fields and redirect these exact call sites.
         patch_source = patched_source(ANVIL_CHUNK_LOADER_PATCH)
+        self.assertIn("import java.util.AbstractList;", patch_source)
         self.assertIn("import java.util.LinkedHashMap;", patch_source)
         self.assertIn(
             "private final LinkedHashMap<ChunkCoordIntPair, PendingChunk> pendingChunks = new LinkedHashMap<ChunkCoordIntPair, PendingChunk>();",
             patch_source,
         )
-        self.assertIn("coordinate lookups in O(1) and keeps pending writes in FIFO order", patch_source)
+        self.assertIn("LinkedHashMap owns the FIFO queue and indexes pending chunks by coordinate in O(1)", patch_source)
+        self.assertIn("private List chunksToRemove = new PendingChunkList(this.pendingChunks);", patch_source)
+        self.assertIn("Hodgepodge GTNH shadows this vanilla List and redirects its remove(int) call in writeNextIO.", patch_source)
         self.assertIn("private Set pendingAnvilChunksCoordinates = new HashSet();", patch_source)
-        self.assertIn("Hodgepodge 2.8.x shadows this vanilla field by its obfuscated name field_75826_b", patch_source)
-        self.assertNotIn("chunksToRemove", patch_source)
+        self.assertIn("Hodgepodge GTNH shadows this vanilla Set as field_75826_b.", patch_source)
         self.assertNotIn("ListIterator", patch_source)
 
         exists = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "this.pendingChunks.containsKey(chunkcoordintpair)")
@@ -138,15 +141,25 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
             replacement.index("if (!alreadyQueued)"),
         )
         self.assertLess(replacement.index("if (!alreadyQueued)"), replacement.index("queueIO(this)"))
-        self.assertNotIn("iterator.set(", replacement)
+        self.assertIn("ThreadedFileIOBase.threadedIOInstance.queueIO(this);", replacement)
+        self.assertNotIn("this.chunksToRemove.add(", replacement)
 
         writer = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "public boolean writeNextIO()")
         self.assertIn("synchronized (this.syncLockObject)", writer)
         self.assertIn("this.pendingChunks.isEmpty()", writer)
-        self.assertIn("this.pendingChunks.values().iterator()", writer)
-        self.assertIn("iterator.remove();", writer)
-        self.assertIn("this.pendingAnvilChunksCoordinates.remove(pendingChunkToSave.chunkCoordinate);", writer)
-        self.assertNotIn("remove(0)", writer)
+        self.assertIn("this.chunksToRemove.remove(0)", writer)
+        self.assertIn("this.pendingAnvilChunksCoordinates.remove(pendingchunk.chunkCoordinate);", writer)
+        self.assertNotIn("pendingChunks.values().iterator()", writer)
+        self.assertIn("CompressedStreamTools.write(p_75821_1_.nbtTags, dataoutputstream);", patch_source)
+
+        adapter = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "private static class PendingChunkList")
+        self.assertIn("extends AbstractList<PendingChunk>", adapter)
+        self.assertIn("return this.pendingChunks.size();", adapter)
+        self.assertIn("return this.pendingChunks.isEmpty();", adapter)
+        self.assertIn("this.pendingChunks.values().iterator()", adapter)
+        self.assertIn("iterator.remove();", adapter)
+        self.assertIn("public PendingChunk remove(int index)", adapter)
+        self.assertIn("public PendingChunk set(int index, PendingChunk element)", adapter)
 
 
 if __name__ == "__main__":
