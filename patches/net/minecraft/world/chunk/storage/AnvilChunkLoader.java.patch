@@ -96,25 +96,25 @@
          {
              NBTTagCompound nbttagcompound = new NBTTagCompound();
 @@ -214,15 +238,16 @@
-             if (this.pendingAnvilChunksCoordinates.contains(p_75819_1_))
+             if (this.pendingAnvilChunksCoordinates.contains(p_75824_1_))
              {
--                for (int i = 0; i < this.chunksToRemove.size(); ++i)
+-                for (int var4 = 0; var4 < this.chunksToRemove.size(); ++var4)
 +                ListIterator iterator = this.chunksToRemove.listIterator();
 +                while (iterator.hasNext())
                  {
--                    if (((AnvilChunkLoader.PendingChunk)this.chunksToRemove.get(i)).chunkCoordinate.equals(p_75819_1_))
-+                    if (((AnvilChunkLoader.PendingChunk)iterator.next()).chunkCoordinate.equals(p_75819_1_))
+-                    if (((AnvilChunkLoader.PendingChunk)this.chunksToRemove.get(var4)).chunkCoordinate.equals(p_75824_1_))
++                    if (((AnvilChunkLoader.PendingChunk)iterator.next()).chunkCoordinate.equals(p_75824_1_))
                      {
--                        this.chunksToRemove.set(i, new AnvilChunkLoader.PendingChunk(p_75819_1_, p_75819_2_));
-+                        iterator.set(new AnvilChunkLoader.PendingChunk(p_75819_1_, p_75819_2_));
+-                        this.chunksToRemove.set(var4, new AnvilChunkLoader.PendingChunk(p_75824_1_, p_75824_2_));
++                        iterator.set(new AnvilChunkLoader.PendingChunk(p_75824_1_, p_75824_2_));
                          return;
                      }
                  }
              }
 -
 +
-             this.chunksToRemove.add(new AnvilChunkLoader.PendingChunk(p_75819_1_, p_75819_2_));
-             this.pendingAnvilChunksCoordinates.add(p_75819_1_);
+             this.chunksToRemove.add(new AnvilChunkLoader.PendingChunk(p_75824_1_, p_75824_2_));
+             this.pendingAnvilChunksCoordinates.add(p_75824_1_);
              ThreadedFileIOBase.threadedIOInstance.queueIO(this);
 @@ -230,7 +255,7 @@
  
