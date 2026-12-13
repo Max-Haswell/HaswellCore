@@ -114,22 +114,25 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
             patch_source,
         )
         self.assertIn("coordinate lookups in O(1) and keeps pending writes in FIFO order", patch_source)
-        self.assertNotIn("pendingAnvilChunksCoordinates", patch_source)
+        self.assertIn("private Set pendingAnvilChunksCoordinates = new HashSet();", patch_source)
+        self.assertIn("Hodgepodge 2.8.x shadows this vanilla field by its obfuscated name field_75826_b", patch_source)
         self.assertNotIn("chunksToRemove", patch_source)
         self.assertNotIn("ListIterator", patch_source)
 
         exists = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "this.pendingChunks.containsKey(chunkcoordintpair)")
         self.assertIn("synchronized (this.syncLockObject)", exists)
+        self.assertIn("this.pendingAnvilChunksCoordinates.contains(chunkcoordintpair)", exists)
         self.assertIn("return true;", exists)
 
         loading = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "this.pendingChunks.get(chunkcoordintpair)")
-        self.assertIn("synchronized (this.syncLockObject)", loading)
+        self.assertIn("this.pendingAnvilChunksCoordinates.contains(chunkcoordintpair)", loading)
         self.assertIn("nbttagcompound = pendingChunk.nbtTags;", loading)
         self.assertNotIn("while (iter.hasNext())", loading)
 
         replacement = source_hunk(ANVIL_CHUNK_LOADER_PATCH, "boolean alreadyQueued = this.pendingChunks.containsKey(p_75824_1_)")
         self.assertIn("this.pendingChunks.put(p_75824_1_, new AnvilChunkLoader.PendingChunk", replacement)
         self.assertIn("if (!alreadyQueued)", replacement)
+        self.assertIn("this.pendingAnvilChunksCoordinates.add(p_75824_1_);", replacement)
         self.assertLess(
             replacement.index("this.pendingChunks.put(p_75824_1_"),
             replacement.index("if (!alreadyQueued)"),
@@ -142,6 +145,7 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertIn("this.pendingChunks.isEmpty()", writer)
         self.assertIn("this.pendingChunks.values().iterator()", writer)
         self.assertIn("iterator.remove();", writer)
+        self.assertIn("this.pendingAnvilChunksCoordinates.remove(pendingChunkToSave.chunkCoordinate);", writer)
         self.assertNotIn("remove(0)", writer)
 
 

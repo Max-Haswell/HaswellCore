@@ -1,23 +1,21 @@
 --- ../src-base/minecraft/net/minecraft/world/chunk/storage/AnvilChunkLoader.java
 +++ ../src-work/minecraft/net/minecraft/world/chunk/storage/AnvilChunkLoader.java
-@@ -6,8 +6,8 @@
+@@ -6,6 +6,8 @@
  import java.io.IOException;
  import java.util.ArrayList;
--import java.util.HashSet;
 +import java.util.Collection;
+ import java.util.HashSet;
  import java.util.Iterator;
 +import java.util.LinkedHashMap;
  import java.util.List;
--import java.util.Set;
- 
- import net.minecraft.block.Block;
-@@ -27,4 +27,5 @@
+ import java.util.Set;
+@@ -27,4 +29,5 @@
  import net.minecraft.world.storage.ThreadedFileIOBase;
  import net.minecraftforge.common.MinecraftForge;
 +import io.github.haswellcore.util.BukkitEnumHelper;
  import net.minecraftforge.event.world.ChunkDataEvent;
  
-@@ -34,12 +35,18 @@
+@@ -34,12 +37,20 @@
  
  import cpw.mods.fml.common.FMLLog;
 +// Cauldron start
@@ -30,15 +28,16 @@
  {
      private static final Logger logger = LogManager.getLogger();
 -    private List chunksToRemove = new ArrayList();
--    private Set pendingAnvilChunksCoordinates = new HashSet();
 +    // LinkedHashMap gives coordinate lookups in O(1) and keeps pending writes in FIFO order.
 +    private final LinkedHashMap<ChunkCoordIntPair, PendingChunk> pendingChunks = new LinkedHashMap<ChunkCoordIntPair, PendingChunk>();
++    // Hodgepodge 2.8.x shadows this vanilla field by its obfuscated name field_75826_b.
+     private Set pendingAnvilChunksCoordinates = new HashSet();
      private Object syncLockObject = new Object();
      public final File chunkSaveLocation;
 +    private List checkedTileEntities = new ArrayList(); // Cauldron
      private static final String __OBFID = "CL_00000384";
  
-@@ -55,24 +62,19 @@
+@@ -55,24 +66,20 @@
          synchronized (this.syncLockObject)
          {
 -            if (this.pendingAnvilChunksCoordinates.contains(chunkcoordintpair))
@@ -56,7 +55,8 @@
 -        }
 -
 -        return RegionFileCache.createOrLoadRegionFile(this.chunkSaveLocation, i, j).chunkExists(i & 31, j & 31);
-+            if (this.pendingChunks.containsKey(chunkcoordintpair))
++            if (this.pendingAnvilChunksCoordinates.contains(chunkcoordintpair)
++                    && this.pendingChunks.containsKey(chunkcoordintpair))
 +            {
 +                return true;
 +            }
@@ -73,17 +73,15 @@
 +        p_75815_1_.timings.syncChunkLoadDataTimer.stopTiming(); // Spigot
  
          if (data != null)
-@@ -81,4 +83,5 @@
+@@ -81,4 +88,5 @@
              NBTTagCompound nbttagcompound = (NBTTagCompound) data[1];
              this.loadEntities(p_75815_1_, nbttagcompound.getCompoundTag("Level"), chunk);
 +            MinecraftForge.EVENT_BUS.post(new ChunkDataEvent.Load(chunk, nbttagcompound)); // Cauldron - Don't call ChunkDataEvent.Load async
              return chunk;
          }
-@@ -95,16 +98,8 @@
-         synchronized (this.syncLockObject)
-         {
--            if (this.pendingAnvilChunksCoordinates.contains(chunkcoordintpair))
--            {
+@@ -97,13 +105,8 @@
+             if (this.pendingAnvilChunksCoordinates.contains(chunkcoordintpair))
+             {
 -                Iterator iter = this.chunksToRemove.iterator();
 -                while (iter.hasNext())
 -                {
@@ -93,14 +91,13 @@
 -                        nbttagcompound = pendingChunk.nbtTags;
 -                        break;
 -                    }
--                }
-+            PendingChunk pendingChunk = this.pendingChunks.get(chunkcoordintpair);
-+            if (pendingChunk != null)
-+            {
-+                nbttagcompound = pendingChunk.nbtTags;
++                PendingChunk pendingChunk = this.pendingChunks.get(chunkcoordintpair);
++                if (pendingChunk != null)
++                {
++                    nbttagcompound = pendingChunk.nbtTags;
+                 }
              }
-         }
-@@ -157,6 +152,6 @@
+@@ -157,6 +160,6 @@
              {
                  logger.error("Chunk file at " + p_75822_2_ + "," + p_75822_3_ + " is in the wrong location; relocating. (Expected " + p_75822_2_ + ", " + p_75822_3_ + ", got " + chunk.xPosition + ", " + chunk.zPosition + ")");
 -                p_75822_4_.setInteger("xPos", p_75822_2_);
@@ -109,7 +106,7 @@
 +                p_75822_4_.getCompoundTag("Level").setInteger("zPos", p_75822_3_); // CraftBukkit - .getCompound("Level")
                  // Have to move tile entities since we don't load them at this stage
                  NBTTagList tileEntities = p_75822_4_.getCompoundTag("Level").getTagList("TileEntities", 10);
-@@ -188,5 +183,15 @@
+@@ -188,5 +191,15 @@
      public void saveChunk(World p_75816_1_, Chunk p_75816_2_) throws MinecraftException, IOException
      {
 -        p_75816_1_.checkSessionLock();
@@ -126,7 +123,7 @@
 +        // CraftBukkit end
  
          try
-@@ -211,19 +216,11 @@
+@@ -211,19 +224,12 @@
          synchronized (this.syncLockObject)
          {
 -            if (this.pendingAnvilChunksCoordinates.contains(p_75824_1_))
@@ -149,11 +146,12 @@
 +
 +            if (!alreadyQueued)
 +            {
++                this.pendingAnvilChunksCoordinates.add(p_75824_1_);
 +                ThreadedFileIOBase.threadedIOInstance.queueIO(this);
 +            }
          }
      }
-@@ -231,23 +228,24 @@
+@@ -231,23 +237,25 @@
      public boolean writeNextIO()
      {
 -        AnvilChunkLoader.PendingChunk pendingchunk = null;
@@ -176,6 +174,7 @@
 +            Iterator<PendingChunk> iterator = this.pendingChunks.values().iterator();
 +            pendingChunkToSave = iterator.next();
 +            iterator.remove();
++            this.pendingAnvilChunksCoordinates.remove(pendingChunkToSave.chunkCoordinate);
 +        }
 +
 +        if (pendingChunkToSave != null)
@@ -186,14 +185,14 @@
 +                this.writeChunkNBTTags(pendingChunkToSave);
              }
              catch (Exception exception)
-@@ -260,5 +258,5 @@
+@@ -260,5 +268,5 @@
      }
  
 -    private void writeChunkNBTTags(AnvilChunkLoader.PendingChunk p_75821_1_) throws IOException
 +    public void writeChunkNBTTags(AnvilChunkLoader.PendingChunk p_75821_1_) throws java.io.IOException   // CraftBukkit - public -> private, added throws
      {
          DataOutputStream dataoutputstream = RegionFileCache.getChunkOutputStream(this.chunkSaveLocation, p_75821_1_.chunkCoordinate.chunkXPos, p_75821_1_.chunkCoordinate.chunkZPos);
-@@ -308,17 +306,17 @@
+@@ -308,17 +316,17 @@
                  if (extendedblockstorage.getBlockMSBArray() != null)
                  {
 -                    nbttagcompound1.setByteArray("Add", extendedblockstorage.getBlockMSBArray().data);
@@ -218,7 +217,7 @@
 +                    nbttagcompound1.setByteArray("SkyLight", new byte[extendedblockstorage.getBlocklightArray().getValueArray().length]); // Spigot
                  }
  
-@@ -332,4 +330,12 @@
+@@ -332,4 +340,12 @@
          NBTTagList nbttaglist2 = new NBTTagList();
          Iterator iterator1;
 +        // HaswellCore start - UltramineCore #113: save side of the wrong chunk location
@@ -231,7 +230,7 @@
 +        // HaswellCore end
  
          for (i = 0; i < p_75820_1_.entityLists.length; ++i)
-@@ -340,4 +346,17 @@
+@@ -340,4 +356,17 @@
              {
                  Entity entity = (Entity)iterator1.next();
 +                if (entity != null)
@@ -249,7 +248,7 @@
 +                }
                  nbttagcompound1 = new NBTTagCompound();
  
-@@ -358,4 +377,10 @@
+@@ -358,4 +387,10 @@
              }
          }
 +        // HaswellCore start - UltramineCore #113: one bounded summary line per chunk save.
@@ -260,7 +259,7 @@
 +        // HaswellCore end
  
          p_75820_3_.setTag("Entities", nbttaglist2);
-@@ -380,15 +405,14 @@
+@@ -380,15 +415,14 @@
  
          p_75820_3_.setTag("TileEntities", nbttaglist3);
 -        List list = p_75820_2_.getPendingBlockUpdates(p_75820_1_, false);
@@ -284,20 +283,20 @@
 +                NextTickListEntry nextticklistentry = iterator.next();
                  NBTTagCompound nbttagcompound2 = new NBTTagCompound();
                  nbttagcompound2.setInteger("i", Block.getIdFromBlock(nextticklistentry.func_151351_a()));
-@@ -402,5 +426,4 @@
+@@ -402,5 +436,4 @@
  
              p_75820_3_.setTag("TileTicks", nbttaglist1);
 -        }
      }
  
-@@ -456,4 +479,6 @@
+@@ -456,4 +489,6 @@
      public void loadEntities(World p_75823_1_, NBTTagCompound p_75823_2_, Chunk chunk)
      {
 +        //TODO add those timings?
 +        //p_75823_1_.timings.syncChunkLoadEntitiesTimer.startTiming(); // Spigot
          NBTTagList nbttaglist1 = p_75823_2_.getTagList("Entities", 10);
  
-@@ -468,23 +493,34 @@
+@@ -468,23 +503,34 @@
                  if (entity2 != null)
                  {
 -                    chunk.addEntity(entity2);
@@ -347,7 +346,7 @@
 +        //p_75823_1_.timings.syncChunkLoadTileEntitiesTimer.startTiming(); // Spigot
          NBTTagList nbttaglist2 = p_75823_2_.getTagList("TileEntities", 10);
  
-@@ -498,4 +534,26 @@
+@@ -498,4 +544,26 @@
                  if (tileentity != null)
                  {
 +                    // Cauldron start - check if TE should tick and inject into Bukkit's InventoryType
@@ -374,14 +373,14 @@
 +                    // Cauldron end
                      chunk.addTileEntity(tileentity);
                  }
-@@ -503,4 +561,6 @@
+@@ -503,4 +571,6 @@
          }
  
 +       // p_75823_1_.timings.syncChunkLoadTileEntitiesTimer.stopTiming(); // Spigot
 +       // p_75823_1_.timings.syncChunkLoadTileTicksTimer.startTiming(); // Spigot
          if (p_75823_2_.hasKey("TileTicks", 9))
          {
-@@ -520,4 +580,31 @@
+@@ -520,4 +590,31 @@
      }
  
 +        //p_75823_1_.timings.syncChunkLoadTileTicksTimer.stopTiming(); // Spigot
