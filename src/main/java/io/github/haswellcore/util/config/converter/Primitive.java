@@ -47,6 +47,14 @@ public class Primitive implements Converter {
         }
     }
 
+    private Number numberValue(Object section, Class<?> type) {
+        if (!(section instanceof Number)) {
+            throw new IllegalArgumentException("Expected a numeric value for " + type.getName()
+                + ", got " + (section == null ? "null" : section.getClass().getName()));
+        }
+        return (Number) section;
+    }
+
     @Override
     public boolean supports(Class<?> type) {
         return types.contains(type.getName());
