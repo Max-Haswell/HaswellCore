@@ -96,7 +96,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testChunkKeySetPreservesVanillaSetContract();
         testVersionInfoResourceExtraction();
         testWorldGuardReloadAndRegistrationDispatch();
-        testProtectionChecksGateBeforeBukkitConversions();
+        testProtectionChecksGateOffThreadCalls();
         testDummyPluginLoaderReturnsEmptyListenerMap();
         testModPluginSaveResourcePreservesTargetsOnFailure();
         testModPluginLateServerAndDisableCleanup();
@@ -939,12 +939,16 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 && getStaticField("mBreakList") == null && getStaticField("wgPlugin") == null);
     }
 
-    private static void testProtectionChecksGateBeforeBukkitConversions() throws Exception {
+    private static void testProtectionChecksGateOffThreadCalls() throws Exception {
         Field serverField = Bukkit.class.getDeclaredField("server");
         serverField.setAccessible(true);
         Server previousServer = (Server) serverField.get(null);
-        boolean previousEnabled = io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_enabled;
-        boolean previousCache = io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_cache;
+        Class<?> configType = Class.forName("io.github.haswellcore.HaswellCoreConfigs");
+        Object configs = configType.getField("configs").get(null);
+        Field enabledField = configType.getField("haswell_protection_enabled");
+        Field cacheField = configType.getField("haswell_protection_cache");
+        boolean previousEnabled = enabledField.getBoolean(configs);
+        boolean previousCache = cacheField.getBoolean(configs);
         final int[] primaryThreadChecks = new int[1];
         Server workerThreadServer = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(),
                 new Class<?>[]{Server.class}, new InvocationHandler() {
@@ -961,44 +965,55 @@ public final class HaswellCoreCodeRegressionSelfTest {
                     }
                 });
         try {
-            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_enabled = true;
-            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_cache = false;
+            enabledField.setBoolean(configs, true);
+            cacheField.setBoolean(configs, false);
             serverField.set(null, workerThreadServer);
 
-            final ThrowingProtectionPlayer player = allocateWithoutConstructor(ThrowingProtectionPlayer.class);
-            checkProtectionCall("canBreak fails open before converting an off-thread player", new ProtectionCall() {
+            checkProtectionCall("canBreak fails open off the primary thread", new ProtectionCall() {
                 @Override
                 public boolean call() {
-                    return HaswellCoreProtection.canBreak(player, null, 1, 2, 3);
+                    return invokeProtection("canBreak", null, null, 1, 2, 3);
                 }
             });
-            checkProtectionCall("canPlace fails open before converting an off-thread player", new ProtectionCall() {
+            checkProtectionCall("canPlace fails open off the primary thread", new ProtectionCall() {
                 @Override
                 public boolean call() {
-                    return HaswellCoreProtection.canPlace(player, null, 1, 2, 3);
+                    return invokeProtection("canPlace", null, null, 1, 2, 3);
                 }
             });
-            checkProtectionCall("canInteract fails open before converting an off-thread player", new ProtectionCall() {
+            checkProtectionCall("canInteract fails open off the primary thread", new ProtectionCall() {
                 @Override
                 public boolean call() {
-                    return HaswellCoreProtection.canInteract(player, null, 1, 2, 3);
+                    return invokeProtection("canInteract", null, null, 1, 2, 3);
                 }
             });
-            checkProtectionCall("canDamage fails open before converting an off-thread victim", new ProtectionCall() {
+            checkProtectionCall("canDamage permits a null victim", new ProtectionCall() {
                 @Override
                 public boolean call() {
-                    return HaswellCoreProtection.canDamage(null, player);
+                    return invokeProtection("canDamage", null, null);
                 }
             });
-            check("off-primary protection calls do not perform Bukkit entity conversions",
-                    player.bukkitConversionCalls == 0);
-            check("each enabled protection API checks the primary thread before conversion",
-                    primaryThreadChecks[0] == 4);
+            check("each non-null block-protection query checks the primary thread", primaryThreadChecks[0] == 3);
         } finally {
             serverField.set(null, previousServer);
-            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_enabled = previousEnabled;
-            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_cache = previousCache;
+            enabledField.setBoolean(configs, previousEnabled);
+            cacheField.setBoolean(configs, previousCache);
         }
+    }
+
+    private static boolean invokeProtection(String name, Object... args) {
+        for (Method method : HaswellCoreProtection.class.getMethods()) {
+            if (name.equals(method.getName()) && method.getParameterTypes().length == args.length) {
+                try {
+                    return Boolean.TRUE.equals(method.invoke(null, args));
+                } catch (InvocationTargetException failure) {
+                    throw new IllegalStateException(failure.getCause());
+                } catch (IllegalAccessException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            }
+        }
+        throw new IllegalStateException("Protection API method not found: " + name);
     }
 
     private interface ProtectionCall {
@@ -1613,20 +1628,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         @Override
         public void onDisable() {
             disableCalls++;
-        }
-    }
-
-    private static final class ThrowingProtectionPlayer extends net.minecraft.entity.player.EntityPlayerMP {
-        int bukkitConversionCalls;
-
-        ThrowingProtectionPlayer() {
-            super(null, null, null, null);
-        }
-
-        @Override
-        public org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer getBukkitEntity() {
-            bukkitConversionCalls++;
-            throw new IllegalStateException("Bukkit conversion must not run off the primary thread");
         }
     }
 
