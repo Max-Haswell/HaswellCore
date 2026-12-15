@@ -49,10 +49,10 @@ public class HaswellCoreModContainer extends DummyModContainer implements Plugin
         meta.modId = "HaswellCore";
         meta.name = "HaswellCore Server";
         meta.version = HaswellCoreMetadata.HASWELL_VERSION;
-        meta.credits = "TODO: Add credits";
-        meta.authorList = Arrays.asList("juanmuscaria", "brunoxkk0", "evernife");
-        meta.description = "Pure black magic and gambiarras!";
-        meta.url = "https://github.com/CrucibleMC/Crucible";
+        meta.credits = "HaswellCore contributors; Crucible, Thermos, Forge, Bukkit and Spigot contributors";
+        meta.authorList = Arrays.asList("Max-Haswell", "juanmuscaria", "brunoxkk0", "evernife");
+        meta.description = "Bukkit and Forge hybrid server core for Minecraft 1.7.10.";
+        meta.url = "https://github.com/Max-Haswell/HaswellCore";
         instance = this;
     }
 

@@ -47,8 +47,8 @@ public class HaswellCoreCommand extends Command {
     }
 
     public static String generateInfo() {
-        String info = "This server is running &3HaswellCore&r [" + HaswellCoreModContainer.instance.getVersion() + "] (Thermos fork by CrucibleMC Team, fork by HaswellCore).\n" +
-          "&9https://github.com/CrucibleMC/Crucible\n&r" +
+        String info = "This server is running &3HaswellCore&r [" + HaswellCoreModContainer.instance.getVersion() + "] (Bukkit/Forge hybrid for Minecraft 1.7.10).\n" +
+          "&9https://github.com/Max-Haswell/HaswellCore\n&r" +
           "Bukkit API implemented: 1.7.9-R0.3-SNAPSHOT\n" +
           "Plugins: " + Bukkit.getPluginManager().getPlugins().length + "\n&r" +
           "Mods: " + Loader.instance().getActiveModList().size() +
