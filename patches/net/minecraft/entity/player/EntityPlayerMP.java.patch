@@ -66,6 +66,9 @@
 +    // CraftBukkit start
 +    public String displayName;
 +    public String listName;
++    // HaswellCore - the exact list-entry key and ping last sent to clients; S38 uses the name as its update/removal key
++    public int tabListDisplayPing = 1000;
++    public String tabListDisplayName;
 +    public org.bukkit.Location compassTarget;
 +    public int newExp = 0;
 +    public int newLevel = 0;
@@ -827,6 +830,8 @@
 +        this.lastHealth = m.lastHealth;
 +        this.lastFoodLevel = m.lastFoodLevel;
 +        this.listName = m.listName;
++        this.tabListDisplayPing = m.tabListDisplayPing;
++        this.tabListDisplayName = m.tabListDisplayName;
 +        this.compassTarget = m.compassTarget;
 +        this.newExp = m.newExp;
 +        this.newLevel = m.newLevel;

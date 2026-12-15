@@ -2,6 +2,7 @@ package org.bukkit.craftbukkit.v1_7_R4.entity;
 
 import com.google.common.collect.ImmutableSet;
 import com.mojang.authlib.GameProfile;
+import io.github.haswellcore.HaswellCoreConfigs;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -259,7 +260,8 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
 
     @Override
     public void setPlayerListName(String name) {
-        String oldName = getHandle().listName;
+        EntityPlayerMP handle = getHandle();
+        String oldName = handle.listName;
 
         if (name == null) {
             name = getName();
@@ -269,22 +271,34 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
             return;
         }
 
-        if (name.length() > 16) {
+        if (name.length() > MAX_TAB_LIST_ENTRY_NAME_LENGTH) {
             throw new IllegalArgumentException("Player list names can only be a maximum of 16 characters long");
         }
 
         // Collisions will make for invisible people
+        boolean online = server.getHandle().playerEntityList.contains(handle);
         for (int i = 0; i < server.getHandle().playerEntityList.size(); ++i) {
             if (((EntityPlayerMP) server.getHandle().playerEntityList.get(i)).listName.equals(name)) {
                 throw new IllegalArgumentException(name + " is already assigned as a player list name for someone");
             }
         }
 
-        getHandle().listName = name;
+        if (!online) {
+            // PlayerLoginEvent may set this before playerLoggedIn broadcasts the entry.
+            handle.listName = name;
+            handle.tabListDisplayName = null;
+            return;
+        }
 
-        // Change the name on the client side
-        S38PacketPlayerListItem oldpacket = new S38PacketPlayerListItem(oldName, false, 9999);
-        S38PacketPlayerListItem packet = new S38PacketPlayerListItem(name, true, getHandle().ping);
+        String oldEntryName = getTabListEntryName(handle);
+        handle.listName = name;
+        String newEntryName = createTabListEntryName(handle, name, handle.tabListDisplayPing);
+        handle.tabListDisplayName = newEntryName;
+        int packetPing = HaswellCoreConfigs.configs.haswell_tabListPingDisplay ? handle.tabListDisplayPing : handle.ping;
+
+        // The protocol uses the player-list name as the entry key. Remove the exact old key before adding its new display text.
+        S38PacketPlayerListItem oldpacket = new S38PacketPlayerListItem(oldEntryName, false, 9999);
+        S38PacketPlayerListItem packet = new S38PacketPlayerListItem(newEntryName, true, packetPing);
         for (int i = 0; i < server.getHandle().playerEntityList.size(); ++i) {
             EntityPlayerMP entityplayer = (EntityPlayerMP) server.getHandle().playerEntityList.get(i);
             if (entityplayer.playerNetServerHandler == null) continue;
@@ -294,6 +308,127 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
                 entityplayer.playerNetServerHandler.sendPacket(packet);
             }
         }
+    }
+
+    private static final int MAX_TAB_LIST_ENTRY_NAME_LENGTH = 16;
+
+    /**
+     * Returns the exact player-list entry name currently known to clients, initializing it if necessary.
+     */
+    public static String getTabListEntryName(EntityPlayerMP player) {
+        if (player.tabListDisplayName == null) {
+            player.tabListDisplayName = createTabListEntryName(player, player.listName, player.tabListDisplayPing);
+        }
+        return player.tabListDisplayName;
+    }
+
+    public static int getTabListPingForPacket(EntityPlayerMP player) {
+        return HaswellCoreConfigs.configs.haswell_tabListPingDisplay ? player.tabListDisplayPing : player.ping;
+    }
+
+    /**
+     * Builds a wire name while keeping Bukkit's configured listName untouched. S38 identifies entries by
+     * this string, so callers must remove the previous value before sending a changed one.
+     */
+    public static String createTabListEntryName(EntityPlayerMP player, String listName, int ping) {
+        if (!HaswellCoreConfigs.configs.haswell_tabListPingDisplay) {
+            return listName;
+        }
+
+        if (listName == null) {
+            listName = "";
+        }
+
+        String pingSuffix = " " + ping + "ms";
+        // Leave room for a disambiguator even for the widest signed int value.
+        if (pingSuffix.length() > 13) {
+            pingSuffix = " " + ping;
+        }
+
+        Set<String> usedNames = new HashSet<String>();
+        List onlinePlayers = player.mcServer.getConfigurationManager().playerEntityList;
+        for (int i = 0; i < onlinePlayers.size(); ++i) {
+            EntityPlayerMP other = (EntityPlayerMP) onlinePlayers.get(i);
+            if (other == player) {
+                continue;
+            }
+
+            String otherEntryName = other.tabListDisplayName;
+            if (otherEntryName == null) {
+                otherEntryName = fitTabListEntryName(other.listName, " " + other.tabListDisplayPing + "ms", "");
+            }
+            usedNames.add(otherEntryName);
+        }
+
+        String entryName = fitTabListEntryName(listName, pingSuffix, "");
+        if (!usedNames.contains(entryName)) {
+            return entryName;
+        }
+
+        // Truncating two plugin-provided names to the same visible prefix must not merge their S38 entries.
+        int markerWidth = Integer.toString(usedNames.size(), 36).length();
+        for (int markerIndex = 0; markerIndex <= usedNames.size(); ++markerIndex) {
+            String markerDigits = Integer.toString(markerIndex, 36);
+            while (markerDigits.length() < markerWidth) {
+                markerDigits = "0" + markerDigits;
+            }
+            String marker = "~" + markerDigits;
+            if (marker.length() + pingSuffix.length() <= MAX_TAB_LIST_ENTRY_NAME_LENGTH) {
+                entryName = fitTabListEntryName(listName, pingSuffix, marker);
+                if (!usedNames.contains(entryName)) {
+                    return entryName;
+                }
+            }
+        }
+
+        // At extreme player counts the 16-character field has no room for both "ms" and a unique marker.
+        // Keep the numeric value, dropping the unit and then the separator only if needed.
+        pingSuffix = " " + ping;
+        markerWidth = Integer.toString(usedNames.size(), 36).length();
+        for (int markerIndex = 0; markerIndex <= usedNames.size(); ++markerIndex) {
+            String markerDigits = Integer.toString(markerIndex, 36);
+            while (markerDigits.length() < markerWidth) {
+                markerDigits = "0" + markerDigits;
+            }
+            String marker = "~" + markerDigits;
+            if (marker.length() + pingSuffix.length() > MAX_TAB_LIST_ENTRY_NAME_LENGTH) {
+                pingSuffix = Integer.toString(ping);
+            }
+            if (marker.length() + pingSuffix.length() <= MAX_TAB_LIST_ENTRY_NAME_LENGTH) {
+                entryName = fitTabListEntryName(listName, pingSuffix, marker);
+                if (!usedNames.contains(entryName)) {
+                    return entryName;
+                }
+            }
+        }
+
+        // This can only be reached if more online players need distinct names than the 16-character protocol field can encode.
+        return entryName;
+    }
+
+    private static String fitTabListEntryName(String listName, String pingSuffix, String marker) {
+        int nameBudget = MAX_TAB_LIST_ENTRY_NAME_LENGTH - pingSuffix.length() - marker.length();
+        if (nameBudget < 0) {
+            return "";
+        }
+        return truncateTabListName(listName, nameBudget) + marker + pingSuffix;
+    }
+
+    private static String truncateTabListName(String name, int maximumLength) {
+        if (maximumLength <= 0 || name.length() == 0) {
+            return "";
+        }
+
+        int end = Math.min(name.length(), maximumLength);
+        if (end < name.length() && end > 0
+                && Character.isHighSurrogate(name.charAt(end - 1)) && Character.isLowSurrogate(name.charAt(end))) {
+            --end;
+        }
+        // Do not leave a dangling section-sign formatting introducer at the truncation boundary or before the suffix.
+        if (end > 0 && name.charAt(end - 1) == '\u00A7') {
+            --end;
+        }
+        return name.substring(0, end);
     }
 
     @Override
@@ -995,8 +1130,8 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
             entry.removePlayerFromTracker(getHandle());
         }
 
-        //remove the hidden player from this player user list
-        getHandle().playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(player.getPlayerListName(), false, 9999));
+        // Remove the exact wire name used as this player's tab-list entry key.
+        getHandle().playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(getTabListEntryName(other), false, 9999));
     }
 
     public void showPlayer(Player player) {
@@ -1013,7 +1148,8 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
             entry.removePlayerFromTracker(getHandle());
         }
 
-        getHandle().playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(player.getPlayerListName(), true, 9999));
+        int responseTime = HaswellCoreConfigs.configs.haswell_tabListPingDisplay ? other.tabListDisplayPing : 9999;
+        getHandle().playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(getTabListEntryName(other), true, responseTime));
     }
 
     public void removeDisconnectingPlayer(Player player) {

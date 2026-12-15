@@ -214,6 +214,7 @@
      {
 -        this.sendPacketToAllPlayers(new S38PacketPlayerListItem(p_72377_1_.getCommandSenderName(), true, 1000));
 +        cserver.detectListNameConflict(p_72377_1_); // CraftBukkit
++        p_72377_1_.tabListDisplayName = null; // Rebuild after any PlayerLoginEvent name changes and conflict resolution
 +        // this.sendPacketToAllPlayers(new S38PacketPlayerListItem(p_72377_1_.getCommandSenderName(), true, 1000)); // CraftBukkit - replaced with loop below
          this.playerEntityList.add(p_72377_1_);
 +        haswell_pendingLogins.remove(p_72377_1_.getCommandSenderName().toLowerCase(java.util.Locale.ROOT)); // HaswellCore - UltramineCore #178: the join completed; free the in-progress slot so the next login for this account is not blocked
@@ -245,7 +246,8 @@
 +        }
 +        // CraftBukkit end
 +        // CraftBukkit start - sendAll above replaced with this loop
-+        S38PacketPlayerListItem packet = new S38PacketPlayerListItem(p_72377_1_.listName, true, 1000);
++        p_72377_1_.tabListDisplayName = CraftPlayer.getTabListEntryName(p_72377_1_);
++        S38PacketPlayerListItem packet = new S38PacketPlayerListItem(p_72377_1_.tabListDisplayName, true, p_72377_1_.tabListDisplayPing);
  
          for (int i = 0; i < this.playerEntityList.size(); ++i)
          {
@@ -267,8 +269,8 @@
 +                continue;
 +            }
 +
-+            // .name -> .listName
-+            p_72377_1_.playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(entityplayermp1.listName, true, entityplayermp1.ping));
++            // .name -> the exact list entry name previously sent to the client
++            p_72377_1_.playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(CraftPlayer.getTabListEntryName(entityplayermp1), true, CraftPlayer.getTabListPingForPacket(entityplayermp1)));
 +        }
 +        // CraftBukkit end
      }
@@ -321,7 +323,7 @@
 +        ChunkIOExecutor.adjustPoolSize(this.getCurrentPlayerCount()); // CraftBukkit
 +        // CraftBukkit start - .name -> .listName, replace sendAll with loop
 +        // this.sendAll(new PacketPlayOutPlayerInfo(entityplayermp.getName(), false, 9999));
-+        S38PacketPlayerListItem packet = new S38PacketPlayerListItem(p_72367_1_.listName, false, 9999);
++        S38PacketPlayerListItem packet = new S38PacketPlayerListItem(CraftPlayer.getTabListEntryName(p_72367_1_), false, 9999);
 +
 +        for (int i = 0; i < this.playerEntityList.size(); ++i)
 +        {
@@ -1074,8 +1076,16 @@
 -            EntityPlayerMP entityplayermp = (EntityPlayerMP)this.playerEntityList.get(this.playerPingIndex);
 -            this.sendPacketToAllPlayers(new S38PacketPlayerListItem(entityplayermp.getCommandSenderName(), true, entityplayermp.ping));
 +            EntityPlayerMP entityplayermp = (EntityPlayerMP)this.playerEntityList.get(index);
-+            // Same listName and visibility rules as the join/leave entries, so a hidden player stays hidden
-+            S38PacketPlayerListItem packet = new S38PacketPlayerListItem(entityplayermp.listName, true, entityplayermp.ping);
++            int currentPing = entityplayermp.ping;
++            String oldEntryName = CraftPlayer.getTabListEntryName(entityplayermp);
++            String newEntryName = CraftPlayer.createTabListEntryName(entityplayermp, entityplayermp.listName, currentPing);
++            boolean entryNameChanged = !newEntryName.equals(oldEntryName);
++            S38PacketPlayerListItem removePacket = entryNameChanged
++                    ? new S38PacketPlayerListItem(oldEntryName, false, 9999) : null;
++
++            entityplayermp.tabListDisplayPing = currentPing;
++            entityplayermp.tabListDisplayName = newEntryName;
++            S38PacketPlayerListItem packet = new S38PacketPlayerListItem(newEntryName, true, currentPing);
 +
 +            for (int i = 0; i < this.playerEntityList.size(); ++i)
 +            {
@@ -1083,6 +1093,10 @@
 +
 +                if (receiver.getBukkitEntity().canSee(entityplayermp.getBukkitEntity()))
 +                {
++                    if (removePacket != null)
++                    {
++                        receiver.playerNetServerHandler.sendPacket(removePacket);
++                    }
 +                    receiver.playerNetServerHandler.sendPacket(packet);
 +                }
 +            }

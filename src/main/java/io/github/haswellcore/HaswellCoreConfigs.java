@@ -77,6 +77,9 @@ public class HaswellCoreConfigs extends YamlConfig {
             "0 or less turns them off, and the tab list keeps the 1000ms a player joined with."})
     public int haswell_tabListPingInterval = 30;
 
+    @Comment("Append each player's last tab-list ping in milliseconds to the player-list name sent to clients (for example, Steve 42ms). The Bukkit Player#getPlayerListName value is unchanged, but the displayed name is shortened as needed to fit Minecraft's 16-character limit; rare collisions caused by shortening get a small disambiguating marker. Set false to preserve plugin-provided names exactly. Default true.")
+    public boolean haswell_tabListPingDisplay = true;
+
     @Comment("Log a throttled warning (once per event class per 10s) when a mod fires a synchronous Bukkit event from a non-primary thread. Helps find mods that break protection plugins (CME, wrong allow/deny). Diagnostics only - behaviour is unchanged.")
     public boolean haswell_events_warnAsyncCalls = true;
 
