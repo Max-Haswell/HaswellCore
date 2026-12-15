@@ -400,7 +400,9 @@ jobs:
           echo "::error::core regression self-test: Minecraft server test classpath is incomplete"
           exit 1
         fi
-        classpath="$jar:$deobf_server_jar:$server_jar${libcp:+:$libcp}"
+        # Put the patched development jar first so CraftBukkit and the regression test use
+        # the same named Minecraft classes; the release jar's method signatures are reobfuscated.
+        classpath="$deobf_server_jar:$jar:$server_jar${libcp:+:$libcp}"
         fixtures=$(find scripts/fixtures/worldguard -type f -name '*.java' | sort)
         if ! javac -encoding UTF-8 -cp "$classpath" -d "$testdir" \
           scripts/HaswellCoreCodeRegressionSelfTest.java \
