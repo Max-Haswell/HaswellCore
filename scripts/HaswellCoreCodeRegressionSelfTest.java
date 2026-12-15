@@ -1579,12 +1579,9 @@ public final class HaswellCoreCodeRegressionSelfTest {
         boolean nullArrayClearsAllSlots = false;
         boolean armorItemRegistryReady = false;
         try {
-            // The self-test runs before server startup, so initialize the vanilla registries
+            // The self-test runs before server startup, so register vanilla blocks and items
             // before converting Bukkit materials into Minecraft ItemStacks.
-            Method bootstrap = Class.forName("net.minecraft.init.Bootstrap", true,
-                    InventoryPlayer.class.getClassLoader()).getDeclaredMethod("func_151353_a");
-            bootstrap.setAccessible(true);
-            bootstrap.invoke(null);
+            initializeMinecraftRegistries();
             armorItemRegistryReady = org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asNMSCopy(
                     new ItemStack(Material.DIAMOND_BOOTS)) != null;
             CraftInventoryPlayer inventory = new CraftInventoryPlayer(new InventoryPlayer(null));
@@ -1639,6 +1636,20 @@ public final class HaswellCoreCodeRegressionSelfTest {
         check("PlayerInventory individual armor setters update their dedicated slots", individualArmorSettersWork);
         check("PlayerInventory setArmorContents clears every armor slot for a null array",
                 nullArrayClearsAllSlots);
+    }
+
+    private static void initializeMinecraftRegistries() throws Exception {
+        ClassLoader loader = InventoryPlayer.class.getClassLoader();
+        invokeStaticMethod(loader, "net.minecraft.block.Block", "func_149671_p");
+        invokeStaticMethod(loader, "net.minecraft.item.Item", "func_150900_l");
+        invokeStaticMethod(loader, "net.minecraft.init.Bootstrap", "func_151353_a");
+    }
+
+    private static void invokeStaticMethod(ClassLoader loader, String className, String methodName)
+            throws Exception {
+        Method method = Class.forName(className, true, loader).getDeclaredMethod(methodName);
+        method.setAccessible(true);
+        method.invoke(null);
     }
 
     private static void testManuallyAbandonedConversationCanceller() {
