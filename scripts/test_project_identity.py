@@ -1,4 +1,6 @@
+import re
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -26,6 +28,25 @@ class ProjectIdentityRegressionTests(unittest.TestCase):
 
         self.assertIn(PROJECT_URL, source)
         self.assertNotIn("https://github.com/CrucibleMC/Crucible", source)
+
+    def test_haswellcore_info_command_reports_the_runtime_bukkit_api_version(self):
+        source = (ROOT / "src/main/java/io/github/haswellcore/HaswellCoreCommand.java").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn('"Bukkit API implemented: " + Bukkit.getBukkitVersion()', source)
+        self.assertNotIn('"Bukkit API implemented: 1.7.9-R0.3-SNAPSHOT', source)
+
+    def test_bukkit_maven_coordinate_matches_the_runtime_api_version(self):
+        project = ET.parse(ROOT / "bukkit/pom.xml").getroot()
+        namespace = "{http://maven.apache.org/POM/4.0.0}"
+        pom_version = project.findtext(namespace + "version")
+        versioning = (ROOT / "src/main/java/org/bukkit/craftbukkit/v1_7_R4/util/Versioning.java").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(r'return "([^"]+)"; // return current Bukkit API version used', versioning)
+        self.assertIsNotNone(match, "Versioning.java must have one discoverable API version")
+        self.assertEqual(pom_version, match.group(1))
 
     def test_bukkit_version_command_patch_links_to_the_canonical_project(self):
         patch = (ROOT / "patches/org/bukkit/command/defaults/VersionCommand.java.patch").read_text(
