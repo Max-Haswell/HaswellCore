@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.ListIterator;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.function.Consumer;
@@ -36,6 +37,7 @@ public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
 
     @Override
     public void forEach(Consumer<? super E> action) {
+        Objects.requireNonNull(action);
         for (E e : this) {
             action.accept(e);
         }

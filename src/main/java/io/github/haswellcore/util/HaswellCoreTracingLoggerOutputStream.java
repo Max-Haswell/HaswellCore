@@ -56,15 +56,21 @@ public class HaswellCoreTracingLoggerOutputStream extends ByteArrayOutputStream 
 
     private String getPrefix() {
         StackTraceElement[] elems = Thread.currentThread().getStackTrace();
-        if (elems.length == 0) {
+        StackTraceElement elem = frameAt(elems, BASE_DEPTH);
+        if (elem == null) {
             // Unsupported environment, eh better prevent a crash then?
             return logger.getName();
         }
-        StackTraceElement elem = elems[BASE_DEPTH]; // The caller is always at BASE_DEPTH, including this call.
         if (elem.getClassName().startsWith("kotlin.io.")) {
-            elem = elems[BASE_DEPTH + 2]; // Kotlins IoPackage masks origins 2 deeper in the stack.
+            StackTraceElement caller = frameAt(elems, BASE_DEPTH + 2);
+            if (caller != null) {
+                elem = caller; // Kotlin's IoPackage masks origins two frames deeper in the stack.
+            }
         } else if (elem.getClassName().equals(ColouredConsoleSender.class.getCanonicalName())) {
-            elem = elems[BASE_DEPTH+1]; // Special case for bukkit plugins using colored console sender
+            StackTraceElement caller = frameAt(elems, BASE_DEPTH + 1);
+            if (caller != null) {
+                elem = caller; // Special case for Bukkit plugins using the colored console sender.
+            }
             String plugin = figureOutPluginPrefix(elem.getClassName());
             if (plugin != null) {
                 ThreadContext.put("haswellcore-className", elem.getClassName());
@@ -78,6 +84,14 @@ public class HaswellCoreTracingLoggerOutputStream extends ByteArrayOutputStream 
         ThreadContext.put("haswellcore-methodName", elem.getMethodName());
         ThreadContext.put("haswellcore-lineNumer", Integer.toString(elem.getLineNumber()));
         return elem.getClassName();
+    }
+
+    /** Return a requested stack frame, or the final available caller for short stacks. */
+    private static StackTraceElement frameAt(StackTraceElement[] frames, int index) {
+        if (frames == null || frames.length == 0) {
+            return null;
+        }
+        return frames[Math.min(index, frames.length - 1)];
     }
 
     // This solution looks way too slow, possibly change this in the future?

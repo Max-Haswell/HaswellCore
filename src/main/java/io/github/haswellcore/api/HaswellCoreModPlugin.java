@@ -66,8 +66,8 @@ public class HaswellCoreModPlugin implements Plugin {
     private final PluginDescriptionFile description;
     /** Stub loader giving this plugin a working Bukkit lifecycle. */
     private final ModPluginLoader loader = new ModPluginLoader();
-    private final File dataFolder;
-    private final File configFile;
+    private File dataFolder;
+    private File configFile;
 
     private FileConfiguration config;
     private PluginLogger logger;
@@ -97,12 +97,9 @@ public class HaswellCoreModPlugin implements Plugin {
             throw new IllegalArgumentException("description must not be null");
         }
         this.description = description;
-        this.dataFolder = new File(pluginsFolder(), description.getName());
-        this.configFile = new File(dataFolder, "config.yml");
-        if (!dataFolder.exists()) {
-            // Best effort; config saving retries implicitly through saveResource.
-            dataFolder.mkdirs();
-        }
+        // Keep the paths unresolved until the plugin API is first used. FML constructs mod
+        // instances before the dedicated server parses its options, so resolving here would
+        // create a fallback plugins/ directory before --plugins is known.
     }
 
     /**
@@ -122,9 +119,28 @@ public class HaswellCoreModPlugin implements Plugin {
         return new File("plugins");
     }
 
+    /**
+     * Re-resolves the folder because Forge constructs mod instances before server options
+     * are parsed. If an early call used the fallback, switch to the configured directory
+     * as soon as it becomes available and discard any config cached from the old location.
+     */
+    private synchronized File resolveDataFolder() {
+        File resolved = new File(pluginsFolder(), description.getName());
+        if (dataFolder == null || !dataFolder.equals(resolved)) {
+            dataFolder = resolved;
+            configFile = new File(resolved, "config.yml");
+            config = null;
+        }
+        if (!dataFolder.exists()) {
+            // Best effort; config saving retries implicitly through saveResource.
+            dataFolder.mkdirs();
+        }
+        return dataFolder;
+    }
+
     @Override
     public File getDataFolder() {
-        return dataFolder;
+        return resolveDataFolder();
     }
 
     @Override
@@ -219,6 +235,7 @@ public class HaswellCoreModPlugin implements Plugin {
 
     @Override
     public FileConfiguration getConfig() {
+        resolveDataFolder();
         if (config == null) {
             reloadConfig();
         }
@@ -227,6 +244,7 @@ public class HaswellCoreModPlugin implements Plugin {
 
     @Override
     public void reloadConfig() {
+        resolveDataFolder();
         // HC-06 review: always re-read the file - a reload that only loads when the field
         // is null never sees edits made while the plugin was running.
         config = YamlConfiguration.loadConfiguration(configFile);
@@ -244,6 +262,7 @@ public class HaswellCoreModPlugin implements Plugin {
 
     @Override
     public void saveConfig() {
+        resolveDataFolder();
         // HC-06 review: saveConfig() before getConfig() used to NPE on the null field.
         if (config == null) {
             reloadConfig();
@@ -257,6 +276,7 @@ public class HaswellCoreModPlugin implements Plugin {
 
     @Override
     public void saveDefaultConfig() {
+        resolveDataFolder();
         if (!configFile.exists()) {
             saveResource("config.yml", false);
         }
@@ -268,10 +288,11 @@ public class HaswellCoreModPlugin implements Plugin {
             throw new IllegalArgumentException("ResourcePath cannot be null or empty");
         }
         resourcePath = resourcePath.replace('\\', '/');
+        File currentDataFolder = resolveDataFolder();
         // HC-06 review: resource paths come from mod code - refuse anything that escapes
         // the data folder through "..", so a broken or malicious mod cannot write over
         // the server root.
-        java.nio.file.Path root = dataFolder.toPath().toAbsolutePath().normalize();
+        java.nio.file.Path root = currentDataFolder.toPath().toAbsolutePath().normalize();
         java.nio.file.Path resolved = root.resolve(resourcePath).normalize();
         if (!resolved.startsWith(root)) {
             getLogger().severe("Refusing to save resource outside the data folder: " + resourcePath);
@@ -286,20 +307,36 @@ public class HaswellCoreModPlugin implements Plugin {
         if (!outFile.exists() || replace) {
             InputStream in = getResource(resourcePath);
             if (in != null) {
-                OutputStream out = null;
+                File temporaryFile = null;
                 try {
-                    out = new FileOutputStream(outFile);
-                    byte[] buf = new byte[8192];
-                    int length;
-                    while ((length = in.read(buf)) != -1) {
-                        out.write(buf, 0, length);
+                    // Write beside the destination first. A failed replacement must leave the
+                    // previous config intact rather than truncating/deleting it.
+                    temporaryFile = File.createTempFile("hccore-", ".tmp", outParent);
+                    try (OutputStream out = new FileOutputStream(temporaryFile)) {
+                        byte[] buf = new byte[8192];
+                        int length;
+                        while ((length = in.read(buf)) != -1) {
+                            out.write(buf, 0, length);
+                        }
+                        out.flush();
                     }
+                    if (replace) {
+                        java.nio.file.Files.move(temporaryFile.toPath(), outFile.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } else {
+                        // No REPLACE_EXISTING: if another writer created the file after the
+                        // initial check, preserve it and report the race instead of overwriting.
+                        java.nio.file.Files.move(temporaryFile.toPath(), outFile.toPath());
+                    }
+                    temporaryFile = null;
                 } catch (IOException ex) {
-                    getLogger().log(Level.SEVERE, "Could not save " + outFile + " to " + outFile, ex);
+                    getLogger().log(Level.SEVERE, "Could not save resource " + resourcePath + " to " + outFile, ex);
                 } finally {
-                    // Close the resource even when opening the destination fails.
+                    // Close the resource even when creating or writing the temporary file fails.
                     closeQuietly(in);
-                    closeQuietly(out);
+                    if (temporaryFile != null) {
+                        temporaryFile.delete();
+                    }
                 }
             } else {
                 getLogger().severe("The resource " + resourcePath + " does not exist");

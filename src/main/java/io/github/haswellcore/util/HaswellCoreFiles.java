@@ -6,6 +6,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
 
 /**
  * Small file helpers shared by the bootstrap and the server config writers.
@@ -24,22 +25,41 @@ public final class HaswellCoreFiles {
      * leaves the caller's own default handling in charge.
      */
     public static boolean copyResource(String resourcePath, File target) {
-        if (target == null || target.isFile()) {
+        if (resourcePath == null || resourcePath.isEmpty() || target == null || target.isFile()) {
             return false;
         }
+        if (target.exists()) {
+            System.err.println("[HaswellCore] Could not write " + target + ": target is not a regular file");
+            return false;
+        }
+        File parent = target.getAbsoluteFile().getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            System.err.println("[HaswellCore] Could not create directory " + parent);
+            return false;
+        }
+
         InputStream in = HaswellCoreFiles.class.getClassLoader().getResourceAsStream(resourcePath);
         if (in == null) {
             return false;
         }
+        File temporaryFile = null;
         OutputStream out = null;
         try {
-            out = new FileOutputStream(target);
+            // Stage the copy beside the destination, so crashes and read/write failures
+            // cannot leave a truncated config that blocks a later bootstrap attempt.
+            temporaryFile = File.createTempFile("hccore-", ".tmp", parent);
+            out = new FileOutputStream(temporaryFile);
             byte[] buffer = new byte[8192];
             int read;
             while ((read = in.read(buffer)) != -1) {
                 out.write(buffer, 0, read);
             }
             out.flush();
+            out.close();
+            out = null;
+            // No REPLACE_EXISTING: if another caller won the race, keep its file intact.
+            Files.move(temporaryFile.toPath(), target.toPath());
+            temporaryFile = null;
             return true;
         } catch (IOException e) {
             System.err.println("[HaswellCore] Could not write " + target + ": " + e.getMessage());
@@ -47,6 +67,9 @@ public final class HaswellCoreFiles {
         } finally {
             closeQuietly(in);
             closeQuietly(out);
+            if (temporaryFile != null) {
+                temporaryFile.delete();
+            }
         }
     }
 

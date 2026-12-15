@@ -123,15 +123,22 @@ public class HaswellCoreConsoleStream extends PrintStream {
             pending = grown;
         }
         pending[pendingLength++] = (byte) b;
-        if (b == '\n') {
+        if ((b & 0xff) == '\n') {
             flushPending();
         }
     }
 
     @Override
     public synchronized void write(byte[] buf, int off, int len) {
-        for (int i = off; i < off + len; i++) {
-            write(buf[i]);
+        if (buf == null) {
+            throw new NullPointerException("buf");
+        }
+        if (off < 0 || len < 0 || off > buf.length - len) {
+            throw new IndexOutOfBoundsException();
+        }
+        int end = off + len;
+        for (int i = off; i < end; i++) {
+            write(buf[i] & 0xff);
         }
     }
 

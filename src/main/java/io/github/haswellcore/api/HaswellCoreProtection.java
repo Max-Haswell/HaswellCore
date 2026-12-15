@@ -94,6 +94,9 @@ public final class HaswellCoreProtection {
         if (!enabled()) {
             return true; // HC-10 API is off by default (haswell.protection.enabled)
         }
+        if (!onPrimaryThread()) {
+            return true;
+        }
         final Player cause = bukkitPlayer(player);
         final Block block = block(world, x, y, z);
         if (block == null) {
@@ -126,6 +129,9 @@ public final class HaswellCoreProtection {
         if (!enabled()) {
             return true; // HC-10 API is off by default (haswell.protection.enabled)
         }
+        if (!onPrimaryThread()) {
+            return true;
+        }
         final Player cause = bukkitPlayer(player);
         final Location location = location(world, x, y, z);
         if (location == null) {
@@ -156,6 +162,9 @@ public final class HaswellCoreProtection {
                                       net.minecraft.world.World world, int x, int y, int z) {
         if (!enabled()) {
             return true; // HC-10 API is off by default (haswell.protection.enabled)
+        }
+        if (!onPrimaryThread()) {
+            return true;
         }
         final Player cause = bukkitPlayer(player);
         final Block block = block(world, x, y, z);
@@ -190,6 +199,9 @@ public final class HaswellCoreProtection {
                                     net.minecraft.entity.Entity victim) {
         if (victim == null || !enabled()) {
             return true; // HC-10 API is off by default (haswell.protection.enabled)
+        }
+        if (!onPrimaryThread()) {
+            return true;
         }
         // Only player attackers carry a region identity for the PVP/membership checks;
         // a non-player attacker is checked as an unknown actor (non-member of all regions),
@@ -434,21 +446,33 @@ public final class HaswellCoreProtection {
         boolean call() throws Exception;
     }
 
-    /** Cache-or-query wrapper: fail-open on any error, one-tick memoisation when enabled. */
-    private static boolean guarded(CacheKey key, WgCall call) {
-        // HC-10 review 2.7: WorldGuard's region cache and listener state are main-thread
-        // only; a worker-thread query could race them. Fail open with a throttled warning
-        // instead of leaving a silent dangerous path.
-        if (Bukkit.getServer() != null && !Bukkit.isPrimaryThread()) {
-            long now = System.currentTimeMillis();
-            if (now - lastThreadWarning > 10000L) {
-                lastThreadWarning = now;
-                Bukkit.getServer().getLogger().log(Level.WARNING,
-                        "[HaswellCore] Protection API: query from a non-primary thread - "
-                                + "reporting 'allowed' to avoid racing WorldGuard's caches.");
-            }
+    /**
+     * WorldGuard's region cache and listener state are main-thread only. Check this
+     * before any NMS-to-Bukkit conversion, since those conversions can themselves
+     * touch Bukkit state. A missing server means there is no thread affinity to check.
+     */
+    private static boolean onPrimaryThread() {
+        org.bukkit.Server server = Bukkit.getServer();
+        if (server == null || server.isPrimaryThread()) {
             return true;
         }
+
+        long now = System.currentTimeMillis();
+        if (now - lastThreadWarning > 10000L) {
+            synchronized (HaswellCoreProtection.class) {
+                if (now - lastThreadWarning > 10000L) {
+                    lastThreadWarning = now;
+                    server.getLogger().log(Level.WARNING,
+                            "[HaswellCore] Protection API: query from a non-primary thread - "
+                                    + "reporting 'allowed' to avoid racing WorldGuard's caches.");
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Cache-or-query wrapper: fail-open on any error, one-tick memoisation when enabled. */
+    private static boolean guarded(CacheKey key, WgCall call) {
         if (!bridgeUsable() && !ensureBridge()) {
             return true; // WorldGuard not loaded (or bridge unavailable): fail open
         }

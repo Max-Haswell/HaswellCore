@@ -4,9 +4,11 @@ import com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent;
 import io.github.haswellcore.HaswellCoreModContainer;
 import io.github.haswellcore.api.HaswellCoreModPlugin;
 import io.github.haswellcore.api.HaswellCoreProtection;
+import io.github.haswellcore.api.HaswellCorePluginTransform;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.ChunkKeySet;
+import io.github.haswellcore.util.HaswellCoreFiles;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
 import net.minecraft.server.MinecraftServer;
@@ -67,6 +69,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.logging.Logger;
@@ -91,9 +96,15 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testChunkKeySetPreservesVanillaSetContract();
         testVersionInfoResourceExtraction();
         testWorldGuardReloadAndRegistrationDispatch();
+        testProtectionChecksGateBeforeBukkitConversions();
         testDummyPluginLoaderReturnsEmptyListenerMap();
-        testModPluginSaveResourceClosesInputAfterOutputOpenFailure();
+        testModPluginSaveResourcePreservesTargetsOnFailure();
         testModPluginLateServerAndDisableCleanup();
+        testModPluginDataFolderTracksLateServerOptions();
+        testCopyResourceCreatesParentDirectories();
+        testTracingLoggerHandlesShortStacks();
+        testConsoleStreamWriteContract();
+        testPluginTransformRegistrationCanRaceClassLoading();
         testFishingDamageFractionIsStored();
         testTickCachesSeparateWorlds();
         testConfigCommandPreservesSettingTypes();
@@ -106,7 +117,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 22 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 28 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -134,6 +145,14 @@ public final class HaswellCoreCodeRegressionSelfTest {
         });
         check("snapshot spliterator preserves null and surrounding entries",
                 snapshotCount[0] == 3 && snapshotSawNull[0]);
+
+        boolean nullActionRejected = false;
+        try {
+            new SnapshotIteratingArrayList<String>().forEach(null);
+        } catch (NullPointerException expected) {
+            nullActionRejected = true;
+        }
+        check("snapshot forEach rejects a null action even when the list is empty", nullActionRejected);
         testSnapshotRemoveTargetsExactEqualElement();
     }
 
@@ -920,6 +939,95 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 && getStaticField("mBreakList") == null && getStaticField("wgPlugin") == null);
     }
 
+    private static void testProtectionChecksGateBeforeBukkitConversions() throws Exception {
+        Field serverField = Bukkit.class.getDeclaredField("server");
+        serverField.setAccessible(true);
+        Server previousServer = (Server) serverField.get(null);
+        boolean previousEnabled = io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_enabled;
+        boolean previousCache = io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_cache;
+        final int[] primaryThreadChecks = new int[1];
+        Server workerThreadServer = (Server) Proxy.newProxyInstance(Server.class.getClassLoader(),
+                new Class<?>[]{Server.class}, new InvocationHandler() {
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        if ("isPrimaryThread".equals(method.getName())) {
+                            primaryThreadChecks[0]++;
+                            return Boolean.FALSE;
+                        }
+                        if ("getLogger".equals(method.getName())) {
+                            return Logger.getLogger("HaswellCoreProtectionThreadSelfTest");
+                        }
+                        return defaultProxyValue(method.getReturnType());
+                    }
+                });
+        try {
+            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_enabled = true;
+            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_cache = false;
+            serverField.set(null, workerThreadServer);
+
+            final ThrowingProtectionPlayer player = allocateWithoutConstructor(ThrowingProtectionPlayer.class);
+            checkProtectionCall("canBreak fails open before converting an off-thread player", new ProtectionCall() {
+                @Override
+                public boolean call() {
+                    return HaswellCoreProtection.canBreak(player, null, 1, 2, 3);
+                }
+            });
+            checkProtectionCall("canPlace fails open before converting an off-thread player", new ProtectionCall() {
+                @Override
+                public boolean call() {
+                    return HaswellCoreProtection.canPlace(player, null, 1, 2, 3);
+                }
+            });
+            checkProtectionCall("canInteract fails open before converting an off-thread player", new ProtectionCall() {
+                @Override
+                public boolean call() {
+                    return HaswellCoreProtection.canInteract(player, null, 1, 2, 3);
+                }
+            });
+            checkProtectionCall("canDamage fails open before converting an off-thread victim", new ProtectionCall() {
+                @Override
+                public boolean call() {
+                    return HaswellCoreProtection.canDamage(null, player);
+                }
+            });
+            check("off-primary protection calls do not perform Bukkit entity conversions",
+                    player.bukkitConversionCalls == 0);
+            check("each enabled protection API checks the primary thread before conversion",
+                    primaryThreadChecks[0] == 4);
+        } finally {
+            serverField.set(null, previousServer);
+            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_enabled = previousEnabled;
+            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_protection_cache = previousCache;
+        }
+    }
+
+    private interface ProtectionCall {
+        boolean call();
+    }
+
+    private static void checkProtectionCall(String label, ProtectionCall call) {
+        boolean result = false;
+        Throwable failure = null;
+        try {
+            result = call.call();
+        } catch (Throwable thrown) {
+            failure = thrown;
+        }
+        check(label, failure == null && result);
+        if (failure != null) {
+            failure.printStackTrace(System.err);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T allocateWithoutConstructor(Class<T> type) throws Exception {
+        Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
+        Field singleton = unsafeType.getDeclaredField("theUnsafe");
+        singleton.setAccessible(true);
+        Object unsafe = singleton.get(null);
+        return (T) unsafeType.getMethod("allocateInstance", Class.class).invoke(unsafe, type);
+    }
+
     private static void testDummyPluginLoaderReturnsEmptyListenerMap() {
         HaswellCoreModContainer container = new HaswellCoreModContainer();
         Map<?, ?> listeners = container.getPluginLoader().createRegisteredListeners(new Listener() { }, container);
@@ -927,10 +1035,12 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 listeners != null && listeners.isEmpty());
     }
 
-    private static void testModPluginSaveResourceClosesInputAfterOutputOpenFailure() {
+    private static void testModPluginSaveResourcePreservesTargetsOnFailure() {
         Field bukkitServerField = null;
         Server previousServer = null;
         File dataFolder = null;
+        File partialDataFolder = null;
+        File existingDataFolder = null;
         TrackingInputStream resource = new TrackingInputStream(new byte[] { 1, 2, 3 });
         try {
             bukkitServerField = Bukkit.class.getDeclaredField("server");
@@ -957,10 +1067,36 @@ public final class HaswellCoreCodeRegressionSelfTest {
             if (directoryReady) {
                 plugin.saveResource("target-is-a-directory", true);
             }
-            check("saveResource closes its resource stream when opening the destination fails",
+            check("saveResource closes its resource stream when the destination cannot be replaced",
                     resource.closed);
+
+            FailingInputStream partialResource = new FailingInputStream();
+            SaveResourceProbePlugin partialPlugin = new SaveResourceProbePlugin(
+                    "HCCorePartialResourceProbe" + Long.toHexString(System.nanoTime()), partialResource);
+            partialDataFolder = partialPlugin.getDataFolder();
+            File partialTarget = new File(partialDataFolder, "nested/partial.yml");
+            partialPlugin.saveResource("nested/partial.yml", true);
+            check("saveResource removes a partial file after a resource read failure",
+                    partialResource.closed && !partialTarget.exists());
+
+            FailingInputStream failingReplacement = new FailingInputStream();
+            SaveResourceProbePlugin replacingPlugin = new SaveResourceProbePlugin(
+                    "HCCoreExistingResourceProbe" + Long.toHexString(System.nanoTime()), failingReplacement);
+            existingDataFolder = replacingPlugin.getDataFolder();
+            File existingTarget = new File(existingDataFolder, "nested/existing.yml");
+            File existingParent = existingTarget.getParentFile();
+            boolean existingDirectoryReady = existingParent.mkdirs() || existingParent.isDirectory();
+            check("saveResource replacement fixture creates its parent directory", existingDirectoryReady);
+            byte[] originalContents = "existing-config".getBytes(StandardCharsets.UTF_8);
+            if (existingDirectoryReady) {
+                Files.write(existingTarget.toPath(), originalContents);
+                replacingPlugin.saveResource("nested/existing.yml", true);
+            }
+            check("saveResource preserves the previous target when replacement input fails",
+                    existingDirectoryReady && failingReplacement.closed && existingTarget.isFile()
+                            && java.util.Arrays.equals(originalContents, Files.readAllBytes(existingTarget.toPath())));
         } catch (Throwable failure) {
-            check("saveResource closes its resource stream when opening the destination fails", false);
+            check("saveResource keeps resource streams and target files safe on failure", false);
             failure.printStackTrace(System.err);
         } finally {
             if (bukkitServerField != null) {
@@ -970,6 +1106,8 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 }
             }
             deleteRecursively(dataFolder);
+            deleteRecursively(partialDataFolder);
+            deleteRecursively(existingDataFolder);
         }
     }
 
@@ -1043,6 +1181,184 @@ public final class HaswellCoreCodeRegressionSelfTest {
         } finally {
             bukkitServerField.set(null, previousServer);
             deleteRecursively(dataFolder);
+        }
+    }
+
+    private static void testModPluginDataFolderTracksLateServerOptions() throws Exception {
+        Field optionsField = MinecraftServer.class.getDeclaredField("options");
+        optionsField.setAccessible(true);
+        Object previousOptions = optionsField.get(null);
+        File temporaryRoot = Files.createTempDirectory("haswell-mod-plugin-folder-").toFile();
+        File earlyFolder = null;
+        try {
+            // A mod plugin instance can be constructed before MinecraftServer parses options.
+            optionsField.set(null, null);
+            String name = "HCCoreFolderProbe" + Long.toHexString(System.nanoTime());
+            LifecycleProbePlugin plugin = new LifecycleProbePlugin(name);
+            earlyFolder = plugin.getDataFolder();
+            plugin.getConfig().set("loaded-before-options", Boolean.TRUE);
+            plugin.saveConfig();
+
+            File configuredPlugins = new File(temporaryRoot, "custom-plugins");
+            joptsimple.OptionParser parser = new joptsimple.OptionParser();
+            parser.accepts("plugins").withRequiredArg().ofType(File.class)
+                    .defaultsTo(new File(temporaryRoot, "default-plugins"));
+            Object configuredOptions = parser.parse("--plugins", configuredPlugins.getAbsolutePath());
+            optionsField.set(null, configuredOptions);
+
+            File expectedFolder = new File(configuredPlugins, name);
+            File actualFolder = plugin.getDataFolder();
+            check("mod plugin switches from its early fallback to the parsed --plugins folder",
+                    expectedFolder.getAbsoluteFile().equals(actualFolder.getAbsoluteFile()));
+            check("mod plugin invalidates config loaded from its old data folder",
+                    !plugin.getConfig().contains("loaded-before-options"));
+
+            plugin.getConfig().set("loaded-after-options", Boolean.TRUE);
+            plugin.saveConfig();
+            check("mod plugin config is written under the configured plugin folder",
+                    new File(expectedFolder, "config.yml").isFile());
+        } catch (Throwable failure) {
+            check("mod plugin follows server options parsed after its constructor", false);
+            failure.printStackTrace(System.err);
+        } finally {
+            optionsField.set(null, previousOptions);
+            deleteRecursively(earlyFolder);
+            deleteRecursively(temporaryRoot);
+        }
+    }
+
+    private static void testCopyResourceCreatesParentDirectories() throws Exception {
+        File temporaryRoot = Files.createTempDirectory("haswell-resource-copy-").toFile();
+        File target = new File(temporaryRoot, "nested/config/bukkit.yml");
+        try {
+            boolean copied = HaswellCoreFiles.copyResource("configurations/bukkit.yml", target);
+            check("bundled config copy creates missing parent directories",
+                    copied && target.isFile() && target.length() > 0L);
+            byte[] originalContents = Files.readAllBytes(target.toPath());
+            check("resource copy leaves an existing target untouched",
+                    !HaswellCoreFiles.copyResource("configurations/bukkit.yml", target)
+                            && java.util.Arrays.equals(originalContents, Files.readAllBytes(target.toPath())));
+            check("resource copy rejects null and empty classpath paths without throwing",
+                    !HaswellCoreFiles.copyResource(null, new File(temporaryRoot, "missing.yml"))
+                            && !HaswellCoreFiles.copyResource("", new File(temporaryRoot, "empty-path.yml")));
+        } finally {
+            deleteRecursively(temporaryRoot);
+        }
+    }
+
+    private static void testTracingLoggerHandlesShortStacks() {
+        boolean previous = io.github.haswellcore.HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller;
+        try {
+            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller = true;
+            io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream stream =
+                    new io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream(
+                            org.apache.logging.log4j.LogManager.getLogger("HaswellCoreShortStackSelfTest"),
+                            org.apache.logging.log4j.Level.OFF);
+            byte[] message = "short stack probe".getBytes(StandardCharsets.UTF_8);
+            stream.write(message, 0, message.length);
+            stream.flush();
+            check("tracing logger falls back safely when the caller stack is shorter than its configured depth", true);
+        } catch (Throwable failure) {
+            check("tracing logger falls back safely when the caller stack is shorter than its configured depth", false);
+            failure.printStackTrace(System.err);
+        } finally {
+            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller = previous;
+        }
+    }
+
+    private static void testConsoleStreamWriteContract() {
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        io.github.haswellcore.bootstrap.HaswellCoreConsoleStream stream =
+                new io.github.haswellcore.bootstrap.HaswellCoreConsoleStream(
+                        new java.io.PrintStream(captured), "file.encoding", "INFO");
+        stream.write(0x10a); // OutputStream.write(int) is defined in terms of the low eight bits.
+        check("console stream recognizes newlines in the low byte of write(int)", captured.size() > 0);
+
+        ByteArrayOutputStream slicedOutput = new ByteArrayOutputStream();
+        io.github.haswellcore.bootstrap.HaswellCoreConsoleStream slicedStream =
+                new io.github.haswellcore.bootstrap.HaswellCoreConsoleStream(
+                        new java.io.PrintStream(slicedOutput), "file.encoding", "INFO");
+        slicedStream.write(new byte[] {'\n', 'x', '\n'}, 1, 1);
+        check("console stream does not consume bytes outside a valid write slice", slicedOutput.size() == 0);
+        slicedStream.write('\n');
+        check("console stream flushes the selected slice when its newline is written", slicedOutput.size() > 0);
+
+        boolean badRangeRejected = false;
+        try {
+            stream.write(new byte[] {1}, -1, 1);
+        } catch (IndexOutOfBoundsException expected) {
+            badRangeRejected = true;
+        }
+        check("console stream rejects invalid byte-array ranges", badRangeRejected);
+
+        boolean nullArrayRejected = false;
+        try {
+            stream.write((byte[]) null, 0, 0);
+        } catch (NullPointerException expected) {
+            nullArrayRejected = true;
+        }
+        check("console stream rejects a null byte array even for a zero-length write", nullArrayRejected);
+    }
+
+    private static void testPluginTransformRegistrationCanRaceClassLoading() throws Exception {
+        boolean nullTransformerRejected = false;
+        try {
+            HaswellCorePluginTransform.register(null);
+        } catch (NullPointerException expected) {
+            nullTransformerRejected = true;
+        }
+        check("plugin transformer registration rejects null before it can break class loading",
+                nullTransformerRejected);
+
+        final CountDownLatch transformerEntered = new CountDownLatch(1);
+        final CountDownLatch resumeTransform = new CountDownLatch(1);
+        final AtomicReference<Throwable> failure = new AtomicReference<Throwable>();
+        final byte[] bytecode = new byte[] {1};
+
+        HaswellCorePluginTransform.IPluginClassTransformer blocking =
+                (name, transformedName, basicClass, plugin) -> {
+                    transformerEntered.countDown();
+                    try {
+                        if (!resumeTransform.await(5, TimeUnit.SECONDS)) {
+                            throw new AssertionError("timed out waiting for the test to resume transformation");
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException(interrupted);
+                    }
+                    return basicClass;
+                };
+        HaswellCorePluginTransform.IPluginClassTransformer removable =
+                (name, transformedName, basicClass, plugin) -> basicClass;
+        HaswellCorePluginTransform.IPluginClassTransformer trailing =
+                (name, transformedName, basicClass, plugin) -> basicClass;
+        HaswellCorePluginTransform.register(blocking);
+        HaswellCorePluginTransform.register(removable);
+        HaswellCorePluginTransform.register(trailing);
+
+        Thread loaderThread = new Thread(() -> {
+            try {
+                HaswellCorePluginTransform.transform("Probe", "Probe", bytecode, null);
+            } catch (Throwable thrown) {
+                failure.set(thrown);
+            }
+        }, "HaswellCore-transform-regression");
+        try {
+            loaderThread.start();
+            boolean entered = transformerEntered.await(5, TimeUnit.SECONDS);
+            if (entered) {
+                HaswellCorePluginTransform.unregister(removable);
+            }
+            resumeTransform.countDown();
+            loaderThread.join(5000L);
+            check("plugin transformers can be removed while a class is being transformed",
+                    entered && !loaderThread.isAlive() && failure.get() == null);
+        } finally {
+            resumeTransform.countDown();
+            loaderThread.join(5000L);
+            HaswellCorePluginTransform.unregister(blocking);
+            HaswellCorePluginTransform.unregister(removable);
+            HaswellCorePluginTransform.unregister(trailing);
         }
     }
 
@@ -1170,6 +1486,8 @@ public final class HaswellCoreCodeRegressionSelfTest {
         File file = File.createTempFile("hccore-config-test", ".yml");
         try {
             ProbeConfig config = new ProbeConfig(file);
+            check("ConfigBase uses the requested default for a missing integer path",
+                    config.getInt("settings.missing-interval", 17) == 17);
             config.set("settings.tick-interval", Integer.valueOf(4));
             config.set("settings.enabled", Boolean.TRUE);
             config.set("settings.label", "keep-this-string");
@@ -1298,6 +1616,20 @@ public final class HaswellCoreCodeRegressionSelfTest {
         }
     }
 
+    private static final class ThrowingProtectionPlayer extends net.minecraft.entity.player.EntityPlayerMP {
+        int bukkitConversionCalls;
+
+        ThrowingProtectionPlayer() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer getBukkitEntity() {
+            bukkitConversionCalls++;
+            throw new IllegalStateException("Bukkit conversion must not run off the primary thread");
+        }
+    }
+
     private static final class ProbeConfig extends ConfigBase {
         ProbeConfig(File file) {
             super(file.getAbsolutePath(), "probe");
@@ -1416,6 +1748,25 @@ public final class HaswellCoreCodeRegressionSelfTest {
         public void close() throws java.io.IOException {
             closed = true;
             super.close();
+        }
+    }
+
+    private static final class FailingInputStream extends InputStream {
+        boolean emittedByte;
+        boolean closed;
+
+        @Override
+        public int read() throws IOException {
+            if (!emittedByte) {
+                emittedByte = true;
+                return 1;
+            }
+            throw new IOException("intentional self-test read failure");
+        }
+
+        @Override
+        public void close() {
+            closed = true;
         }
     }
 
