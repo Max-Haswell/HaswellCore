@@ -1640,9 +1640,8 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
     private static void initializeMinecraftRegistries() throws Exception {
         ClassLoader loader = InventoryPlayer.class.getClassLoader();
-        invokeStaticMethod(loader, "net.minecraft.block.Block", "func_149671_p");
-        invokeStaticMethod(loader, "net.minecraft.item.Item", "func_150900_l");
-        invokeStaticMethod(loader, "net.minecraft.init.Bootstrap", "func_151353_a");
+        invokeStaticMethod(loader, "net.minecraft.block.Block", "registerBlocks");
+        invokeStaticMethod(loader, "net.minecraft.item.Item", "registerItems");
     }
 
     private static void invokeStaticMethod(ClassLoader loader, String className, String methodName)
