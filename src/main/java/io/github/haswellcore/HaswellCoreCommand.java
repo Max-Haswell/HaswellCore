@@ -283,8 +283,11 @@ public class HaswellCoreCommand extends Command {
     private void processHeap(CommandSender sender, String[] args) {
         File file = new File(new File(new File("."), "dumps"), "heap-dump-" + new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date()) + "-server.hprof");
         sender.sendMessage("Writing heap dump to: " + file);
-        CauldronHooks.dumpHeap(file, true);
-        sender.sendMessage("Heap dump complete.");
+        if (CauldronHooks.tryDumpHeap(file, true)) {
+            sender.sendMessage("Heap dump complete: " + file);
+        } else {
+            sender.sendMessage(ChatColor.RED + "Heap dump failed; see the server log.");
+        }
     }
 
     private void processChunks(CommandSender sender, String[] args) {
@@ -310,8 +313,11 @@ public class HaswellCoreCommand extends Command {
 
         File file = new File(new File(new File("."), "chunk-dumps"), "chunk-info-" + new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date()) + "-server.txt");
         sender.sendMessage("Writing chunk info to: " + file);
-        CauldronHooks.writeChunks(file, dumpAll);
-        sender.sendMessage("Chunk info complete");
+        if (CauldronHooks.tryWriteChunks(file, dumpAll)) {
+            sender.sendMessage("Chunk info complete: " + file);
+        } else {
+            sender.sendMessage(ChatColor.RED + "Chunk info dump failed; see the server log.");
+        }
     }
 
 }

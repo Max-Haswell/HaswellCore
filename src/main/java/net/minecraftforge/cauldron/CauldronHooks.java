@@ -335,7 +335,13 @@ public class CauldronHooks {
         return tileEntity != null && tileEntity.canUpdate() && !MinecraftServer.bannedTileEntityUpdates.contains(tileEntity.getClass()); // quick exit
     }
 
+    /** Backwards-compatible entry point retained for existing Forge mods. */
     public static void writeChunks(File file, boolean logAll) {
+        tryWriteChunks(file, logAll);
+    }
+
+    /** Writes a chunk report and returns whether the complete report was saved successfully. */
+    public static boolean tryWriteChunks(File file, boolean logAll) {
         try {
             if (file.getParentFile() != null) {
                 file.getParentFile().mkdirs();
@@ -412,8 +418,10 @@ public class CauldronHooks {
                 }
                 writer.endArray(); // Dimensions
             }
+            return true;
         } catch (Throwable throwable) {
-            MinecraftServer.getServer().logSevere("Could not save chunk info report to " + file);
+            logSevere("Could not save chunk info report to {0}: {1}", file, throwable);
+            return false;
         }
     }
 
@@ -448,7 +456,13 @@ public class CauldronHooks {
         writer.endArray();
     }
 
+    /** Backwards-compatible entry point retained for existing Forge mods. */
     public static void dumpHeap(File file, boolean live) {
+        tryDumpHeap(file, live);
+    }
+
+    /** Writes a JVM heap dump and returns whether the dump was completed successfully. */
+    public static boolean tryDumpHeap(File file, boolean live) {
         try {
             if (file.getParentFile() != null) {
                 file.getParentFile().mkdirs();
@@ -458,8 +472,10 @@ public class CauldronHooks {
             Object hotspotMBean = ManagementFactory.newPlatformMXBeanProxy(server, "com.sun.management:type=HotSpotDiagnostic", clazz);
             Method m = clazz.getMethod("dumpHeap", String.class, boolean.class);
             m.invoke(hotspotMBean, file.getPath(), live);
+            return true;
         } catch (Throwable t) {
-            logSevere("Could not write heap to {0}", file);
+            logSevere("Could not write heap to {0}: {1}", file, t);
+            return false;
         }
     }
 
