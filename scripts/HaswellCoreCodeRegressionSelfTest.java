@@ -41,6 +41,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
@@ -117,7 +118,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testPluginTransformRegistrationCanRaceClassLoading();
         testFishingDamageFractionIsStored();
         testTickCachesSeparateWorlds();
-        testConfigMapperHandlesNonPublicFields();
         testPlayerInventoryArmorContentsReplacement();
         testManuallyAbandonedConversationCanceller();
         testConfigCommandPreservesSettingTypes();
@@ -130,7 +130,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 32 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 31 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -1571,40 +1571,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 usesBukkitCopy[0] && !usesCraftMirror[0]);
     }
 
-    private static void testConfigMapperHandlesNonPublicFields() throws Exception {
-        NonPublicYamlConfig config = new NonPublicYamlConfig();
-        Map<String, Object> saved = config.saveToMap(NonPublicYamlConfig.class);
-        check("ConfigMapper serializes protected and package-private config fields",
-                Integer.valueOf(11).equals(saved.get("protectedNumber"))
-                        && Integer.valueOf(12).equals(saved.get("packageNumber")));
-
-        Map<String, Object> updates = new HashMap<String, Object>();
-        updates.put("protectedNumber", Integer.valueOf(21));
-        updates.put("packageNumber", Integer.valueOf(22));
-        boolean loaded = false;
-        try {
-            config.loadFromMap(updates, NonPublicYamlConfig.class);
-            loaded = config.protectedNumber == 21 && config.packageNumber == 22;
-        } catch (Exception failure) {
-            failure.printStackTrace(System.err);
-        }
-        check("ConfigMapper loads protected and package-private config fields", loaded);
-
-        File file = null;
-        try {
-            file = File.createTempFile("hccore-reflective-config", ".yml");
-            config.save(file);
-            NonPublicYamlConfig reloaded = new NonPublicYamlConfig();
-            reloaded.load(file);
-            check("YamlConfig saves and reloads non-public config fields",
-                    reloaded.protectedNumber == 21 && reloaded.packageNumber == 22);
-        } finally {
-            if (file != null) {
-                file.delete();
-            }
-        }
-    }
-
     private static void testPlayerInventoryArmorContentsReplacement() {
         boolean partialArrayClearsOmittedSlots = false;
         boolean nullArrayClearsAllSlots = false;
@@ -1787,11 +1753,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         public void onDisable() {
             disableCalls++;
         }
-    }
-
-    private static final class NonPublicYamlConfig extends io.github.haswellcore.util.config.YamlConfig {
-        protected int protectedNumber = 11;
-        int packageNumber = 12;
     }
 
     private static final class ProbeConfig extends ConfigBase {

@@ -30,6 +30,7 @@ public final class LegacyServerConfigMigrationSelfTest {
         testPluginReloadPrecedence();
         testYamlLoaderPreservesDottedWorldNames();
         testConfigMapperPreservesDottedDynamicMapKeys();
+        testConfigMapperHandlesNonPublicFields();
         testNestedConfigMapperRoundTrip();
         testDottedBukkitWorldOverrides();
         testDefaultYamlConfigUnderscoreRoundTrip();
@@ -47,7 +48,7 @@ public final class LegacyServerConfigMigrationSelfTest {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 18 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 19 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -300,6 +301,43 @@ public final class LegacyServerConfigMigrationSelfTest {
         } finally {
             yaml.delete();
         }
+    }
+
+    private static void testConfigMapperHandlesNonPublicFields() throws Exception {
+        NonPublicYamlConfig config = new NonPublicYamlConfig();
+        Map<String, Object> saved = config.saveToMap(NonPublicYamlConfig.class);
+        check("ConfigMapper serializes protected and package-private config fields",
+            Integer.valueOf(11).equals(saved.get("protectedNumber"))
+                && Integer.valueOf(12).equals(saved.get("packageNumber")));
+
+        Map<String, Object> updates = new LinkedHashMap<String, Object>();
+        updates.put("protectedNumber", Integer.valueOf(21));
+        updates.put("packageNumber", Integer.valueOf(22));
+        boolean loaded = false;
+        try {
+            config.loadFromMap(updates, NonPublicYamlConfig.class);
+            loaded = config.protectedNumber == 21 && config.packageNumber == 22;
+        } catch (Exception failure) {
+            failure.printStackTrace(System.err);
+        }
+        check("ConfigMapper loads protected and package-private config fields", loaded);
+
+        File yaml = null;
+        boolean roundTripped = false;
+        try {
+            yaml = File.createTempFile("hccore-reflective-config", ".yml");
+            config.save(yaml);
+            NonPublicYamlConfig reloaded = new NonPublicYamlConfig();
+            reloaded.load(yaml);
+            roundTripped = reloaded.protectedNumber == 21 && reloaded.packageNumber == 22;
+        } catch (Exception failure) {
+            failure.printStackTrace(System.err);
+        } finally {
+            if (yaml != null) {
+                yaml.delete();
+            }
+        }
+        check("YamlConfig saves and reloads non-public config fields", roundTripped);
     }
 
     private static void testNestedConfigMapperRoundTrip() throws Exception {
@@ -790,6 +828,11 @@ public final class LegacyServerConfigMigrationSelfTest {
                 && ((java.util.List<?>) serialized.get("list")).get(0) instanceof Map);
         check("map serialization preserves null-valued keys",
             serialized.containsKey("null-value") && serialized.get("null-value") == null);
+    }
+
+    private static final class NonPublicYamlConfig extends YamlConfig {
+        protected int protectedNumber = 11;
+        int packageNumber = 12;
     }
 
     public static class MapperBaseConfig extends YamlConfig {
