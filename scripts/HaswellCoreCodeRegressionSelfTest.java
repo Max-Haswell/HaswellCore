@@ -1581,7 +1581,10 @@ public final class HaswellCoreCodeRegressionSelfTest {
         try {
             // The self-test runs before server startup, so initialize the vanilla registries
             // before converting Bukkit materials into Minecraft ItemStacks.
-            net.minecraft.init.Bootstrap.func_151353_a();
+            Method bootstrap = Class.forName("net.minecraft.init.Bootstrap", true,
+                    InventoryPlayer.class.getClassLoader()).getDeclaredMethod("func_151353_a");
+            bootstrap.setAccessible(true);
+            bootstrap.invoke(null);
             armorItemRegistryReady = org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asNMSCopy(
                     new ItemStack(Material.DIAMOND_BOOTS)) != null;
             CraftInventoryPlayer inventory = new CraftInventoryPlayer(new InventoryPlayer(null));
