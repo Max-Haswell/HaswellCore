@@ -1,12 +1,19 @@
 --- ../src-base/minecraft/org/bukkit/command/defaults/VersionCommand.java
 +++ ../src-work/minecraft/org/bukkit/command/defaults/VersionCommand.java
-@@ -29,6 +29,8 @@
-         if (!testPermission(sender)) return true;
- 
+@@ -29,5 +29,16 @@
          if (args.length == 0) {
 -            sender.sendMessage("This server is running " + Bukkit.getName() + " version " + Bukkit.getVersion() + " (Implementing API version " + Bukkit.getBukkitVersion() + ")");
-+            sender.sendMessage(String.format(
-+                    "This server is running HaswellCore | https://github.com/Max-Haswell/HaswellCore | %s | %s",
-+                    Bukkit.getBukkitVersion(), Bukkit.getVersion()));
++            String serverVersion = Bukkit.getVersion();
++            int minecraftVersion = serverVersion.indexOf(" (MC:");
++            if (minecraftVersion >= 0) {
++                serverVersion = serverVersion.substring(0, minecraftVersion);
++            }
++            serverVersion = serverVersion.replace("-haswellcore-", "-HaswellCore-");
++            String clientLocale = sender instanceof org.bukkit.entity.Player
++                    ? ((org.bukkit.entity.Player) sender).spigot().getLocale() : null;
++            boolean russian = clientLocale != null
++                    && clientLocale.toLowerCase(java.util.Locale.ROOT).startsWith("ru");
++            sender.sendMessage((russian ? "Сервер запущен на " : "Server is running ")
++                    + serverVersion + " | https://github.com/Max-Haswell/HaswellCore");
          } else {
              StringBuilder name = new StringBuilder();
