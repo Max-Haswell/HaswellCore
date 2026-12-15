@@ -1577,17 +1577,13 @@ public final class HaswellCoreCodeRegressionSelfTest {
         boolean omittedArmorCleared = false;
         boolean individualArmorSettersWork = false;
         boolean nullArrayClearsAllSlots = false;
-        boolean diamondBootsConvert = false;
-        String conversionResult = "not attempted";
-        String armorAfterContents = "not set";
-        String armorAfterBoots = "not set";
-        String armorAfterIndividualSetters = "not set";
+        boolean armorItemRegistryReady = false;
         try {
-            Class.forName("net.minecraft.init.Items", true, InventoryPlayer.class.getClassLoader());
-            net.minecraft.item.ItemStack convertedBoots = org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asNMSCopy(
-                    new ItemStack(Material.DIAMOND_BOOTS));
-            diamondBootsConvert = convertedBoots != null;
-            conversionResult = String.valueOf(convertedBoots);
+            // The self-test runs before server startup, so initialize the vanilla registries
+            // before converting Bukkit materials into Minecraft ItemStacks.
+            net.minecraft.init.Bootstrap.register();
+            armorItemRegistryReady = org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asNMSCopy(
+                    new ItemStack(Material.DIAMOND_BOOTS)) != null;
             CraftInventoryPlayer inventory = new CraftInventoryPlayer(new InventoryPlayer(null));
             inventory.setArmorContents(new ItemStack[]{
                     new ItemStack(Material.LEATHER_BOOTS),
@@ -1595,7 +1591,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
                     new ItemStack(Material.IRON_CHESTPLATE),
                     new ItemStack(Material.GOLD_HELMET)
             });
-            armorAfterContents = describeArmor(inventory.getInventory().getArmorContents());
             ItemStack[] initialArmor = inventory.getArmorContents();
             initialArmorContentsStored = initialArmor.length == 4
                     && initialArmor[0] != null && initialArmor[0].getType() == Material.LEATHER_BOOTS
@@ -1604,7 +1599,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
                     && initialArmor[3] != null && initialArmor[3].getType() == Material.GOLD_HELMET;
 
             inventory.setArmorContents(new ItemStack[]{new ItemStack(Material.DIAMOND_BOOTS)});
-            armorAfterBoots = describeArmor(inventory.getInventory().getArmorContents());
             ItemStack boots = inventory.getBoots();
             bootsReplaced = boots != null && boots.getType() == Material.DIAMOND_BOOTS;
             omittedArmorCleared = inventory.getLeggings() == null
@@ -1615,7 +1609,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
             inventory.setLeggings(new ItemStack(Material.CHAINMAIL_LEGGINGS));
             inventory.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
             inventory.setHelmet(new ItemStack(Material.GOLD_HELMET));
-            armorAfterIndividualSetters = describeArmor(inventory.getInventory().getArmorContents());
             individualArmorSettersWork = inventory.getBoots() != null
                     && inventory.getBoots().getType() == Material.DIAMOND_BOOTS
                     && inventory.getLeggings() != null
@@ -1634,17 +1627,8 @@ public final class HaswellCoreCodeRegressionSelfTest {
             failure.printStackTrace(System.err);
         }
 
-        if (!initialArmorContentsStored || !bootsReplaced || !individualArmorSettersWork) {
-            System.err.println("PlayerInventory armor diagnostic: sources={CraftInventoryPlayer="
-                    + classSource(CraftInventoryPlayer.class) + ", CraftItemStack="
-                    + classSource(org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.class)
-                    + ", InventoryPlayer=" + classSource(InventoryPlayer.class)
-                    + "}, loaders={CraftInventoryPlayer=" + CraftInventoryPlayer.class.getClassLoader()
-                    + ", InventoryPlayer=" + InventoryPlayer.class.getClassLoader()
-                    + "}, diamond boots conversion=" + diamondBootsConvert + " (" + conversionResult
-                    + "), raw armor after contents=" + armorAfterContents + ", after boots="
-                    + armorAfterBoots + ", after individual setters=" + armorAfterIndividualSetters);
-        }
+        check("PlayerInventory armor regression setup initializes the vanilla item registry",
+                armorItemRegistryReady);
         check("PlayerInventory setArmorContents stores all four armor slots in Bukkit order",
                 initialArmorContentsStored);
         check("PlayerInventory setArmorContents replaces the provided boots slot", bootsReplaced);
@@ -1652,24 +1636,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         check("PlayerInventory individual armor setters update their dedicated slots", individualArmorSettersWork);
         check("PlayerInventory setArmorContents clears every armor slot for a null array",
                 nullArrayClearsAllSlots);
-    }
-
-    private static String classSource(Class<?> type) {
-        try {
-            java.security.CodeSource source = type.getProtectionDomain().getCodeSource();
-            return source == null ? "unknown" : source.getLocation().toString();
-        } catch (Throwable ignored) {
-            return "unavailable";
-        }
-    }
-
-    private static String describeArmor(net.minecraft.item.ItemStack[] armor) {
-        StringBuilder result = new StringBuilder("[");
-        for (int i = 0; i < armor.length; i++) {
-            if (i > 0) result.append(", ");
-            result.append(String.valueOf(armor[i]));
-        }
-        return result.append(']').toString();
     }
 
     private static void testManuallyAbandonedConversationCanceller() {

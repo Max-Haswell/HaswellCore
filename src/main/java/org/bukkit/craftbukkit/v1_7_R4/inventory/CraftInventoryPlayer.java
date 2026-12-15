@@ -85,9 +85,9 @@ public class CraftInventoryPlayer extends CraftInventory implements org.bukkit.i
     public void setArmorContents(ItemStack[] items) {
         int armorSlotCount = getInventory().getArmorContents().length;
 
-        // Armor lives in InventoryPlayer.armorInventory rather than the main inventory
-        // slots; write it directly so non-null armor is not dropped by the generic
-        // IInventory slot setter. Short and null arrays replace/clear all armor slots.
+        // Armor lives in a dedicated array; write it directly so Bukkit's boots-to-helmet
+        // ordering does not depend on generic inventory slot-index calculations. Short and
+        // null arrays replace/clear all armor slots.
         for (int i = 0; i < armorSlotCount; i++) {
             ItemStack item = items != null && i < items.length ? items[i] : null;
             setArmorItem(i, item);
