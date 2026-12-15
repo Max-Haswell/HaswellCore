@@ -1572,7 +1572,9 @@ public final class HaswellCoreCodeRegressionSelfTest {
     }
 
     private static void testPlayerInventoryArmorContentsReplacement() {
-        boolean partialArrayClearsOmittedSlots = false;
+        boolean initialArmorContentsStored = false;
+        boolean bootsReplaced = false;
+        boolean omittedArmorCleared = false;
         boolean nullArrayClearsAllSlots = false;
         try {
             Class.forName("net.minecraft.init.Items", true, InventoryPlayer.class.getClassLoader());
@@ -1583,10 +1585,17 @@ public final class HaswellCoreCodeRegressionSelfTest {
                     new ItemStack(Material.IRON_CHESTPLATE),
                     new ItemStack(Material.GOLD_HELMET)
             });
+            ItemStack[] initialArmor = inventory.getArmorContents();
+            initialArmorContentsStored = initialArmor.length == 4
+                    && initialArmor[0] != null && initialArmor[0].getType() == Material.LEATHER_BOOTS
+                    && initialArmor[1] != null && initialArmor[1].getType() == Material.CHAINMAIL_LEGGINGS
+                    && initialArmor[2] != null && initialArmor[2].getType() == Material.IRON_CHESTPLATE
+                    && initialArmor[3] != null && initialArmor[3].getType() == Material.GOLD_HELMET;
+
             inventory.setArmorContents(new ItemStack[]{new ItemStack(Material.DIAMOND_BOOTS)});
-            partialArrayClearsOmittedSlots = inventory.getBoots() != null
-                    && inventory.getBoots().getType() == Material.DIAMOND_BOOTS
-                    && inventory.getLeggings() == null
+            ItemStack boots = inventory.getBoots();
+            bootsReplaced = boots != null && boots.getType() == Material.DIAMOND_BOOTS;
+            omittedArmorCleared = inventory.getLeggings() == null
                     && inventory.getChestplate() == null
                     && inventory.getHelmet() == null;
 
@@ -1599,8 +1608,10 @@ public final class HaswellCoreCodeRegressionSelfTest {
             failure.printStackTrace(System.err);
         }
 
-        check("PlayerInventory setArmorContents clears armor omitted from a partial array",
-                partialArrayClearsOmittedSlots);
+        check("PlayerInventory setArmorContents stores all four armor slots in Bukkit order",
+                initialArmorContentsStored);
+        check("PlayerInventory setArmorContents replaces the provided boots slot", bootsReplaced);
+        check("PlayerInventory setArmorContents clears armor omitted from a partial array", omittedArmorCleared);
         check("PlayerInventory setArmorContents clears every armor slot for a null array",
                 nullArrayClearsAllSlots);
     }
