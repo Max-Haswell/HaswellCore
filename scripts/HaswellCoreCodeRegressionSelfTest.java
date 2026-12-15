@@ -981,8 +981,13 @@ public final class HaswellCoreCodeRegressionSelfTest {
         resetBridge.setAccessible(true);
         resetBridge.invoke(null);
 
-        java.net.URL classesRoot = HaswellCoreCodeRegressionSelfTest.class
-                .getProtectionDomain().getCodeSource().getLocation();
+        String causeResource = "com/sk89q/worldguard/bukkit/cause/Cause.class";
+        java.net.URL causeResourceUrl = ClassLoader.getSystemResource(causeResource);
+        if (causeResourceUrl == null || !causeResourceUrl.toExternalForm().endsWith(causeResource)) {
+            throw new IllegalStateException("WorldGuard test fixture resource not found: " + causeResourceUrl);
+        }
+        java.net.URL classesRoot = new java.net.URL(causeResourceUrl.toExternalForm()
+                .substring(0, causeResourceUrl.toExternalForm().length() - causeResource.length()));
         try (ChildFirstWorldGuardClassLoader isolatedLoader = new ChildFirstWorldGuardClassLoader(
                 classesRoot, HaswellCoreCodeRegressionSelfTest.class.getClassLoader())) {
             Plugin isolatedWorldGuard = fakePlugin("WorldGuard-isolated", isolatedLoader);
@@ -990,9 +995,11 @@ public final class HaswellCoreCodeRegressionSelfTest {
             Class<?> isolatedBreakEvent = Class.forName(
                     "com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent", true, isolatedLoader);
             Object isolatedHandlers = isolatedBreakEvent.getMethod("getHandlerList").invoke(null);
-            check("WorldGuard bridge resolves event classes from the active plugin classloader",
-                    resolved && isolatedBreakEvent.getClassLoader() == isolatedLoader
-                            && getStaticField("mBreakList") == isolatedHandlers);
+            check("WorldGuard bridge initializes with the active plugin classloader", resolved);
+            check("WorldGuard event class is loaded by the active plugin classloader",
+                    isolatedBreakEvent.getClassLoader() == isolatedLoader);
+            check("WorldGuard bridge retains the active plugin's HandlerList",
+                    getStaticField("mBreakList") == isolatedHandlers);
         } finally {
             resetBridge.invoke(null);
         }
