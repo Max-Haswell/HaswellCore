@@ -1,15 +1,18 @@
 import com.sk89q.worldguard.bukkit.cause.Cause;
 import com.sk89q.worldguard.bukkit.event.DelegateEvent;
 import com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent;
+import io.github.haswellcore.HaswellCoreConfigs;
 import io.github.haswellcore.HaswellCoreModContainer;
 import io.github.haswellcore.api.HaswellCoreModPlugin;
 import io.github.haswellcore.api.HaswellCoreProtection;
 import io.github.haswellcore.api.HaswellCorePluginTransform;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
+import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.util.ChunkKeySet;
 import io.github.haswellcore.util.HaswellCoreFiles;
 import io.github.haswellcore.util.HashedArrayList;
+import io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.ChunkCoordIntPair;
@@ -1262,11 +1265,11 @@ public final class HaswellCoreCodeRegressionSelfTest {
     }
 
     private static void testTracingLoggerHandlesShortStacks() {
-        boolean previous = io.github.haswellcore.HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller;
+        boolean previous = HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller;
         try {
-            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller = true;
-            io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream stream =
-                    new io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream(
+            HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller = true;
+            HaswellCoreTracingLoggerOutputStream stream =
+                    new HaswellCoreTracingLoggerOutputStream(
                             org.apache.logging.log4j.LogManager.getLogger("HaswellCoreShortStackSelfTest"),
                             org.apache.logging.log4j.Level.OFF);
             byte[] message = "short stack probe".getBytes(StandardCharsets.UTF_8);
@@ -1277,21 +1280,21 @@ public final class HaswellCoreCodeRegressionSelfTest {
             check("tracing logger falls back safely when the caller stack is shorter than its configured depth", false);
             failure.printStackTrace(System.err);
         } finally {
-            io.github.haswellcore.HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller = previous;
+            HaswellCoreConfigs.configs.haswell_logging_logStdOutCaller = previous;
         }
     }
 
     private static void testConsoleStreamWriteContract() {
         ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        io.github.haswellcore.bootstrap.HaswellCoreConsoleStream stream =
-                new io.github.haswellcore.bootstrap.HaswellCoreConsoleStream(
+        HaswellCoreConsoleStream stream =
+                new HaswellCoreConsoleStream(
                         new java.io.PrintStream(captured), "file.encoding", "INFO");
         stream.write(0x10a); // OutputStream.write(int) is defined in terms of the low eight bits.
         check("console stream recognizes newlines in the low byte of write(int)", captured.size() > 0);
 
         ByteArrayOutputStream slicedOutput = new ByteArrayOutputStream();
-        io.github.haswellcore.bootstrap.HaswellCoreConsoleStream slicedStream =
-                new io.github.haswellcore.bootstrap.HaswellCoreConsoleStream(
+        HaswellCoreConsoleStream slicedStream =
+                new HaswellCoreConsoleStream(
                         new java.io.PrintStream(slicedOutput), "file.encoding", "INFO");
         slicedStream.write(new byte[] {'\n', 'x', '\n'}, 1, 1);
         check("console stream does not consume bytes outside a valid write slice", slicedOutput.size() == 0);
