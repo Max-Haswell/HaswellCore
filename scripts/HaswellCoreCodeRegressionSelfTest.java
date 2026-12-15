@@ -34,7 +34,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.SimpleCommandMap;
 import org.bukkit.conversations.ConversationCanceller;
 import org.bukkit.conversations.ManuallyAbandonedConversationCanceller;
-import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
 import org.bukkit.craftbukkit.v1_7_R4.inventory.CraftInventoryPlayer;
 import org.bukkit.craftbukkit.v1_7_R4.util.LongHash;
 import org.bukkit.event.Event;
@@ -121,7 +120,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testConfigMapperHandlesNonPublicFields();
         testPlayerInventoryArmorContentsReplacement();
         testManuallyAbandonedConversationCanceller();
-        testPlayerChunkChangeValidation();
         testConfigCommandPreservesSettingTypes();
         testCommandTabCompletionStopsAfterValue();
         testOreDefinitionsAreDefensiveCopies();
@@ -132,7 +130,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 33 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 32 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -1655,37 +1653,6 @@ public final class HaswellCoreCodeRegressionSelfTest {
             failure.printStackTrace(System.err);
         }
         check("Manual conversation canceller is a non-cancelling marker and can be cloned", contractWorks);
-    }
-
-    private static void testPlayerChunkChangeValidation() throws Exception {
-        Method validator = CraftPlayer.class.getDeclaredMethod("isValidChunkChange",
-                Integer.TYPE, Integer.TYPE, Integer.TYPE, Integer.TYPE,
-                Integer.TYPE, Integer.TYPE, Integer.TYPE, byte[].class);
-        validator.setAccessible(true);
-
-        boolean upperHeightAccepted = Boolean.TRUE.equals(validator.invoke(null,
-                15, 250, -17, 256, 1, 6, 1, new byte[15]));
-        boolean negativeChunkCoordinatesAccepted = Boolean.TRUE.equals(validator.invoke(null,
-                -16, 0, -32, 256, 2, 2, 2, new byte[20]));
-        boolean chunkBoundaryCrossingRejected = Boolean.FALSE.equals(validator.invoke(null,
-                15, 0, 0, 256, 2, 2, 1, new byte[10]));
-        boolean worldHeightOverflowRejected = Boolean.FALSE.equals(validator.invoke(null,
-                0, 250, 0, 256, 1, 7, 1, new byte[17]));
-        boolean oddBlockCountRejected = Boolean.FALSE.equals(validator.invoke(null,
-                0, 0, 0, 256, 1, 1, 1, new byte[2]));
-        boolean badBufferLengthRejected = Boolean.FALSE.equals(validator.invoke(null,
-                0, 0, 0, 256, 2, 2, 2, new byte[19]));
-
-        check("sendChunkChange accepts a valid cuboid in the upper half of a 256-block world",
-                upperHeightAccepted);
-        check("sendChunkChange handles negative chunk coordinates without overflow",
-                negativeChunkCoordinatesAccepted);
-        check("sendChunkChange rejects cuboids crossing a chunk boundary",
-                chunkBoundaryCrossingRejected);
-        check("sendChunkChange rejects cuboids extending past world height",
-                worldHeightOverflowRejected);
-        check("sendChunkChange rejects odd block counts and malformed packet buffers",
-                oddBlockCountRejected && badBufferLengthRejected);
     }
 
     private static void testConfigCommandPreservesSettingTypes() throws Exception {

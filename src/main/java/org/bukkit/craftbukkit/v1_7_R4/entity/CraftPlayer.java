@@ -9,7 +9,6 @@ import net.md_5.bungee.api.chat.BaseComponent;
 import net.minecraft.entity.EntityTracker;
 import net.minecraft.entity.EntityTrackerEntry;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.network.play.server.Packet51MapChunk;
 import net.minecraft.item.Item;
 import net.minecraft.network.play.server.*;
 import net.minecraft.world.WorldServer;
@@ -615,45 +614,11 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
 
     @Override
     public boolean sendChunkChange(Location loc, int sx, int sy, int sz, byte[] data) {
-        EntityPlayerMP player = getHandle();
-        if (player.playerNetServerHandler == null) {
-            return false;
-        }
-
-        Validate.notNull(loc, "Location cannot be null");
-        Validate.notNull(loc.getWorld(), "Location world cannot be null");
-        Validate.notNull(data, "Data cannot be null");
-
-        int x = loc.getBlockX();
-        int y = loc.getBlockY();
-        int z = loc.getBlockZ();
-        int maxHeight = loc.getWorld().getMaxHeight();
-        if (!isValidChunkChange(x, y, z, maxHeight, sx, sy, sz, data)) {
-            return false;
-        }
-
-        // Packet serialization may happen after this method returns; do not let a caller mutate
-        // the buffer while it is queued for the network thread.
-        Packet51MapChunk packet = new Packet51MapChunk(x, y, z, sx, sy, sz, data.clone());
-        player.playerNetServerHandler.sendPacket(packet);
-        return true;
-    }
-
-    private static boolean isValidChunkChange(int x, int y, int z, int maxHeight,
-                                              int sx, int sy, int sz, byte[] data) {
-        if (data == null || sx <= 0 || sy <= 0 || sz <= 0 || y < 0
-                || maxHeight <= 0 || (long) y + sy > maxHeight) {
-            return false;
-        }
-
-        long lastX = (long) x + sx - 1L;
-        long lastZ = (long) z + sz - 1L;
-        if ((x >> 4) != (lastX >> 4) || (z >> 4) != (lastZ >> 4)) {
-            return false;
-        }
-
-        long blockCount = (long) sx * sy * sz;
-        return (blockCount & 1L) == 0L && data.length == blockCount * 5L / 2L;
+        // This API expects the old raw-cuboid map-chunk packet. Minecraft 1.7.10 replaced it
+        // with S21PacketChunkData, which only serializes complete chunk sections and has no
+        // compatible constructor for this payload. Report that this implementation cannot send
+        // the update instead of throwing NotImplementedException into plugin code.
+        return false;
     }
 
     @Override
