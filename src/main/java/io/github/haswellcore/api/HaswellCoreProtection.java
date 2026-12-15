@@ -325,12 +325,21 @@ public final class HaswellCoreProtection {
                 return false;
             }
             try {
-                Class<?> causeClass = Class.forName("com.sk89q.worldguard.bukkit.cause.Cause");
+                // Bukkit plugin classes are loaded in per-plugin classloaders. HaswellCore's
+                // defining loader cannot necessarily see classes that exist only in the
+                // WorldGuard jar, so resolve the bridge through this exact plugin instance.
+                ClassLoader worldGuardClassLoader = wg.getClass().getClassLoader();
+                Class<?> causeClass = loadWorldGuardClass(worldGuardClassLoader,
+                        "com.sk89q.worldguard.bukkit.cause.Cause");
 
-                Class<?> breakEventClass = Class.forName("com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent");
-                Class<?> placeEventClass = Class.forName("com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent");
-                Class<?> useBlockEventClass = Class.forName("com.sk89q.worldguard.bukkit.event.block.UseBlockEvent");
-                Class<?> damageEventClass = Class.forName("com.sk89q.worldguard.bukkit.event.entity.DamageEntityEvent");
+                Class<?> breakEventClass = loadWorldGuardClass(worldGuardClassLoader,
+                        "com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent");
+                Class<?> placeEventClass = loadWorldGuardClass(worldGuardClassLoader,
+                        "com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent");
+                Class<?> useBlockEventClass = loadWorldGuardClass(worldGuardClassLoader,
+                        "com.sk89q.worldguard.bukkit.event.block.UseBlockEvent");
+                Class<?> damageEventClass = loadWorldGuardClass(worldGuardClassLoader,
+                        "com.sk89q.worldguard.bukkit.event.entity.DamageEntityEvent");
 
                 mBreakCtor = breakEventClass.getConstructor(Event.class, causeClass, Block.class);
                 mPlaceCtor = placeEventClass.getConstructor(Event.class, causeClass, Location.class, Material.class);
@@ -340,7 +349,8 @@ public final class HaswellCoreProtection {
 
                 // DelegateEvent carries the silent flag and the verdict (isCancelled == DENY).
                 // Resolved before the handler lists, so mBreakList != null implies all fields are set.
-                Class<?> delegateEventClass = Class.forName("com.sk89q.worldguard.bukkit.event.DelegateEvent");
+                Class<?> delegateEventClass = loadWorldGuardClass(worldGuardClassLoader,
+                        "com.sk89q.worldguard.bukkit.event.DelegateEvent");
                 mSetSilent = delegateEventClass.getMethod("setSilent", boolean.class);
                 mIsCancelled = delegateEventClass.getMethod("isCancelled");
 
@@ -371,7 +381,12 @@ public final class HaswellCoreProtection {
         }
     }
 
-    /** The internal event classes are loaded by name (Class.forName), so the parameter is Class<?>. */
+    private static Class<?> loadWorldGuardClass(ClassLoader worldGuardClassLoader, String className)
+            throws ClassNotFoundException {
+        return Class.forName(className, true, worldGuardClassLoader);
+    }
+
+    /** The internal event classes are loaded by name, so the parameter is Class<?>. */
     private static HandlerList handlerListOf(Class<?> eventClass) throws Exception {
         Method getHandlers = eventClass.getMethod("getHandlerList");
         return (HandlerList) getHandlers.invoke(null);

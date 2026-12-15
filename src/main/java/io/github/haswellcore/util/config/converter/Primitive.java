@@ -35,15 +35,11 @@ public class Primitive implements Converter {
     public Object fromConfig(Class type, Object section, ParameterizedType genericType) throws Exception {
         switch(type.getSimpleName()) {
             case "short":
-                return (section instanceof Short) ? section : new Integer((int) section).shortValue();
+                return Short.valueOf(numberValue(section, type).shortValue());
             case "byte":
-                return (section instanceof Byte) ? section : new Integer((int) section).byteValue();
+                return Byte.valueOf(numberValue(section, type).byteValue());
             case "float":
-                if ( section instanceof Integer ) {
-                    return new Double( (int) section ).floatValue();
-                }
-
-                return (section instanceof Float) ? section : new Double((double) section).floatValue();
+                return Float.valueOf(numberValue(section, type).floatValue());
             case "char":
                 return (section instanceof Character) ? section : ((String) section).charAt(0);
             default:

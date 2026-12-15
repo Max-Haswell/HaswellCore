@@ -9,6 +9,7 @@ CHUNK_PATCH = ROOT / "patches/net/minecraft/world/chunk/Chunk.java.patch"
 WORLD_PATCH = ROOT / "patches/net/minecraft/world/World.java.patch"
 BIOME_DECORATOR_PATCH = ROOT / "patches/net/minecraft/world/biome/BiomeDecorator.java.patch"
 ANVIL_CHUNK_LOADER_PATCH = ROOT / "patches/net/minecraft/world/chunk/storage/AnvilChunkLoader.java.patch"
+EVENT_BUS_PATCH = ROOT / "patches/cpw/mods/fml/common/eventhandler/EventBus.java.patch"
 
 
 def patched_hunks(path):
@@ -112,6 +113,17 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertIn("HaswellCore - abort saving after losing ownership", save)
         self.assertNotIn("catch (MinecraftException", save)
         self.assertNotIn("ex.printStackTrace();", save)
+
+    def test_custom_forge_event_registration_records_owner_for_exception_diagnostics(self):
+        registration = source_hunk(EVENT_BUS_PATCH, "public void haswell_register(")
+        self.assertIn("listenerOwners.put(target, owner);", registration)
+        self.assertLess(
+            registration.index("listenerOwners.put(target, owner);"),
+            registration.index("event.getListenerList().register(busID, listener.getPriority(), listener);"),
+        )
+
+        owner_lookup = source_hunk(EVENT_BUS_PATCH, "private ModContainer haswell_ownerOf(")
+        self.assertIn("this.listenerOwners.get(haswell_entry.getKey())", owner_lookup)
 
     def test_chunk_save_queue_indexes_fifo_and_preserves_hodgepodge_hooks(self):
         # GTNH's storage mixins shadow both vanilla fields and redirect these exact call sites.

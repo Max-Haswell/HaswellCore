@@ -66,12 +66,23 @@ public final class HaswellCoreLang {
             if (!matcher.matches()) {
                 return null;
             }
-            String result = template;
-            for (int i = 1; i <= matcher.groupCount(); i++) {
-                String group = matcher.group(i);
-                result = result.replace("{" + (i - 1) + "}", group == null ? "" : group);
+            StringBuffer result = new StringBuffer(template.length());
+            Matcher placeholders = TEMPLATE_PARAMETER.matcher(template);
+            while (placeholders.find()) {
+                String replacement = placeholders.group();
+                try {
+                    int groupIndex = Integer.parseInt(placeholders.group(1));
+                    if (groupIndex < matcher.groupCount()) {
+                        String group = matcher.group(groupIndex + 1);
+                        replacement = group == null ? "" : group;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Keep an invalid or out-of-range external placeholder unchanged.
+                }
+                placeholders.appendReplacement(result, Matcher.quoteReplacement(replacement));
             }
-            return result;
+            placeholders.appendTail(result);
+            return result.toString();
         }
     }
 
@@ -120,6 +131,7 @@ public final class HaswellCoreLang {
         "(\\u001B\\[(?:[0-9]+;)*)((?:32|92))(m)");
 
     private static final Pattern MINECRAFT_FORMATTING_CODE = Pattern.compile("(?i)§[0-9a-fk-or]");
+    private static final Pattern TEMPLATE_PARAMETER = Pattern.compile("\\{(\\d+)\\}");
     private static final Pattern BRACKETED_ACHIEVEMENT = Pattern.compile(
         "^\\[(.+?)\\](.+?) has just earned the achievement \\[(.+)\\]$");
     private static final Pattern SIMPLE_ACHIEVEMENT = Pattern.compile(

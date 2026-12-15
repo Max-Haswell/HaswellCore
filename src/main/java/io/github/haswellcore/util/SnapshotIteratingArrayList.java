@@ -19,6 +19,7 @@ import java.util.function.Consumer;
  * {@code ListIterator.set} and {@code ListIterator.add} are not supported.
  */
 public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
+    private static final Object REMOVED = new Object();
 
     @Override
     public Iterator<E> iterator() {
@@ -81,12 +82,14 @@ public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
 
         @Override
         public boolean hasNext() {
+            skipRemovedForward();
             return cursor < elements.length;
         }
 
         @Override
         @SuppressWarnings("unchecked")
         public E next() {
+            skipRemovedForward();
             if (cursor >= elements.length) throw new NoSuchElementException();
             lastReturned = cursor;
             return (E) elements[cursor++];
@@ -94,12 +97,14 @@ public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
 
         @Override
         public boolean hasPrevious() {
+            skipRemovedBackward();
             return cursor > 0;
         }
 
         @Override
         @SuppressWarnings("unchecked")
         public E previous() {
+            skipRemovedBackward();
             if (cursor <= 0) throw new NoSuchElementException();
             lastReturned = --cursor;
             return (E) elements[cursor];
@@ -107,19 +112,40 @@ public class SnapshotIteratingArrayList<E> extends ArrayList<E> {
 
         @Override
         public int nextIndex() {
-            return cursor;
+            int liveIndex = 0;
+            for (int i = 0; i < cursor; i++) {
+                if (elements[i] != REMOVED) {
+                    liveIndex++;
+                }
+            }
+            return liveIndex;
         }
 
         @Override
         public int previousIndex() {
-            return cursor - 1;
+            return nextIndex() - 1;
         }
 
         @Override
         public void remove() {
             if (lastReturned < 0) throw new IllegalStateException("next() or previous() has to be called before remove()");
             SnapshotIteratingArrayList.this.removeSnapshotElement(lastReturned, elements[lastReturned]);
+            // Keep the immutable snapshot's cursor contract coherent in both directions: after
+            // removing an element returned by previous(), next() must not return it again.
+            elements[lastReturned] = REMOVED;
             lastReturned = -1;
+        }
+
+        private void skipRemovedForward() {
+            while (cursor < elements.length && elements[cursor] == REMOVED) {
+                cursor++;
+            }
+        }
+
+        private void skipRemovedBackward() {
+            while (cursor > 0 && elements[cursor - 1] == REMOVED) {
+                cursor--;
+            }
         }
 
         @Override

@@ -36,6 +36,7 @@ public class ConsoleLangSelfTest {
     public static void main(String[] args) {
         System.setProperty("haswellcore.language", "ru");
         prepareLocalizationFixtures();
+        checkRuleTemplateDoesNotReprocessInsertedText();
 
         final String esc = "\u001B";
         final String blueHaswellCore = "[" + esc + "[0;94mHaswellCore" + esc + "[0;97m]";
@@ -387,6 +388,23 @@ public class ConsoleLangSelfTest {
         System.clearProperty("haswellcore.language");
         checkExact("Forge config comments default to English when unset",
             HaswellCoreLang.translateComment(english), english);
+    }
+
+    private static void checkRuleTemplateDoesNotReprocessInsertedText() {
+        String actual;
+        try {
+            java.lang.reflect.Constructor<HaswellCoreLang.Rule> constructor = HaswellCoreLang.Rule.class
+                .getDeclaredConstructor(Pattern.class, String.class);
+            constructor.setAccessible(true);
+            HaswellCoreLang.Rule rule = constructor.newInstance(Pattern.compile("(.+):(.+)"), "{0} -> {1}");
+            java.lang.reflect.Method apply = HaswellCoreLang.Rule.class.getDeclaredMethod("apply", String.class);
+            apply.setAccessible(true);
+            actual = (String) apply.invoke(rule, "literal{1}:tail");
+        } catch (Exception failure) {
+            actual = "<failed: " + failure + ">";
+        }
+        checkExact("localized template does not rescan placeholders inside inserted message text",
+            actual, "literal{1} -> tail");
     }
 
     private static void prepareLocalizationFixtures() {

@@ -67,6 +67,10 @@ public class Lwjgl3ifyIntegration {
         } catch (ClassNotFoundException e) {
             // lwjgl3ify is not present, this is fine
             System.out.println("[HaswellCore] lwjgl3ify not detected, extensible enum registration skipped.");
+        } catch (LinkageError e) {
+            // An incompatible optional lwjgl3ify or one of its missing dependencies must not abort boot.
+            System.err.println("[HaswellCore] lwjgl3ify was found but could not be linked; extensible enum registration skipped:");
+            e.printStackTrace();
         } catch (Exception e) {
             System.err.println("[HaswellCore] Error while registering extensible enums with lwjgl3ify:");
             e.printStackTrace();

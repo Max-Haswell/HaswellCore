@@ -425,14 +425,14 @@ public class HashedArrayList<E> extends ArrayList<E> {
                     throw new IllegalStateException();
                 }
                 if (!Objects.equals(last, element) && hashed.contains(element)) {
+                    // The list rejects a replacement with another present element. Do not
+                    // update the membership index when that replacement is rejected.
                     return;
                 }
+                // ArrayList.ListItr.set dispatches to HashedArrayList.set(int, E), which
+                // performs the list and membership-index update as one operation.
                 delegate.set(element);
-                if (last != element) {
-                    hashed.remove(last);
-                    hashed.add(element);
-                    last = element;
-                }
+                last = element;
             }
         }
     }

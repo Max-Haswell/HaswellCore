@@ -99,6 +99,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testChunkKeySetPreservesVanillaSetContract();
         testVersionInfoResourceExtraction();
         testWorldGuardReloadAndRegistrationDispatch();
+        testWorldGuardBridgeUsesPluginClassLoader();
         testProtectionChecksGateOffThreadCalls();
         testDummyPluginLoaderReturnsEmptyListenerMap();
         testModPluginSaveResourcePreservesTargetsOnFailure();
@@ -120,7 +121,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 28 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 29 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -172,6 +173,18 @@ public final class HaswellCoreCodeRegressionSelfTest {
         iterator.remove();
         check("snapshot ListIterator removes the returned duplicate, not the first equal value",
                 list.size() == 1 && list.get(0) == first);
+
+        SnapshotIteratingArrayList<String> reverse = new SnapshotIteratingArrayList<String>();
+        reverse.add("first");
+        reverse.add("last");
+        java.util.ListIterator<String> reverseIterator = reverse.listIterator(reverse.size());
+        checkEquals("snapshot reverse iterator returns the final item", "last", reverseIterator.previous());
+        reverseIterator.remove();
+        check("snapshot reverse remove does not expose the removed item again",
+                reverse.equals(java.util.Collections.singletonList("first"))
+                        && !reverseIterator.hasNext() && reverseIterator.nextIndex() == 1
+                        && reverseIterator.previousIndex() == 0
+                        && "first".equals(reverseIterator.previous()));
     }
 
     private static void testHashedArrayListNestedSubLists() {
@@ -181,6 +194,26 @@ public final class HaswellCoreCodeRegressionSelfTest {
         check("root listIterator add updates list and uniqueness set",
                 iteratorList.equals(java.util.Arrays.asList("left", "middle", "right"))
                         && iteratorList.contains("middle"));
+
+        HashedArrayList<String> iteratorSetList = new HashedArrayList<String>();
+        iteratorSetList.addAll(java.util.Arrays.asList("left", "right"));
+        java.util.ListIterator<String> iteratorSet = iteratorSetList.listIterator();
+        iteratorSet.next();
+        iteratorSet.set("right"); // duplicate replacement is rejected without changing the index
+        check("root listIterator rejected duplicate set preserves uniqueness index",
+                iteratorSetList.equals(java.util.Arrays.asList("left", "right"))
+                        && iteratorSetList.contains("left") && iteratorSetList.contains("right")
+                        && !iteratorSetList.add("left") && iteratorSetList.size() == 2);
+
+        HashedArrayList<String> subListSetRoot = new HashedArrayList<String>();
+        subListSetRoot.addAll(java.util.Arrays.asList("left", "right", "outside"));
+        java.util.ListIterator<String> subListSet = subListSetRoot.subList(0, 2).listIterator();
+        subListSet.next();
+        subListSet.set("right"); // the view delegates the same rejected replacement to the root
+        check("subList listIterator rejected duplicate set preserves uniqueness index",
+                subListSetRoot.equals(java.util.Arrays.asList("left", "right", "outside"))
+                        && subListSetRoot.contains("left") && subListSetRoot.contains("right")
+                        && !subListSetRoot.add("left") && subListSetRoot.size() == 3);
 
         HashedArrayList<String> root = new HashedArrayList<String>();
         root.addAll(java.util.Arrays.asList("a", "b", "c", "d"));
@@ -942,6 +975,28 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 && getStaticField("mBreakList") == null && getStaticField("wgPlugin") == null);
     }
 
+    private static void testWorldGuardBridgeUsesPluginClassLoader() throws Exception {
+        Method resetBridge = HaswellCoreProtection.class.getDeclaredMethod("resetBridge");
+        resetBridge.setAccessible(true);
+        resetBridge.invoke(null);
+
+        java.net.URL classesRoot = HaswellCoreCodeRegressionSelfTest.class
+                .getProtectionDomain().getCodeSource().getLocation();
+        try (ChildFirstWorldGuardClassLoader isolatedLoader = new ChildFirstWorldGuardClassLoader(
+                classesRoot, HaswellCoreCodeRegressionSelfTest.class.getClassLoader())) {
+            Plugin isolatedWorldGuard = fakePlugin("WorldGuard-isolated", isolatedLoader);
+            boolean resolved = invokeBoolean("ensureBridgeFor", new Class<?>[]{Plugin.class}, isolatedWorldGuard);
+            Class<?> isolatedBreakEvent = Class.forName(
+                    "com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent", true, isolatedLoader);
+            Object isolatedHandlers = isolatedBreakEvent.getMethod("getHandlerList").invoke(null);
+            check("WorldGuard bridge resolves event classes from the active plugin classloader",
+                    resolved && isolatedBreakEvent.getClassLoader() == isolatedLoader
+                            && getStaticField("mBreakList") == isolatedHandlers);
+        } finally {
+            resetBridge.invoke(null);
+        }
+    }
+
     private static void testProtectionChecksGateOffThreadCalls() throws Exception {
         Field serverField = Bukkit.class.getDeclaredField("server");
         serverField.setAccessible(true);
@@ -1648,8 +1703,39 @@ public final class HaswellCoreCodeRegressionSelfTest {
         }
     }
 
+    private static final class ChildFirstWorldGuardClassLoader extends java.net.URLClassLoader {
+        ChildFirstWorldGuardClassLoader(java.net.URL classesRoot, ClassLoader parent) {
+            super(new java.net.URL[]{classesRoot}, parent);
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (!name.startsWith("com.sk89q.worldguard.")) {
+                return super.loadClass(name, resolve);
+            }
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> loaded = findLoadedClass(name);
+                if (loaded == null) {
+                    try {
+                        loaded = findClass(name);
+                    } catch (ClassNotFoundException notInFixture) {
+                        loaded = super.loadClass(name, false);
+                    }
+                }
+                if (resolve) {
+                    resolveClass(loaded);
+                }
+                return loaded;
+            }
+        }
+    }
+
     private static Plugin fakePlugin(final String name) {
-        return (Plugin) Proxy.newProxyInstance(Plugin.class.getClassLoader(), new Class<?>[]{Plugin.class},
+        return fakePlugin(name, Plugin.class.getClassLoader());
+    }
+
+    private static Plugin fakePlugin(final String name, ClassLoader classLoader) {
+        return (Plugin) Proxy.newProxyInstance(classLoader, new Class<?>[]{Plugin.class},
                 new InvocationHandler() {
                     @Override
                     public Object invoke(Object proxy, Method method, Object[] args) {

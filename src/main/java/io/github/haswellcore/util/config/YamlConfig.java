@@ -38,7 +38,8 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 	}
 
 	private void internalSave(Class clazz) throws InvalidConfigurationException {
-		if (!clazz.getSuperclass().equals(YamlConfig.class)) {
+		if (clazz != YamlConfig.class && clazz.getSuperclass() != null
+				&& !clazz.getSuperclass().equals(YamlConfig.class)) {
 			internalSave(clazz.getSuperclass());
 		}
 
@@ -129,8 +130,7 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 
 	@Override
 	public void reload() throws InvalidConfigurationException {
-		loadFromYaml();
-		internalLoad(getClass());
+		load();
 	}
 
 	@Override
@@ -211,7 +211,8 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 	}
 
 	private void internalLoad(Class clazz) throws InvalidConfigurationException {
-		if (!clazz.getSuperclass().equals(YamlConfig.class)) {
+		if (clazz != YamlConfig.class && clazz.getSuperclass() != null
+				&& !clazz.getSuperclass().equals(YamlConfig.class)) {
 			internalLoad(clazz.getSuperclass());
 		}
 

@@ -8,6 +8,7 @@ import net.minecraft.server.management.ItemInWorldManager;
 import net.minecraft.world.WorldServer;
 import org.bukkit.block.Block;
 import org.bukkit.craftbukkit.v1_7_R4.CraftServer;
+import org.bukkit.craftbukkit.v1_7_R4.CraftWorld;
 import org.bukkit.craftbukkit.v1_7_R4.entity.CraftEntity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Projectile;
@@ -32,9 +33,9 @@ public class CustomProjectileEntity extends CraftCustomEntity implements Project
         }
         if (shooter instanceof BlockProjectileSource) {
             Block block = ((BlockProjectileSource) shooter).getBlock();
-            if (!(block.getWorld() instanceof WorldServer)) return null;
+            if (!(block.getWorld() instanceof CraftWorld)) return null;
             int x = block.getX(), y = block.getY(), z = block.getZ();
-            WorldServer ws = (WorldServer) block.getWorld();
+            WorldServer ws = ((CraftWorld) block.getWorld()).getHandle();
             EntityPlayerMP fake_dropper = new EntityPlayerMP(MinecraftServer.getServer(), ws, dropper, new ItemInWorldManager(ws));
             fake_dropper.posX = x;
             fake_dropper.posY = y;

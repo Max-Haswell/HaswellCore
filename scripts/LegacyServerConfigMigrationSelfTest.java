@@ -6,6 +6,7 @@ import io.github.haswellcore.util.config.Path;
 import io.github.haswellcore.util.config.SerializeOptions;
 import io.github.haswellcore.util.config.YamlConfig;
 import io.github.haswellcore.util.config.converter.Array;
+import io.github.haswellcore.util.config.converter.Converter;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
@@ -37,6 +38,8 @@ public final class LegacyServerConfigMigrationSelfTest {
         testArrayConfigNullHandling();
         testNullConfigFields();
         testConfigSectionPathCollisions();
+        testYamlConfigReloadRunsUpdateHook();
+        testPrimitiveNumericWrappers();
         testMapFromConfigSupportsDeclaredTypes();
         testMapConfigSerializationDoesNotMutateSource();
 
@@ -44,7 +47,7 @@ public final class LegacyServerConfigMigrationSelfTest {
             System.err.println("LegacyServerConfigMigrationSelfTest: " + failures + " failure(s)");
             System.exit(1);
         }
-        System.out.println("LegacyServerConfigMigrationSelfTest: all 16 groups passed");
+        System.out.println("LegacyServerConfigMigrationSelfTest: all 18 groups passed");
     }
 
     private static void testSpigotExplicitValuesAndWorldOverrides() {
@@ -650,6 +653,54 @@ public final class LegacyServerConfigMigrationSelfTest {
         check("config field paths cannot silently overwrite a nested section", mapperCollisionRejected);
     }
 
+    private static void testYamlConfigReloadRunsUpdateHook() throws Exception {
+        File yaml = File.createTempFile("haswell-config-reload-", ".yml");
+        try {
+            writeUtf8(yaml, "value: first-load\n");
+            ReloadHookYamlConfig config = new ReloadHookYamlConfig(yaml.getAbsolutePath());
+            config.load();
+            check("initial YAML load runs the documented update hook",
+                config.updateCalls == 1 && "normalized-by-update".equals(config.value));
+
+            writeUtf8(yaml, "value: reload-value\n");
+            config.reload();
+            check("YAML reload reruns the update hook before applying fields",
+                config.updateCalls == 2 && "normalized-by-update".equals(config.value));
+
+            YamlConfig baseConfig = new YamlConfig(yaml.getAbsolutePath());
+            baseConfig.load();
+            baseConfig.reload();
+            baseConfig.save();
+            check("base YamlConfig can load, reload, and save without recursing past its root",
+                true);
+        } finally {
+            yaml.delete();
+        }
+    }
+
+    private static void writeUtf8(File file, String content) throws java.io.IOException {
+        OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(file), Charset.forName("UTF-8"));
+        try {
+            writer.write(content);
+        } finally {
+            writer.close();
+        }
+    }
+
+    private static void testPrimitiveNumericWrappers() throws Exception {
+        InternalConverter converters = new InternalConverter();
+        Converter shortConverter = converters.getConverter(short.class);
+        Converter byteConverter = converters.getConverter(byte.class);
+        Converter floatConverter = converters.getConverter(float.class);
+
+        checkEquals("short config conversion accepts a Long wrapper", Short.valueOf((short) 17),
+            shortConverter.fromConfig(short.class, Long.valueOf(17L), null));
+        checkEquals("byte config conversion accepts a Long wrapper", Byte.valueOf((byte) 7),
+            byteConverter.fromConfig(byte.class, Long.valueOf(7L), null));
+        checkEquals("float config conversion accepts a Long wrapper", Float.valueOf(9000000000L),
+            floatConverter.fromConfig(float.class, Long.valueOf(9000000000L), null));
+    }
+
     private static void testMapFromConfigSupportsDeclaredTypes() throws Exception {
         InternalConverter converters = new InternalConverter();
         io.github.haswellcore.util.config.converter.Map mapConverter =
@@ -819,6 +870,21 @@ public final class LegacyServerConfigMigrationSelfTest {
 
     public static final class NoDefaultMap<K, V> extends LinkedHashMap<K, V> {
         public NoDefaultMap(String ignored) {
+        }
+    }
+
+    public static final class ReloadHookYamlConfig extends YamlConfig {
+        public String value = "default";
+        private transient int updateCalls;
+
+        ReloadHookYamlConfig(String filename) {
+            super(filename);
+        }
+
+        @Override
+        public void update(ConfigSection section) {
+            updateCalls++;
+            section.set("value", "normalized-by-update");
         }
     }
 

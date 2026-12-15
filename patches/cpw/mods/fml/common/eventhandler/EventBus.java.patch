@@ -11,11 +11,12 @@
  import org.apache.logging.log4j.Level;
  
  import com.google.common.base.Preconditions;
-@@ -118,6 +122,21 @@
+@@ -118,6 +122,22 @@
          }
      }
  
 +    public void haswell_register(ASMEventHandler listener, Class<?> eventType, Object target, Method method, ModContainer owner) throws Exception {
++        listenerOwners.put(target, owner);
 +        Constructor<?> ctr = eventType.getConstructor();
 +        ctr.setAccessible(true);
 +        Event event = (Event)ctr.newInstance();
@@ -33,7 +34,7 @@
      public void unregister(Object object)
      {
          ArrayList<IEventListener> list = listeners.remove(object);
-@@ -131,19 +150,52 @@
+@@ -131,19 +151,52 @@
  
      public boolean post(Event event)
      {
@@ -99,7 +100,7 @@
          }
          return (event.isCancelable() ? event.isCanceled() : false);
      }
-@@ -157,5 +209,36 @@
+@@ -157,5 +210,36 @@
          {
              FMLLog.log(Level.ERROR, "%d: %s", x, listeners[x]);
          }
