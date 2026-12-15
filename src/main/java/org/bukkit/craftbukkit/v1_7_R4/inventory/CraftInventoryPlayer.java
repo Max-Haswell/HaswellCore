@@ -41,35 +41,35 @@ public class CraftInventoryPlayer extends CraftInventory implements org.bukkit.i
     }
 
     public ItemStack getHelmet() {
-        return getItem(getSize() + 3);
+        return getArmorItem(3);
     }
 
     public void setHelmet(ItemStack helmet) {
-        setItem(getSize() + 3, helmet);
+        setArmorItem(3, helmet);
     }
 
     public ItemStack getChestplate() {
-        return getItem(getSize() + 2);
+        return getArmorItem(2);
     }
 
     public void setChestplate(ItemStack chestplate) {
-        setItem(getSize() + 2, chestplate);
+        setArmorItem(2, chestplate);
     }
 
     public ItemStack getLeggings() {
-        return getItem(getSize() + 1);
+        return getArmorItem(1);
     }
 
     public void setLeggings(ItemStack leggings) {
-        setItem(getSize() + 1, leggings);
+        setArmorItem(1, leggings);
     }
 
     public ItemStack getBoots() {
-        return getItem(getSize() + 0);
+        return getArmorItem(0);
     }
 
     public void setBoots(ItemStack boots) {
-        setItem(getSize() + 0, boots);
+        setArmorItem(0, boots);
     }
 
     public ItemStack[] getArmorContents() {
@@ -77,21 +77,31 @@ public class CraftInventoryPlayer extends CraftInventory implements org.bukkit.i
         ItemStack[] ret = new ItemStack[mcItems.length];
 
         for (int i = 0; i < mcItems.length; i++) {
-            ret[i] = CraftItemStack.asCraftMirror(mcItems[i]);
+            ret[i] = mcItems[i] == null ? null : CraftItemStack.asCraftMirror(mcItems[i]);
         }
         return ret;
     }
 
     public void setArmorContents(ItemStack[] items) {
-        int firstArmorSlot = getSize();
         int armorSlotCount = getInventory().getArmorContents().length;
 
-        // This is a replacement operation: slots omitted from a short array (or a null
-        // array) must be cleared, just like the other EntityEquipment implementation.
+        // Armor lives in InventoryPlayer.armorInventory rather than the main inventory
+        // slots; write it directly so non-null armor is not dropped by the generic
+        // IInventory slot setter. Short and null arrays replace/clear all armor slots.
         for (int i = 0; i < armorSlotCount; i++) {
             ItemStack item = items != null && i < items.length ? items[i] : null;
-            setItem(firstArmorSlot + i, item);
+            setArmorItem(i, item);
         }
+    }
+
+    private ItemStack getArmorItem(int index) {
+        net.minecraft.item.ItemStack item = getInventory().getArmorContents()[index];
+        return item == null ? null : CraftItemStack.asCraftMirror(item);
+    }
+
+    private void setArmorItem(int index, ItemStack item) {
+        getInventory().getArmorContents()[index] = CraftItemStack.asNMSCopy(item);
+        getInventory().markDirty();
     }
 
     public int clear(int id, int data) {

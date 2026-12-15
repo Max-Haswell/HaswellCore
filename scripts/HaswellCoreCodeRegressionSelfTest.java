@@ -1575,6 +1575,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         boolean initialArmorContentsStored = false;
         boolean bootsReplaced = false;
         boolean omittedArmorCleared = false;
+        boolean individualArmorSettersWork = false;
         boolean nullArrayClearsAllSlots = false;
         try {
             Class.forName("net.minecraft.init.Items", true, InventoryPlayer.class.getClassLoader());
@@ -1599,6 +1600,19 @@ public final class HaswellCoreCodeRegressionSelfTest {
                     && inventory.getChestplate() == null
                     && inventory.getHelmet() == null;
 
+            inventory.setBoots(new ItemStack(Material.DIAMOND_BOOTS));
+            inventory.setLeggings(new ItemStack(Material.CHAINMAIL_LEGGINGS));
+            inventory.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
+            inventory.setHelmet(new ItemStack(Material.GOLD_HELMET));
+            individualArmorSettersWork = inventory.getBoots() != null
+                    && inventory.getBoots().getType() == Material.DIAMOND_BOOTS
+                    && inventory.getLeggings() != null
+                    && inventory.getLeggings().getType() == Material.CHAINMAIL_LEGGINGS
+                    && inventory.getChestplate() != null
+                    && inventory.getChestplate().getType() == Material.IRON_CHESTPLATE
+                    && inventory.getHelmet() != null
+                    && inventory.getHelmet().getType() == Material.GOLD_HELMET;
+
             inventory.setArmorContents(null);
             nullArrayClearsAllSlots = inventory.getBoots() == null
                     && inventory.getLeggings() == null
@@ -1612,6 +1626,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 initialArmorContentsStored);
         check("PlayerInventory setArmorContents replaces the provided boots slot", bootsReplaced);
         check("PlayerInventory setArmorContents clears armor omitted from a partial array", omittedArmorCleared);
+        check("PlayerInventory individual armor setters update their dedicated slots", individualArmorSettersWork);
         check("PlayerInventory setArmorContents clears every armor slot for a null array",
                 nullArrayClearsAllSlots);
     }
