@@ -1577,46 +1577,49 @@ public final class HaswellCoreCodeRegressionSelfTest {
         boolean omittedArmorCleared = false;
         boolean individualArmorSettersWork = false;
         boolean nullArrayClearsAllSlots = false;
-        boolean armorItemRegistryReady = false;
+        boolean armorFixturesAvailable = false;
         try {
-            // The self-test runs before server startup, so register vanilla blocks and items
-            // before converting Bukkit materials into Minecraft ItemStacks.
-            initializeMinecraftRegistries();
-            armorItemRegistryReady = org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asNMSCopy(
-                    new ItemStack(Material.DIAMOND_BOOTS)) != null;
+            // Build mirrors directly from vanilla Items fields. The standalone self-test runs
+            // before FML's Loader initializes ID registries, so asNMSCopy(Bukkit ItemStack)
+            // cannot resolve raw Bukkit material IDs here.
+            Class<?> items = Class.forName("net.minecraft.init.Items", true,
+                    InventoryPlayer.class.getClassLoader());
+            ItemStack leatherBoots = nmsArmorItem(items, "leather_boots");
+            ItemStack chainmailLeggings = nmsArmorItem(items, "chainmail_leggings");
+            ItemStack ironChestplate = nmsArmorItem(items, "iron_chestplate");
+            ItemStack goldenHelmet = nmsArmorItem(items, "golden_helmet");
+            ItemStack diamondBoots = nmsArmorItem(items, "diamond_boots");
+            armorFixturesAvailable = sameArmorItem(leatherBoots, leatherBoots)
+                    && sameArmorItem(chainmailLeggings, chainmailLeggings)
+                    && sameArmorItem(ironChestplate, ironChestplate)
+                    && sameArmorItem(goldenHelmet, goldenHelmet)
+                    && sameArmorItem(diamondBoots, diamondBoots);
+
             CraftInventoryPlayer inventory = new CraftInventoryPlayer(new InventoryPlayer(null));
             inventory.setArmorContents(new ItemStack[]{
-                    new ItemStack(Material.LEATHER_BOOTS),
-                    new ItemStack(Material.CHAINMAIL_LEGGINGS),
-                    new ItemStack(Material.IRON_CHESTPLATE),
-                    new ItemStack(Material.GOLD_HELMET)
+                    leatherBoots, chainmailLeggings, ironChestplate, goldenHelmet
             });
             ItemStack[] initialArmor = inventory.getArmorContents();
             initialArmorContentsStored = initialArmor.length == 4
-                    && initialArmor[0] != null && initialArmor[0].getType() == Material.LEATHER_BOOTS
-                    && initialArmor[1] != null && initialArmor[1].getType() == Material.CHAINMAIL_LEGGINGS
-                    && initialArmor[2] != null && initialArmor[2].getType() == Material.IRON_CHESTPLATE
-                    && initialArmor[3] != null && initialArmor[3].getType() == Material.GOLD_HELMET;
+                    && sameArmorItem(initialArmor[0], leatherBoots)
+                    && sameArmorItem(initialArmor[1], chainmailLeggings)
+                    && sameArmorItem(initialArmor[2], ironChestplate)
+                    && sameArmorItem(initialArmor[3], goldenHelmet);
 
-            inventory.setArmorContents(new ItemStack[]{new ItemStack(Material.DIAMOND_BOOTS)});
-            ItemStack boots = inventory.getBoots();
-            bootsReplaced = boots != null && boots.getType() == Material.DIAMOND_BOOTS;
+            inventory.setArmorContents(new ItemStack[]{diamondBoots});
+            bootsReplaced = sameArmorItem(inventory.getBoots(), diamondBoots);
             omittedArmorCleared = inventory.getLeggings() == null
                     && inventory.getChestplate() == null
                     && inventory.getHelmet() == null;
 
-            inventory.setBoots(new ItemStack(Material.DIAMOND_BOOTS));
-            inventory.setLeggings(new ItemStack(Material.CHAINMAIL_LEGGINGS));
-            inventory.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
-            inventory.setHelmet(new ItemStack(Material.GOLD_HELMET));
-            individualArmorSettersWork = inventory.getBoots() != null
-                    && inventory.getBoots().getType() == Material.DIAMOND_BOOTS
-                    && inventory.getLeggings() != null
-                    && inventory.getLeggings().getType() == Material.CHAINMAIL_LEGGINGS
-                    && inventory.getChestplate() != null
-                    && inventory.getChestplate().getType() == Material.IRON_CHESTPLATE
-                    && inventory.getHelmet() != null
-                    && inventory.getHelmet().getType() == Material.GOLD_HELMET;
+            inventory.setBoots(diamondBoots);
+            inventory.setLeggings(chainmailLeggings);
+            inventory.setChestplate(ironChestplate);
+            inventory.setHelmet(goldenHelmet);
+            individualArmorSettersWork = sameArmorItem(inventory.getBoots(), diamondBoots)
+                    && sameArmorItem(inventory.getLeggings(), chainmailLeggings)
+                    && sameArmorItem(inventory.getChestplate(), ironChestplate)
+                    && sameArmorItem(inventory.getHelmet(), goldenHelmet);
 
             inventory.setArmorContents(null);
             nullArrayClearsAllSlots = inventory.getBoots() == null
@@ -1627,8 +1630,8 @@ public final class HaswellCoreCodeRegressionSelfTest {
             failure.printStackTrace(System.err);
         }
 
-        check("PlayerInventory armor regression setup initializes the vanilla item registry",
-                armorItemRegistryReady);
+        check("PlayerInventory armor regression setup creates vanilla ItemStack fixtures",
+                armorFixturesAvailable);
         check("PlayerInventory setArmorContents stores all four armor slots in Bukkit order",
                 initialArmorContentsStored);
         check("PlayerInventory setArmorContents replaces the provided boots slot", bootsReplaced);
@@ -1638,17 +1641,19 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 nullArrayClearsAllSlots);
     }
 
-    private static void initializeMinecraftRegistries() throws Exception {
-        ClassLoader loader = InventoryPlayer.class.getClassLoader();
-        invokeStaticMethod(loader, "net.minecraft.block.Block", "registerBlocks");
-        invokeStaticMethod(loader, "net.minecraft.item.Item", "registerItems");
+    private static ItemStack nmsArmorItem(Class<?> items, String fieldName) throws Exception {
+        net.minecraft.item.Item item = (net.minecraft.item.Item) items.getField(fieldName).get(null);
+        return org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asCraftMirror(
+                new net.minecraft.item.ItemStack(item, 1, 0));
     }
 
-    private static void invokeStaticMethod(ClassLoader loader, String className, String methodName)
-            throws Exception {
-        Method method = Class.forName(className, true, loader).getDeclaredMethod(methodName);
-        method.setAccessible(true);
-        method.invoke(null);
+    private static boolean sameArmorItem(ItemStack actual, ItemStack expected) {
+        if (actual == null || expected == null) return false;
+        net.minecraft.item.ItemStack actualNms =
+                org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asNMSCopy(actual);
+        net.minecraft.item.ItemStack expectedNms =
+                org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asNMSCopy(expected);
+        return actualNms != null && expectedNms != null && actualNms.getItem() == expectedNms.getItem();
     }
 
     private static void testManuallyAbandonedConversationCanceller() {
