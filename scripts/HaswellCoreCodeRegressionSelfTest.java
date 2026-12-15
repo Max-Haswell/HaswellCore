@@ -85,6 +85,7 @@ import javax.tools.ToolProvider;
 /** Regression checks for previously identified core/API correctness defects. Run against the built server jar. */
 public final class HaswellCoreCodeRegressionSelfTest {
     private static int failures;
+    private static final java.util.List<String> failedChecks = new java.util.ArrayList<String>();
 
     public static void main(String[] args) throws Exception {
         testSnapshotPreservesNullElements();
@@ -118,7 +119,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testClassLoaderOfUsesNamedPluginAsParent();
 
         if (failures > 0) {
-            System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s)");
+            System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
         System.out.println("HaswellCoreCodeRegressionSelfTest: all 29 groups passed");
@@ -1796,6 +1797,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.out.println("PASS " + message);
         } else {
             failures++;
+            failedChecks.add(message);
             System.err.println("FAIL " + message);
         }
     }
