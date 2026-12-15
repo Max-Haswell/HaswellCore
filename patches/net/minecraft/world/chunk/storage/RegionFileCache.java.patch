@@ -54,7 +54,7 @@
 +		}
 +		else
 +		{
-+			if (!create && !file2.exists()) { return null; } // PaperSpigot
++			if (!create && !file3.exists()) { return null; } // PaperSpigot - don't create a missing region file for an existence check
 +			if (!file2.exists())
 +			{
 +				file2.mkdirs();
