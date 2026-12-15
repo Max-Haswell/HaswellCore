@@ -30,6 +30,14 @@ public class PluginClassLoaderFactory {
     private static final String HANDLER_FUNC_DESC = Type.getMethodDescriptor(Type.VOID_TYPE, Type.getType(Event.class));
 
     public IEventListener create(Method method, Object target) throws InstantiationException, IllegalAccessException, IllegalArgumentException, InvocationTargetException, NoSuchMethodException, SecurityException {
+        validateCallback(method);
+        if (!isBytecodeAccessible(method)) {
+            if (!method.isAccessible()) {
+                method.setAccessible(true);
+            }
+            return new ReflectiveEventListener(method, target);
+        }
+
         Class<?> cls = createWrapper(method);
         if (Modifier.isStatic(method.getModifiers()))
             return (IEventListener)cls.getDeclaredConstructor().newInstance();
@@ -38,13 +46,7 @@ public class PluginClassLoaderFactory {
     }
 
     public Class<?> createWrapper(Method callback) {
-        if (callback == null) {
-            throw new IllegalArgumentException("callback must not be null");
-        }
-        Class<?>[] parameterTypes = callback.getParameterTypes();
-        if (parameterTypes.length != 1 || !Event.class.isAssignableFrom(parameterTypes[0])) {
-            throw new IllegalArgumentException("Event handler must take exactly one Event argument: " + callback);
-        }
+        validateCallback(callback);
         ConcurrentHashMap<Method, Class<?>> methodCache = cache.get(callback.getDeclaringClass());
         Class<?> cached = methodCache.get(callback);
         if (cached != null) {
@@ -106,6 +108,65 @@ public class PluginClassLoaderFactory {
         Class<?> ret = LOADER.define(name, bytes);
         Class<?> raced = methodCache.putIfAbsent(callback, ret);
         return raced == null ? ret : raced;
+    }
+
+    private static void validateCallback(Method callback) {
+        if (callback == null) {
+            throw new IllegalArgumentException("callback must not be null");
+        }
+        Class<?>[] parameterTypes = callback.getParameterTypes();
+        if (parameterTypes.length != 1 || !Event.class.isAssignableFrom(parameterTypes[0])) {
+            throw new IllegalArgumentException("Event handler must take exactly one Event argument: " + callback);
+        }
+    }
+
+    /**
+     * Generated wrappers live in a child classloader, so they cannot directly reference a
+     * non-public listener or event class even when the handler method is public. Use reflection
+     * for those callbacks; keep the direct bytecode fast path for ordinary public listeners.
+     */
+    private static boolean isBytecodeAccessible(Method callback) {
+        return Modifier.isPublic(callback.getModifiers())
+                && isBytecodeAccessibleType(callback.getDeclaringClass())
+                && isBytecodeAccessibleType(callback.getParameterTypes()[0]);
+    }
+
+    private static boolean isBytecodeAccessibleType(Class<?> type) {
+        if (type.isArray()) {
+            return isBytecodeAccessibleType(type.getComponentType());
+        }
+        for (Class<?> enclosing = type; enclosing != null; enclosing = enclosing.getEnclosingClass()) {
+            if (!Modifier.isPublic(enclosing.getModifiers())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static final class ReflectiveEventListener implements IEventListener {
+        private final Method callback;
+        private final Object target;
+
+        private ReflectiveEventListener(Method callback, Object target) {
+            this.callback = callback;
+            this.target = target;
+        }
+
+        @Override
+        public void invoke(Event event) {
+            try {
+                callback.invoke(target, event);
+            } catch (InvocationTargetException failure) {
+                throw PluginClassLoaderFactory.<RuntimeException>throwUnchecked(failure.getCause());
+            } catch (IllegalAccessException failure) {
+                throw new IllegalStateException("Cannot invoke event handler " + callback, failure);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> RuntimeException throwUnchecked(Throwable failure) throws T {
+        throw (T) failure;
     }
 
     public String getUniqueName(Method callback) {

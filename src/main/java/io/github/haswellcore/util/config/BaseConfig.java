@@ -55,6 +55,15 @@ public class BaseConfig {
 		}
 	}
 
+	/** Make fields declared by user config classes accessible to the shared mapper. */
+	protected void makeAccessible(Field field) {
+		if ((!Modifier.isPublic(field.getModifiers())
+				|| !Modifier.isPublic(field.getDeclaringClass().getModifiers()))
+				&& !field.isAccessible()) {
+			field.setAccessible(true);
+		}
+	}
+
 	protected boolean doSkip(Field field) {
 		if (Modifier.isTransient(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
 			return true;

@@ -407,10 +407,10 @@ public class HaswellCoreServerMainHook {
      * Resolves the FML bootstrap entry point the launch wrapper hands over to.
      *
      * <p>The legacy {@code net.minecraft.launchwrapper.Launch} entry point - what vanilla 1.7.10
-     * Forge uses - is the default, which is the right path for the Java 8 servers. RetroFutura
-     * Bootstrap's {@code MainStartOnFirstThread} is opt-in via {@code haswellcore.rfb.enabled=true}
-     * (required on Java 9+, where a warning is printed if it was not enabled), and a missing or
-     * unreadable RFB falls back to the legacy entry point either way.</p>
+     * Forge uses - is the fallback path for Java 8 servers. RetroFutura Bootstrap's
+     * {@code MainStartOnFirstThread} is enabled by default; set {@code haswellcore.rfb.enabled=false}
+     * to opt out when using a vanilla launchwrapper. RFB is required on Java 9+, where the legacy
+     * fallback prints a warning, and a missing or unreadable RFB also falls back to Launch.</p>
      */
     public static Class<?> resolveBootstrapEntry(ClassLoader currentLoader) throws ClassNotFoundException {
         if (Boolean.parseBoolean(System.getProperty("haswellcore.rfb.enabled", "true"))) {

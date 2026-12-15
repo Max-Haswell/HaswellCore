@@ -9,11 +9,11 @@ import net.md_5.bungee.api.chat.BaseComponent;
 import net.minecraft.entity.EntityTracker;
 import net.minecraft.entity.EntityTrackerEntry;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.play.server.Packet51MapChunk;
 import net.minecraft.item.Item;
 import net.minecraft.network.play.server.*;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
-import org.apache.commons.lang.NotImplementedException;
 import org.apache.commons.lang.Validate;
 import org.bukkit.*;
 import org.bukkit.Statistic.Type;
@@ -615,36 +615,45 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
 
     @Override
     public boolean sendChunkChange(Location loc, int sx, int sy, int sz, byte[] data) {
-        if (getHandle().playerNetServerHandler == null) return false;
+        EntityPlayerMP player = getHandle();
+        if (player.playerNetServerHandler == null) {
+            return false;
+        }
 
-        /*
+        Validate.notNull(loc, "Location cannot be null");
+        Validate.notNull(loc.getWorld(), "Location world cannot be null");
+        Validate.notNull(data, "Data cannot be null");
+
         int x = loc.getBlockX();
         int y = loc.getBlockY();
         int z = loc.getBlockZ();
-
-        int cx = x >> 4;
-        int cz = z >> 4;
-
-        if (sx <= 0 || sy <= 0 || sz <= 0) {
+        int maxHeight = loc.getWorld().getMaxHeight();
+        if (!isValidChunkChange(x, y, z, maxHeight, sx, sy, sz, data)) {
             return false;
         }
 
-        if ((x + sx - 1) >> 4 != cx || (z + sz - 1) >> 4 != cz || y < 0 || y + sy > 128) {
-            return false;
-        }
-
-        if (data.length != (sx * sy * sz * 5) / 2) {
-            return false;
-        }
-
-        Packet51MapChunk packet = new Packet51MapChunk(x, y, z, sx, sy, sz, data);
-
-        getHandle().playerConnection.sendPacket(packet);
-
+        // Packet serialization may happen after this method returns; do not let a caller mutate
+        // the buffer while it is queued for the network thread.
+        Packet51MapChunk packet = new Packet51MapChunk(x, y, z, sx, sy, sz, data.clone());
+        player.playerNetServerHandler.sendPacket(packet);
         return true;
-        */
+    }
 
-        throw new NotImplementedException("Chunk changes do not yet work"); // TODO: Chunk changes.
+    private static boolean isValidChunkChange(int x, int y, int z, int maxHeight,
+                                              int sx, int sy, int sz, byte[] data) {
+        if (data == null || sx <= 0 || sy <= 0 || sz <= 0 || y < 0
+                || maxHeight <= 0 || (long) y + sy > maxHeight) {
+            return false;
+        }
+
+        long lastX = (long) x + sx - 1L;
+        long lastZ = (long) z + sz - 1L;
+        if ((x >> 4) != (lastX >> 4) || (z >> 4) != (lastZ >> 4)) {
+            return false;
+        }
+
+        long blockCount = (long) sx * sy * sz;
+        return (blockCount & 1L) == 0L && data.length == blockCount * 5L / 2L;
     }
 
     @Override

@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -75,9 +74,7 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 				}
 			}
 
-			if (Modifier.isPrivate(field.getModifiers())) {
-				field.setAccessible(true);
-			}
+			makeAccessible(field);
 
 			try {
 				converter.toConfig(this, field, root, path);
@@ -224,9 +221,7 @@ public class YamlConfig extends ConfigMapper implements IConfig {
 
 			String path = configPathFor(field);
 
-			if (Modifier.isPrivate(field.getModifiers())) {
-				field.setAccessible(true);
-			}
+			makeAccessible(field);
 
 			if (root.has(path)) {
 				try {

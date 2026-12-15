@@ -83,17 +83,14 @@ public class CraftInventoryPlayer extends CraftInventory implements org.bukkit.i
     }
 
     public void setArmorContents(ItemStack[] items) {
-        int cnt = getSize();
+        int firstArmorSlot = getSize();
+        int armorSlotCount = getInventory().getArmorContents().length;
 
-        if (items == null) {
-            items = new ItemStack[4];
-        }
-        for (ItemStack item : items) {
-            if (item == null || item.getTypeId() == 0) {
-                clear(cnt++);
-            } else {
-                setItem(cnt++, item);
-            }
+        // This is a replacement operation: slots omitted from a short array (or a null
+        // array) must be cleared, just like the other EntityEquipment implementation.
+        for (int i = 0; i < armorSlotCount; i++) {
+            ItemStack item = items != null && i < items.length ? items[i] : null;
+            setItem(firstArmorSlot + i, item);
         }
     }
 

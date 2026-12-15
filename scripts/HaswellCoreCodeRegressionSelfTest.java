@@ -14,6 +14,7 @@ import io.github.haswellcore.util.HaswellCoreFiles;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraftforge.cauldron.CauldronHooks;
@@ -27,9 +28,14 @@ import net.minecraftforge.cauldron.configuration.IntSetting;
 import net.minecraftforge.cauldron.configuration.Setting;
 import net.minecraftforge.cauldron.apiimpl.inventory.OreDictionaryInterface;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.SimpleCommandMap;
+import org.bukkit.conversations.ConversationCanceller;
+import org.bukkit.conversations.ManuallyAbandonedConversationCanceller;
+import org.bukkit.craftbukkit.v1_7_R4.entity.CraftPlayer;
+import org.bukkit.craftbukkit.v1_7_R4.inventory.CraftInventoryPlayer;
 import org.bukkit.craftbukkit.v1_7_R4.util.LongHash;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -112,6 +118,10 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testPluginTransformRegistrationCanRaceClassLoading();
         testFishingDamageFractionIsStored();
         testTickCachesSeparateWorlds();
+        testConfigMapperHandlesNonPublicFields();
+        testPlayerInventoryArmorContentsReplacement();
+        testManuallyAbandonedConversationCanceller();
+        testPlayerChunkChangeValidation();
         testConfigCommandPreservesSettingTypes();
         testCommandTabCompletionStopsAfterValue();
         testOreDefinitionsAreDefensiveCopies();
@@ -122,7 +132,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 29 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 33 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -1563,6 +1573,121 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 usesBukkitCopy[0] && !usesCraftMirror[0]);
     }
 
+    private static void testConfigMapperHandlesNonPublicFields() throws Exception {
+        NonPublicYamlConfig config = new NonPublicYamlConfig();
+        Map<String, Object> saved = config.saveToMap(NonPublicYamlConfig.class);
+        check("ConfigMapper serializes protected and package-private config fields",
+                Integer.valueOf(11).equals(saved.get("protectedNumber"))
+                        && Integer.valueOf(12).equals(saved.get("packageNumber")));
+
+        Map<String, Object> updates = new HashMap<String, Object>();
+        updates.put("protectedNumber", Integer.valueOf(21));
+        updates.put("packageNumber", Integer.valueOf(22));
+        boolean loaded = false;
+        try {
+            config.loadFromMap(updates, NonPublicYamlConfig.class);
+            loaded = config.protectedNumber == 21 && config.packageNumber == 22;
+        } catch (Exception failure) {
+            failure.printStackTrace(System.err);
+        }
+        check("ConfigMapper loads protected and package-private config fields", loaded);
+
+        File file = null;
+        try {
+            file = File.createTempFile("hccore-reflective-config", ".yml");
+            config.save(file);
+            NonPublicYamlConfig reloaded = new NonPublicYamlConfig();
+            reloaded.load(file);
+            check("YamlConfig saves and reloads non-public config fields",
+                    reloaded.protectedNumber == 21 && reloaded.packageNumber == 22);
+        } finally {
+            if (file != null) {
+                file.delete();
+            }
+        }
+    }
+
+    private static void testPlayerInventoryArmorContentsReplacement() {
+        boolean partialArrayClearsOmittedSlots = false;
+        boolean nullArrayClearsAllSlots = false;
+        try {
+            Class.forName("net.minecraft.init.Items", true, InventoryPlayer.class.getClassLoader());
+            CraftInventoryPlayer inventory = new CraftInventoryPlayer(new InventoryPlayer(null));
+            inventory.setArmorContents(new ItemStack[]{
+                    new ItemStack(Material.LEATHER_BOOTS),
+                    new ItemStack(Material.CHAINMAIL_LEGGINGS),
+                    new ItemStack(Material.IRON_CHESTPLATE),
+                    new ItemStack(Material.GOLD_HELMET)
+            });
+            inventory.setArmorContents(new ItemStack[]{new ItemStack(Material.DIAMOND_BOOTS)});
+            partialArrayClearsOmittedSlots = inventory.getBoots() != null
+                    && inventory.getBoots().getType() == Material.DIAMOND_BOOTS
+                    && inventory.getLeggings() == null
+                    && inventory.getChestplate() == null
+                    && inventory.getHelmet() == null;
+
+            inventory.setArmorContents(null);
+            nullArrayClearsAllSlots = inventory.getBoots() == null
+                    && inventory.getLeggings() == null
+                    && inventory.getChestplate() == null
+                    && inventory.getHelmet() == null;
+        } catch (Throwable failure) {
+            failure.printStackTrace(System.err);
+        }
+
+        check("PlayerInventory setArmorContents clears armor omitted from a partial array",
+                partialArrayClearsOmittedSlots);
+        check("PlayerInventory setArmorContents clears every armor slot for a null array",
+                nullArrayClearsAllSlots);
+    }
+
+    private static void testManuallyAbandonedConversationCanceller() {
+        boolean contractWorks = false;
+        try {
+            ManuallyAbandonedConversationCanceller canceller = new ManuallyAbandonedConversationCanceller();
+            canceller.setConversation(null);
+            ConversationCanceller copy = canceller.clone();
+            contractWorks = !canceller.cancelBasedOnInput(null, null)
+                    && copy instanceof ManuallyAbandonedConversationCanceller
+                    && copy != canceller
+                    && !copy.cancelBasedOnInput(null, null);
+        } catch (Throwable failure) {
+            failure.printStackTrace(System.err);
+        }
+        check("Manual conversation canceller is a non-cancelling marker and can be cloned", contractWorks);
+    }
+
+    private static void testPlayerChunkChangeValidation() throws Exception {
+        Method validator = CraftPlayer.class.getDeclaredMethod("isValidChunkChange",
+                Integer.TYPE, Integer.TYPE, Integer.TYPE, Integer.TYPE,
+                Integer.TYPE, Integer.TYPE, Integer.TYPE, byte[].class);
+        validator.setAccessible(true);
+
+        boolean upperHeightAccepted = Boolean.TRUE.equals(validator.invoke(null,
+                15, 250, -17, 256, 1, 6, 1, new byte[15]));
+        boolean negativeChunkCoordinatesAccepted = Boolean.TRUE.equals(validator.invoke(null,
+                -16, 0, -32, 256, 2, 2, 2, new byte[20]));
+        boolean chunkBoundaryCrossingRejected = Boolean.FALSE.equals(validator.invoke(null,
+                15, 0, 0, 256, 2, 2, 1, new byte[10]));
+        boolean worldHeightOverflowRejected = Boolean.FALSE.equals(validator.invoke(null,
+                0, 250, 0, 256, 1, 7, 1, new byte[17]));
+        boolean oddBlockCountRejected = Boolean.FALSE.equals(validator.invoke(null,
+                0, 0, 0, 256, 1, 1, 1, new byte[2]));
+        boolean badBufferLengthRejected = Boolean.FALSE.equals(validator.invoke(null,
+                0, 0, 0, 256, 2, 2, 2, new byte[19]));
+
+        check("sendChunkChange accepts a valid cuboid in the upper half of a 256-block world",
+                upperHeightAccepted);
+        check("sendChunkChange handles negative chunk coordinates without overflow",
+                negativeChunkCoordinatesAccepted);
+        check("sendChunkChange rejects cuboids crossing a chunk boundary",
+                chunkBoundaryCrossingRejected);
+        check("sendChunkChange rejects cuboids extending past world height",
+                worldHeightOverflowRejected);
+        check("sendChunkChange rejects odd block counts and malformed packet buffers",
+                oddBlockCountRejected && badBufferLengthRejected);
+    }
+
     private static void testConfigCommandPreservesSettingTypes() throws Exception {
         File file = File.createTempFile("hccore-config-test", ".yml");
         try {
@@ -1695,6 +1820,11 @@ public final class HaswellCoreCodeRegressionSelfTest {
         public void onDisable() {
             disableCalls++;
         }
+    }
+
+    private static final class NonPublicYamlConfig extends io.github.haswellcore.util.config.YamlConfig {
+        protected int protectedNumber = 11;
+        int packageNumber = 12;
     }
 
     private static final class ProbeConfig extends ConfigBase {

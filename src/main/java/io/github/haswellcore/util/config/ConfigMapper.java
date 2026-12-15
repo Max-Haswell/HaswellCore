@@ -3,7 +3,6 @@ package io.github.haswellcore.util.config;
 import io.github.haswellcore.util.config.converter.Converter;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -25,14 +24,8 @@ public class ConfigMapper extends BaseConfigMapper {
 				continue;
 			}
 
-			if (Modifier.isPrivate(field.getModifiers())) {
-				field.setAccessible(true);
-			}
-
-			try {
-				putPath(result, pathFor(field), field.get(this));
-			} catch (IllegalAccessException ignored) {
-			}
+			makeAccessible(field);
+			putPath(result, pathFor(field), field.get(this));
 		}
 
 		@SuppressWarnings("unchecked")
@@ -53,10 +46,7 @@ public class ConfigMapper extends BaseConfigMapper {
 				continue;
 			}
 
-			if (Modifier.isPrivate(field.getModifiers())) {
-				field.setAccessible(true);
-			}
-
+			makeAccessible(field);
 			converter.fromConfig((YamlConfig) this, field, root, pathFor(field));
 		}
 	}

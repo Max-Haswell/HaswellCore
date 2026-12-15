@@ -8,7 +8,7 @@ import java.lang.reflect.Method;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Regression test for discovering @SubscribeEvent methods declared by listener interfaces. */
+/** Regression test for interface listener discovery and classloader-safe event dispatch. */
 public final class EventBusInterfaceSelfTest {
     public interface InterfaceListener {
         @SubscribeEvent
@@ -35,6 +35,25 @@ public final class EventBusInterfaceSelfTest {
         @SubscribeEvent
         public static void onEvent(Event event) {
             StaticListenerState.classCalls++;
+        }
+    }
+
+    private static final class HiddenClassListener {
+        private int calls;
+
+        public void onEvent(Event event) {
+            calls++;
+        }
+    }
+
+    private static final class HiddenEvent extends Event {
+    }
+
+    public static final class HiddenEventListener {
+        private int calls;
+
+        public void onEvent(HiddenEvent event) {
+            calls++;
         }
     }
 
@@ -79,6 +98,22 @@ public final class EventBusInterfaceSelfTest {
             throw new AssertionError("The wrapper did not invoke the interface listener implementation");
         }
 
+        HiddenClassListener hiddenListener = new HiddenClassListener();
+        IEventListener hiddenWrapper = new PluginClassLoaderFactory().create(
+                HiddenClassListener.class.getMethod("onEvent", Event.class), hiddenListener);
+        hiddenWrapper.invoke(new Event());
+        if (hiddenListener.calls != 1) {
+            throw new AssertionError("The wrapper did not invoke the public handler on a non-public listener class");
+        }
+
+        HiddenEventListener hiddenEventListener = new HiddenEventListener();
+        IEventListener hiddenEventWrapper = new PluginClassLoaderFactory().create(
+                HiddenEventListener.class.getMethod("onEvent", HiddenEvent.class), hiddenEventListener);
+        hiddenEventWrapper.invoke(new HiddenEvent());
+        if (hiddenEventListener.calls != 1) {
+            throw new AssertionError("The wrapper did not invoke a handler whose event class is non-public");
+        }
+
         StaticListenerState.interfaceCalls = 0;
         IEventListener staticInterfaceWrapper = new PluginClassLoaderFactory().create(
                 StaticInterfaceListener.class.getMethod("onEvent", Event.class), null);
@@ -95,6 +130,6 @@ public final class EventBusInterfaceSelfTest {
             throw new AssertionError("The wrapper did not invoke the static class listener");
         }
 
-        System.out.println("EventBusInterfaceSelfTest: discovery and interface/static dispatch passed");
+        System.out.println("EventBusInterfaceSelfTest: discovery, interface/static dispatch, and reflective fallback passed");
     }
 }
