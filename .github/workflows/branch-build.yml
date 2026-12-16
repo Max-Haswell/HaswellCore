@@ -294,14 +294,17 @@ jobs:
         mkdir -p "$testdir"
         unzip -p "$libs_zip" 'libraries/org/ow2/asm/asm/*/asm-*.jar' > "$testdir/asm.jar"
         unzip -p "$libs_zip" 'libraries/com/google/guava/guava/*/guava-*.jar' > "$testdir/guava.jar"
-        unzip -p "$libs_zip" 'libraries/org/apache/logging/log4j/log4j-api/*/log4j-api-*.jar' > "$testdir/log4j-api.jar"
-        if [ ! -s "$testdir/asm.jar" ] || [ ! -s "$testdir/guava.jar" ] || [ ! -s "$testdir/log4j-api.jar" ]; then
-          echo "::error::event bus self-test: ASM, Guava, or Log4j API runtime jar was not found"
+        if [ ! -s "$testdir/asm.jar" ] || [ ! -s "$testdir/guava.jar" ]; then
+          echo "::error::event bus self-test: ASM or Guava runtime jar was not found"
           exit 1
         fi
-        classpath="$jar:$testdir/asm.jar:$testdir/guava.jar:$testdir/log4j-api.jar"
-        javac -encoding UTF-8 -cp "$classpath" -d "$testdir" scripts/EventBusInterfaceSelfTest.java
-        java -cp "$classpath:$testdir" EventBusInterfaceSelfTest
+        classpath="$jar:$testdir/asm.jar:$testdir/guava.jar"
+        # Log4j is supplied by the host launcher, not the offline library archive. Compile a
+        # tiny no-op ThreadContext shim; the test explicitly leaves fml.LogContext disabled.
+        javac -encoding UTF-8 -cp "$classpath" -d "$testdir" \
+          scripts/fixtures/fml-test-stubs/org/apache/logging/log4j/ThreadContext.java \
+          scripts/EventBusInterfaceSelfTest.java
+        java -Dfml.LogContext=false -cp "$classpath:$testdir" EventBusInterfaceSelfTest
 
     - name: FakePlayerFactory Mixin compatibility self-test
       run: |
