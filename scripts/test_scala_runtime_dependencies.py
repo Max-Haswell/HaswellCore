@@ -47,6 +47,18 @@ class ScalaRuntimeDependencyTests(unittest.TestCase):
             "Typesafe Config must ship in the offline runtime classpath for OpenComputers preInit",
         )
 
+    def test_opencomputers_compatibility_uses_a_real_server_start_smoke(self):
+        workflow = (ROOT / ".github/workflows/branch-build.yml").read_text(encoding="utf-8")
+        smoke = (ROOT / "scripts/opencomputers_runtime_smoke.py").read_text(encoding="utf-8")
+
+        self.assertIn("OpenComputers 1.8.10 runtime smoke (v180 release and current build)", workflow)
+        self.assertIn("--server-jar \"$v180_jar\"", workflow)
+        self.assertIn("--server-jar \"$candidate_jar\"", workflow)
+        self.assertIn("subprocess.Popen(", smoke, "compatibility verification must start the Forge server")
+        self.assertIn("Initializing OpenComputers API.", smoke)
+        self.assertIn("Done with pre init phase.", smoke)
+        self.assertIn("Done (", smoke, "the test must wait for the server's normal startup banner")
+
 
 if __name__ == "__main__":
     unittest.main()

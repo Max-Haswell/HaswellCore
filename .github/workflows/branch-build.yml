@@ -532,6 +532,56 @@ jobs:
         fi
         echo "EXPECTED LIMITATION CONFIRMED: the shared Gravit-patched archive needs ServerWrapper and cannot boot standalone."
 
+    - name: OpenComputers 1.8.10 runtime smoke (v180 release and current build)
+      timeout-minutes: 15
+      run: |
+        set -euo pipefail
+        mkdir -p "$GITHUB_WORKSPACE/smoke-logs" /tmp/opencomputers-assets
+
+        oc_jar=/tmp/opencomputers-assets/OpenComputers-MC1.7.10-1.8.10+667626d-universal.jar
+        v180_jar=/tmp/opencomputers-assets/HaswellCore-1.7.10-v180.jar
+        v180_libraries=/tmp/opencomputers-assets/HaswellCore-libraries-v180.zip
+        curl --fail --silent --show-error --location --retry 3 \
+          --output "$oc_jar" \
+          'https://github.com/MightyPirates/OpenComputers/releases/download/1.7.10-forge/1.8.10/OpenComputers-MC1.7.10-1.8.10%2B667626d-universal.jar'
+        curl --fail --silent --show-error --location --retry 3 \
+          --output "$v180_jar" \
+          'https://github.com/Max-Haswell/HaswellCore/releases/download/v180/HaswellCore-1.7.10-v180.jar'
+        curl --fail --silent --show-error --location --retry 3 \
+          --output "$v180_libraries" \
+          'https://github.com/Max-Haswell/HaswellCore/releases/download/v180/HaswellCore-libraries.zip'
+
+        printf '%s  %s\n' '40dbd0857efe6eff0c8b40965a7b98b689bf0b328194dfa1ac458088073376e9' "$oc_jar" | sha256sum --check
+        printf '%s  %s\n' 'e0303e492bd24e0138eae3ecbe989957aa362cb88c286bb08c92d592ea1495fa' "$v180_jar" | sha256sum --check
+        printf '%s  %s\n' '41ac8b948f3ba385278e8d782cbd7bc6abcedb61dc234d77a31ce29f24f007f1' "$v180_libraries" | sha256sum --check
+
+        vanilla_server="$GITHUB_WORKSPACE/build/tmp/ci-smoke/vanilla-server-1.7.10.jar"
+        if [ ! -s "$vanilla_server" ]; then
+          echo "::error::OpenComputers smoke: vanilla server baseline is missing"
+          exit 1
+        fi
+        python3 scripts/opencomputers_runtime_smoke.py \
+          --server-jar "$v180_jar" \
+          --libraries-zip "$v180_libraries" \
+          --vanilla-server "$vanilla_server" \
+          --opencomputers-jar "$oc_jar" \
+          --work-dir /tmp/opencomputers-smoke-v180 \
+          --log-file "$GITHUB_WORKSPACE/smoke-logs/opencomputers-v180.log"
+
+        candidate_jar=$(find "$GITHUB_WORKSPACE/build/distributions" -maxdepth 1 -name 'HaswellCore-1.7.10-v*.jar' | head -n 1)
+        candidate_libraries="$GITHUB_WORKSPACE/build/distributions/HaswellCore-libraries.zip"
+        if [ -z "$candidate_jar" ] || [ ! -s "$candidate_libraries" ]; then
+          echo "::error::OpenComputers smoke: current build artifacts are missing"
+          exit 1
+        fi
+        python3 scripts/opencomputers_runtime_smoke.py \
+          --server-jar "$candidate_jar" \
+          --libraries-zip "$candidate_libraries" \
+          --vanilla-server "$vanilla_server" \
+          --opencomputers-jar "$oc_jar" \
+          --work-dir /tmp/opencomputers-smoke-current \
+          --log-file "$GITHUB_WORKSPACE/smoke-logs/opencomputers-current.log"
+
     - name: Boot smoke test (vanilla AuthLib baseline)
       timeout-minutes: 15
       run: |
