@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches/net/minecraft/server/management/ServerConfigurationManager.java.patch"
+CONFIG = ROOT / "src/main/java/io/github/haswellcore/HaswellCoreConfigs.java"
 
 
 def patched_hunks(path):
@@ -53,8 +54,12 @@ class TabListPingScheduleTests(unittest.TestCase):
         self.assertNotIn("index += cycleTicks", hunk)
         self.assertNotIn("this.playerPingIndex < this.playerEntityList.size()", hunk)
 
+    def test_default_interval_is_five_seconds(self):
+        config = CONFIG.read_text(encoding="utf-8")
+        self.assertIn("public int haswell_tabListPingInterval = 5;", config)
+
     def test_small_player_count_is_evenly_spaced_and_each_player_updates_once_per_cycle(self):
-        cycle_ticks = 600  # thirty seconds at twenty ticks per second
+        cycle_ticks = 100  # five seconds at twenty ticks per second
         times, bucket_sizes = scheduled_players(player_count=20, cycle_ticks=cycle_ticks)
 
         self.assertEqual([2] * 20, [len(player_times) for player_times in times])
@@ -62,18 +67,17 @@ class TabListPingScheduleTests(unittest.TestCase):
         first_cycle = bucket_sizes[:cycle_ticks]
         active_ticks = [tick for tick, count in enumerate(first_cycle) if count]
         self.assertEqual(20, len(active_ticks))
-        self.assertEqual([30] * 19, [b - a for a, b in zip(active_ticks, active_ticks[1:])])
+        self.assertEqual([5] * 19, [b - a for a, b in zip(active_ticks, active_ticks[1:])])
         self.assertEqual(1, max(first_cycle))
 
-    def test_large_player_count_spreads_one_or_two_players_per_tick(self):
-        cycle_ticks = 600
+    def test_large_player_count_spreads_updates_evenly_over_five_seconds(self):
+        cycle_ticks = 100
         times, bucket_sizes = scheduled_players(player_count=1000, cycle_ticks=cycle_ticks)
 
         self.assertEqual([2] * 1000, [len(player_times) for player_times in times])
         first_cycle = bucket_sizes[:cycle_ticks]
         self.assertEqual(1000, sum(first_cycle))
-        self.assertEqual({1, 2}, set(first_cycle))
-        self.assertLessEqual(max(first_cycle) - min(first_cycle), 1)
+        self.assertEqual({10}, set(first_cycle))
 
     def test_nonpositive_interval_disables_pings_before_division(self):
         hunk = next(hunk for hunk in patched_hunks(PATCH) if "sendPlayerInfoToAllPlayers()" in hunk)

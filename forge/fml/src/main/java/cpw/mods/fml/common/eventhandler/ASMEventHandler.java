@@ -2,7 +2,9 @@ package cpw.mods.fml.common.eventhandler;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.HashMap;
 
 import org.apache.logging.log4j.ThreadContext;
@@ -31,7 +33,18 @@ public class ASMEventHandler implements IEventListener
     public ASMEventHandler(Object target, Method method, ModContainer owner) throws Exception
     {
         this.owner = owner;
-        handler = (IEventListener)createWrapper(method).getConstructor(Object.class).newInstance(target);
+        if (isBytecodeAccessible(method))
+        {
+            handler = (IEventListener)createWrapper(method).getConstructor(Object.class).newInstance(target);
+        }
+        else
+        {
+            // The generated wrapper lives in cpw.mods.fml.common.eventhandler. A public method
+            // on a package-private nested listener (or with a non-public event parameter) is still
+            // illegal to invoke from that unrelated package; defer to reflection for this rare case.
+            method.setAccessible(true);
+            handler = new ReflectiveEventListener(target, method);
+        }
         subInfo = method.getAnnotation(SubscribeEvent.class);
         readable = "ASM: " + target + " " + method.getName() + Type.getMethodDescriptor(method);
     }
@@ -61,6 +74,67 @@ public class ASMEventHandler implements IEventListener
     public EventPriority getPriority()
     {
         return subInfo.priority();
+    }
+
+    private static boolean isBytecodeAccessible(Method callback)
+    {
+        Class<?>[] parameterTypes = callback.getParameterTypes();
+        return Modifier.isPublic(callback.getModifiers())
+                && parameterTypes.length == 1
+                && isBytecodeAccessibleType(callback.getDeclaringClass())
+                && isBytecodeAccessibleType(parameterTypes[0]);
+    }
+
+    private static boolean isBytecodeAccessibleType(Class<?> type)
+    {
+        if (type.isArray())
+        {
+            return isBytecodeAccessibleType(type.getComponentType());
+        }
+        for (Class<?> enclosing = type; enclosing != null; enclosing = enclosing.getEnclosingClass())
+        {
+            if (!Modifier.isPublic(enclosing.getModifiers()))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static final class ReflectiveEventListener implements IEventListener
+    {
+        private final Object target;
+        private final Method callback;
+
+        private ReflectiveEventListener(Object target, Method callback)
+        {
+            this.target = target;
+            this.callback = callback;
+        }
+
+        @Override
+        public void invoke(Event event)
+        {
+            try
+            {
+                callback.invoke(target, event);
+            }
+            catch (InvocationTargetException failure)
+            {
+                Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+                throw ASMEventHandler.<RuntimeException>throwUnchecked(cause);
+            }
+            catch (IllegalAccessException failure)
+            {
+                throw new IllegalStateException("Cannot invoke event handler " + callback, failure);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> RuntimeException throwUnchecked(Throwable failure) throws T
+    {
+        throw (T)failure;
     }
 
     public Class<?> createWrapper(Method callback)

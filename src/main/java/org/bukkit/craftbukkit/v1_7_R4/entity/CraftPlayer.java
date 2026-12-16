@@ -1122,7 +1122,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
             entry.removePlayerFromTracker(getHandle());
         }
 
-        int responseTime = HaswellCoreConfigs.configs.haswell_tabListPingDisplay ? other.tabListDisplayPing : 9999;
+        int responseTime = getTabListPingForPacket(other);
         getHandle().playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(getTabListEntryName(other), true, responseTime));
     }
 

@@ -72,13 +72,13 @@ public class HaswellCoreConfigs extends YamlConfig {
     private transient boolean pluginAllowReloadKeyExplicit = false;
     private transient LegacyServerConfigMigrator.BukkitOverrideSnapshot bukkitOverrideSnapshot;
 
-    @Comments({"Seconds between updates of each player's ping in the tab list. 30 is vanilla.",
+    @Comments({"Seconds between updates of each player's ping in the tab list. The default is 5 seconds; vanilla uses 30. Saved values are preserved, so set 3-5 if an existing config still says 30.",
             "The updates are spread over the interval, so a longer one sends fewer packets per tick.",
             "0 or less turns them off, and the tab list keeps the 1000ms a player joined with."})
-    public int haswell_tabListPingInterval = 30;
+    public int haswell_tabListPingInterval = 5;
 
-    @Comment("Append each player's last tab-list ping in milliseconds to the player-list name sent to clients (for example, Steve 42ms). The Bukkit Player#getPlayerListName value is unchanged, but the displayed name is shortened as needed to fit Minecraft's 16-character limit; rare collisions caused by shortening get a small disambiguating marker. Set false to preserve plugin-provided names exactly. Default true.")
-    public boolean haswell_tabListPingDisplay = true;
+    @Comment("Append each player's last tab-list ping in milliseconds to the player-list name sent to clients (for example, Steve 42ms). The Bukkit Player#getPlayerListName value is unchanged, but the displayed name is shortened as needed to fit Minecraft's 16-character limit; rare collisions caused by shortening get a small disambiguating marker. Disabled by default to avoid duplicating a numeric ping already drawn by a client HUD. Ping values are still sent in the normal player-list packet for clients that show them separately. Existing saved true values are preserved; set false to remove the name suffix after upgrading, or true to add it.")
+    public boolean haswell_tabListPingDisplay = false;
 
     @Comment("Log a throttled warning (once per event class per 10s) when a mod fires a synchronous Bukkit event from a non-primary thread. Helps find mods that break protection plugins (CME, wrong allow/deny). Diagnostics only - behaviour is unchanged.")
     public boolean haswell_events_warnAsyncCalls = true;

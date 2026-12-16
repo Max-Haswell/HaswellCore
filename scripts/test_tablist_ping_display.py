@@ -76,13 +76,14 @@ def model_tab_list_entry_name(list_name, ping, used_names):
 
 
 class TabListPingDisplayTests(unittest.TestCase):
-    def test_feature_is_enabled_by_default_and_documented(self):
+    def test_name_suffix_is_disabled_by_default_but_documented(self):
         config = CONFIG.read_text(encoding="utf-8")
         reference = CONFIG_REFERENCE.read_text(encoding="utf-8")
+        display_line = next(line for line in reference.splitlines() if "`haswell.tabListPingDisplay`" in line)
 
-        self.assertIn("public boolean haswell_tabListPingDisplay = true;", config)
-        self.assertIn("haswell.tabListPingDisplay", reference)
-        self.assertIn("`true`", reference)
+        self.assertIn("public boolean haswell_tabListPingDisplay = false;", config)
+        self.assertIn("disabled by default", display_line.lower())
+        self.assertIn("`false`", display_line)
         self.assertIn("16-character limit", config)
 
     def test_wire_name_is_separate_from_bukkit_player_list_name(self):
@@ -165,7 +166,9 @@ class TabListPingDisplayTests(unittest.TestCase):
         self.assertIn("getTabListPingForPacket(entityplayermp1)", join)
         self.assertIn("getTabListEntryName(p_72367_1_), false, 9999", leave)
         self.assertIn("getTabListEntryName(other), false, 9999", craft_player)
-        self.assertIn("haswell_tabListPingDisplay ? other.tabListDisplayPing : 9999", craft_player)
+        self.assertIn("int responseTime = getTabListPingForPacket(other);", craft_player)
+        self.assertIn("return HaswellCoreConfigs.configs.haswell_tabListPingDisplay ? player.tabListDisplayPing : player.ping;", craft_player)
+        self.assertNotIn("haswell_tabListPingDisplay ? other.tabListDisplayPing : 9999", craft_player)
 
     def test_display_ping_and_entry_name_survive_player_clone_or_respawn(self):
         source = "\n".join(patched_hunks(ENTITY_PLAYER_PATCH))

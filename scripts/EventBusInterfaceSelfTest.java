@@ -1,3 +1,4 @@
+import cpw.mods.fml.common.eventhandler.ASMEventHandler;
 import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.IEventListener;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -43,6 +44,24 @@ public final class EventBusInterfaceSelfTest {
 
         public void onEvent(Event event) {
             calls++;
+        }
+    }
+
+    private static final class HiddenFmlListener {
+        private int calls;
+
+        @SubscribeEvent
+        public void onEvent(Event event) {
+            calls++;
+        }
+    }
+
+    private static final class HiddenFmlThrowingListener {
+        private final IllegalStateException failure = new IllegalStateException("expected handler failure");
+
+        @SubscribeEvent
+        public void onEvent(Event event) {
+            throw failure;
         }
     }
 
@@ -106,12 +125,42 @@ public final class EventBusInterfaceSelfTest {
             throw new AssertionError("The wrapper did not invoke the public handler on a non-public listener class");
         }
 
+        // Forge's own ASM wrapper used to generate a direct call into this private nested class,
+        // which fails at runtime with IllegalAccessError when a world-unload event is posted.
+        HiddenFmlListener hiddenFmlListener = new HiddenFmlListener();
+        ASMEventHandler fmlHandler = new ASMEventHandler(hiddenFmlListener,
+                HiddenFmlListener.class.getMethod("onEvent", Event.class), null);
+        fmlHandler.invoke(new Event());
+        if (hiddenFmlListener.calls != 1) {
+            throw new AssertionError("FML ASMEventHandler did not invoke a public handler on a non-public listener class");
+        }
+
+        HiddenFmlThrowingListener throwingListener = new HiddenFmlThrowingListener();
+        ASMEventHandler throwingFmlHandler = new ASMEventHandler(throwingListener,
+                HiddenFmlThrowingListener.class.getMethod("onEvent", Event.class), null);
+        try {
+            throwingFmlHandler.invoke(new Event());
+            throw new AssertionError("FML ASMEventHandler swallowed an exception from a reflective handler");
+        } catch (IllegalStateException actual) {
+            if (actual != throwingListener.failure) {
+                throw new AssertionError("Reflective fallback changed the original handler exception", actual);
+            }
+        }
+
         HiddenEventListener hiddenEventListener = new HiddenEventListener();
         IEventListener hiddenEventWrapper = new PluginClassLoaderFactory().create(
                 HiddenEventListener.class.getMethod("onEvent", HiddenEvent.class), hiddenEventListener);
         hiddenEventWrapper.invoke(new HiddenEvent());
         if (hiddenEventListener.calls != 1) {
             throw new AssertionError("The wrapper did not invoke a handler whose event class is non-public");
+        }
+
+        HiddenEventListener hiddenFmlEventListener = new HiddenEventListener();
+        ASMEventHandler hiddenEventFmlHandler = new ASMEventHandler(hiddenFmlEventListener,
+                HiddenEventListener.class.getMethod("onEvent", HiddenEvent.class), null);
+        hiddenEventFmlHandler.invoke(new HiddenEvent());
+        if (hiddenFmlEventListener.calls != 1) {
+            throw new AssertionError("FML ASMEventHandler did not fall back for a non-public event class");
         }
 
         StaticListenerState.interfaceCalls = 0;
@@ -130,6 +179,6 @@ public final class EventBusInterfaceSelfTest {
             throw new AssertionError("The wrapper did not invoke the static class listener");
         }
 
-        System.out.println("EventBusInterfaceSelfTest: discovery, interface/static dispatch, and reflective fallback passed");
+        System.out.println("EventBusInterfaceSelfTest: discovery, FML hidden-listener/event fallback, exception propagation, interface/static dispatch, and reflective fallback passed");
     }
 }
