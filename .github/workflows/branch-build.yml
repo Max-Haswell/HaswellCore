@@ -17,12 +17,16 @@ on:
 permissions:
   contents: write
 
+# Version numbers are allocated from published tags, so release runs must not race across refs.
 concurrency:
-  group: branch-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: branch-build-versioned-release
+  cancel-in-progress: false
 
 jobs:
   build:
+    # workflow_dispatch is available on any ref; keep staging pre-releases and tag checkouts
+    # out of the stable-release workflow.
+    if: github.ref_type == 'branch' && github.ref != 'refs/heads/staging'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.v }}

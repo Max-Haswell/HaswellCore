@@ -3,6 +3,7 @@ import com.sk89q.worldguard.bukkit.event.DelegateEvent;
 import com.sk89q.worldguard.bukkit.event.block.BreakBlockEvent;
 import io.github.haswellcore.HaswellCoreConfigs;
 import io.github.haswellcore.HaswellCoreModContainer;
+import io.github.haswellcore.JulLogManager;
 import io.github.haswellcore.api.HaswellCoreModPlugin;
 import io.github.haswellcore.api.HaswellCoreProtection;
 import io.github.haswellcore.api.HaswellCorePluginTransform;
@@ -19,6 +20,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraftforge.cauldron.CauldronHooks;
+import net.minecraftforge.cauldron.CauldronUtils;
 import net.minecraftforge.cauldron.api.WeightedRandomFishable;
 import net.minecraftforge.cauldron.command.CauldronCommand;
 import net.minecraftforge.cauldron.command.SushchestvoCommand;
@@ -120,6 +122,9 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testPluginTransformRegistrationCanRaceClassLoading();
         testFishingDamageFractionIsStored();
         testTickCachesSeparateWorlds();
+        testBoundingBoxSizeDoesNotOverflow();
+        testWorldMigrationStagesMetadataBeforeMove();
+        testJulMessageFormatting();
         testPlayerInventoryArmorContentsReplacement();
         testManuallyAbandonedConversationCanceller();
         testConfigCommandPreservesSettingTypes();
@@ -132,7 +137,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 32 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 35 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -1593,6 +1598,87 @@ public final class HaswellCoreCodeRegressionSelfTest {
         }
     }
 
+    private static void testBoundingBoxSizeDoesNotOverflow() throws Exception {
+        Method volume = CauldronHooks.class.getDeclaredMethod("boundingBoxVolume",
+                int.class, int.class, int.class, int.class, int.class, int.class);
+        volume.setAccessible(true);
+        long ordinaryOverflow = ((Long) volume.invoke(null, 0, 1301, 0, 1301, 0, 1301)).longValue();
+        check("large bounding-box volumes do not wrap negative as 32-bit integers",
+                ordinaryOverflow == 2202073901L);
+
+        long extremeOverflow = ((Long) volume.invoke(null,
+                Integer.MIN_VALUE, Integer.MAX_VALUE,
+                Integer.MIN_VALUE, Integer.MAX_VALUE,
+                Integer.MIN_VALUE, Integer.MAX_VALUE)).longValue();
+        check("extreme bounding-box volumes saturate instead of overflowing 64-bit arithmetic",
+                extremeOverflow == Long.MAX_VALUE);
+    }
+
+    private static void testWorldMigrationStagesMetadataBeforeMove() throws Exception {
+        Method migrate = CauldronUtils.class.getDeclaredMethod("moveWorldWithLevelDat",
+                File.class, File.class, File.class);
+        migrate.setAccessible(true);
+        File temporaryRoot = Files.createTempDirectory("haswell-world-migration-").toFile();
+        try {
+            File oldContainer = new File(temporaryRoot, "legacy");
+            File newContainer = new File(temporaryRoot, "current");
+            File oldWorld = new File(oldContainer, "DIM-1");
+            File newWorld = new File(newContainer, "DIM-1");
+            File region = new File(oldWorld, "region/r.0.0.mca");
+            oldWorld.mkdirs();
+            newContainer.mkdirs();
+            new File(region.getParent()).mkdirs();
+
+            byte[] sourceMetadata = "overworld metadata".getBytes(StandardCharsets.UTF_8);
+            byte[] previousWorldMetadata = "old dimension metadata".getBytes(StandardCharsets.UTF_8);
+            byte[] regionData = new byte[] { 1, 3, 5, 7 };
+            Files.write(new File(oldContainer, "level.dat").toPath(), sourceMetadata);
+            Files.write(new File(oldWorld, "level.dat").toPath(), previousWorldMetadata);
+            Files.write(region.toPath(), regionData);
+
+            migrate.invoke(null, oldWorld, newWorld, new File(oldContainer, "level.dat"));
+            File[] migratedFiles = newWorld.listFiles();
+            boolean leftoverTransactionFile = false;
+            if (migratedFiles != null) {
+                for (File file : migratedFiles) {
+                    if (file.getName().startsWith(".haswellcore-level-dat-")) {
+                        leftoverTransactionFile = true;
+                    }
+                }
+            }
+            check("world migration installs level.dat before moving and preserves region data",
+                    !oldWorld.exists()
+                            && java.util.Arrays.equals(sourceMetadata,
+                                    Files.readAllBytes(new File(newWorld, "level.dat").toPath()))
+                            && java.util.Arrays.equals(regionData,
+                                    Files.readAllBytes(new File(newWorld, "region/r.0.0.mca").toPath())));
+            check("successful world migration cleans up its staged metadata and backup",
+                    !leftoverTransactionFile);
+
+            File missingContainer = new File(temporaryRoot, "legacy-missing-level");
+            File missingWorld = new File(missingContainer, "DIM-1");
+            File missingDestination = new File(new File(temporaryRoot, "current-missing-level"), "DIM-1");
+            File missingRegion = new File(missingWorld, "region/r.0.0.mca");
+            missingWorld.mkdirs();
+            new File(missingRegion.getParent()).mkdirs();
+            Files.write(missingRegion.toPath(), regionData);
+            Throwable missingMetadataFailure = null;
+            try {
+                migrate.invoke(null, missingWorld, missingDestination,
+                        new File(missingContainer, "level.dat"));
+            } catch (InvocationTargetException expectedFailure) {
+                missingMetadataFailure = expectedFailure.getCause();
+            }
+            check("missing migration metadata fails before moving or altering the old world",
+                    missingMetadataFailure instanceof IOException
+                            && missingWorld.isDirectory()
+                            && !missingDestination.exists()
+                            && java.util.Arrays.equals(regionData, Files.readAllBytes(missingRegion.toPath())));
+        } finally {
+            deleteRecursively(temporaryRoot);
+        }
+    }
+
     private static void testOreDefinitionsAreDefensiveCopies() throws Exception {
         InputStream input = OreDictionaryInterface.class.getResourceAsStream("OreDictionaryInterface.class");
         if (input == null) {
@@ -1633,6 +1719,95 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
         check("OreDictionary definitions use defensive Bukkit copies, not inventory mirrors",
                 usesBukkitCopy[0] && !usesCraftMirror[0]);
+    }
+
+    private static void testJulMessageFormatting() {
+        java.util.logging.LogRecord parameterized = new java.util.logging.LogRecord(
+                java.util.logging.Level.INFO, "Plugin {0} loaded in {1}ms");
+        parameterized.setParameters(new Object[] { "Example", 42 });
+        checkEquals("JUL MessageFormat parameters are substituted", "Plugin Example loaded in 42ms",
+                JulLogManager.formatJulMessage(parameterized));
+
+        java.util.logging.LogRecord bundleMessage = new java.util.logging.LogRecord(
+                java.util.logging.Level.INFO, "greeting");
+        bundleMessage.setResourceBundle(new java.util.ListResourceBundle() {
+            @Override
+            protected Object[][] getContents() {
+                return new Object[][] { { "greeting", "Hello {0}" } };
+            }
+        });
+        bundleMessage.setParameters(new Object[] { "world" });
+        checkEquals("JUL resource bundles are applied before parameter formatting", "Hello world",
+                JulLogManager.formatJulMessage(bundleMessage));
+
+        java.util.logging.LogRecord malformedPattern = new java.util.logging.LogRecord(
+                java.util.logging.Level.INFO, "Malformed {0");
+        malformedPattern.setParameters(new Object[] { "pattern" });
+        checkEquals("Malformed JUL patterns preserve their original text", "Malformed {0",
+                JulLogManager.formatJulMessage(malformedPattern));
+
+        CapturingJulLogger logger = new CapturingJulLogger();
+        String bundleName = JulMessageTestBundle.class.getName();
+        logger.logrb(java.util.logging.Level.INFO, "Regression", "testJulMessageFormatting",
+                bundleName, "greeting");
+        checkEquals("JUL logrb resolves its resource bundle", "Hello {0}",
+                JulLogManager.formatJulMessage(logger.lastRecord));
+
+        logger.logrb(java.util.logging.Level.INFO, "Regression", "testJulMessageFormatting",
+                bundleName, "greeting", new Object[] { "world" });
+        checkEquals("JUL logrb formats resource-bundle parameters", "Hello world",
+                JulLogManager.formatJulMessage(logger.lastRecord));
+
+        Throwable logged = new IllegalStateException("logrb throwable");
+        logger.logrb(java.util.logging.Level.INFO, "Regression", "testJulMessageFormatting",
+                bundleName, "farewell", logged);
+        check("JUL logrb preserves its throwable", logger.lastRecord != null
+                && logger.lastRecord.getThrown() == logged
+                && "Goodbye".equals(JulLogManager.formatJulMessage(logger.lastRecord)));
+
+        final int[] suppressedParameterConversions = new int[1];
+        Object countedParameter = new Object() {
+            @Override
+            public String toString() {
+                suppressedParameterConversions[0]++;
+                return "should not be formatted";
+            }
+        };
+        logger.loggable = false;
+        logger.log(java.util.logging.Level.INFO, "Suppressed {0}", countedParameter);
+        logger.log(java.util.logging.Level.INFO, "Suppressed {0}", new Object[] { countedParameter });
+        logger.loggable = true;
+        check("disabled JUL log calls do not format parameters eagerly",
+                suppressedParameterConversions[0] == 0);
+    }
+
+    private static final class CapturingJulLogger extends JulLogManager.JulToLog4jLogger {
+        private java.util.logging.LogRecord lastRecord;
+        private boolean loggable = true;
+
+        private CapturingJulLogger() {
+            super("io.github.haswellcore.regression.jul");
+        }
+
+        @Override
+        public boolean isLoggable(java.util.logging.Level level) {
+            return loggable;
+        }
+
+        @Override
+        public void log(java.util.logging.LogRecord record) {
+            this.lastRecord = record;
+        }
+    }
+
+    public static final class JulMessageTestBundle extends java.util.ListResourceBundle {
+        @Override
+        protected Object[][] getContents() {
+            return new Object[][] {
+                    { "greeting", "Hello {0}" },
+                    { "farewell", "Goodbye" }
+            };
+        }
     }
 
     private static void testPlayerInventoryArmorContentsReplacement() {

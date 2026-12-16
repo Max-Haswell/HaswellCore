@@ -14,6 +14,8 @@ public class HaswellCoremodHook {
         // Some launchers replace System.out between ServerLaunchWrapper.main and the coremod
         // phase. Reattach before HaswellCoreConfigs and LoaderFix emit their early diagnostics.
         HaswellCoreConsoleStream.install();
+        // Validate Java before loading HaswellCore config or discovering the remaining coremods.
+        Lwjgl3ifyGlue.checkJava();
         warnOnNonUtf8DefaultCharset();
         try {
             // Ensure our config is loaded way before everything that may need it

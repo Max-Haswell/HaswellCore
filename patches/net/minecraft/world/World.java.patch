@@ -1224,7 +1224,7 @@
  
          if (!canUpdate)
          {
-@@ -2048,9 +2678,30 @@
+@@ -2048,9 +2678,32 @@
              MinecraftForge.EVENT_BUS.post(event);
              canUpdate = event.canUpdate;
          }
@@ -1253,10 +1253,12 @@
          {
 +            p_72866_1_.tickTimer.startTiming();
 +            entitiesTicked++; // Cauldron
++            try
++            {
              p_72866_1_.lastTickPosX = p_72866_1_.posX;
              p_72866_1_.lastTickPosY = p_72866_1_.posY;
              p_72866_1_.lastTickPosZ = p_72866_1_.posZ;
-@@ -2065,20 +2708,28 @@
+@@ -2065,20 +2710,30 @@
              this.theProfiler.startSection("chunkCheck");
  
 -            if (Double.isNaN(p_72866_1_.posX) || Double.isInfinite(p_72866_1_.posX))
@@ -1272,6 +1274,7 @@
 +            {
 +                FMLLog.severe("Removed out of world entity %s", p_72866_1_);
 +                p_72866_1_.setDead();
++                this.theProfiler.endSection();
 +                return;
 +            }
 +
@@ -1289,21 +1292,26 @@
 +            {
 +                FMLLog.severe("Removed out of world entity %s", p_72866_1_);
 +                p_72866_1_.setDead();
++                this.theProfiler.endSection();
 +                return;
 +            }
 +            // HaswellCore (UltramineCore #081) end
              if (Double.isNaN((double)p_72866_1_.rotationPitch) || Double.isInfinite((double)p_72866_1_.rotationPitch))
              {
                  p_72866_1_.rotationPitch = p_72866_1_.prevRotationPitch;
-@@ -2134,6 +2785,7 @@
+@@ -2134,6 +2789,11 @@
                      p_72866_1_.riddenByEntity = null;
                  }
              }
-+            p_72866_1_.tickTimer.stopTiming(); // Spigot
++            }
++            finally
++            {
++                p_72866_1_.tickTimer.stopTiming(); // Spigot
++            }
          }
      }
  
-@@ -2517,6 +3169,16 @@
+@@ -2517,6 +3177,16 @@
              int l;
              TileEntity tileentity1;
  

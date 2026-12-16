@@ -3,7 +3,6 @@ package io.github.haswellcore;
 import org.apache.logging.log4j.message.Message;
 import org.apache.logging.log4j.message.MessageFactory;
 
-import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.logging.Handler;
@@ -15,6 +14,30 @@ import java.util.logging.Logger;
  * Backport and simplify log4j2-jul
  */
 public class JulLogManager extends LogManager {
+    private static final JulMessageFormatter JUL_MESSAGE_FORMATTER = new JulMessageFormatter();
+
+    private static final class JulMessageFormatter extends java.util.logging.SimpleFormatter {
+        private String formatRecordMessage(LogRecord record) {
+            return super.formatMessage(record);
+        }
+    }
+
+    /**
+     * Formats a JUL message with JUL's {@code MessageFormat} placeholders and resource bundle,
+     * before it is handed to Log4j2. Log4j2's {@code {}} parameter syntax is not compatible with
+     * JUL's {@code {0}} syntax; passing the raw parameters to a Log4j message factory silently
+     * loses the values for ordinary Bukkit/JUL log records.
+     */
+    public static String formatJulMessage(LogRecord record) {
+        if (record == null || record.getMessage() == null) {
+            return "";
+        }
+        try {
+            return JUL_MESSAGE_FORMATTER.formatRecordMessage(record);
+        } catch (RuntimeException malformedMessage) {
+            return record.getMessage();
+        }
+    }
 
     @Override
     public boolean addLogger(Logger logger) {
@@ -200,16 +223,7 @@ public class JulLogManager extends LogManager {
         StringBuilder line = new StringBuilder()
                 .append('[').append(new SimpleDateFormat("HH:mm:ss").format(new Date(record.getMillis()))).append("] ")
                 .append('[').append(levelName(record.getLevel())).append("] ");
-        String message = record.getMessage() == null ? "" : record.getMessage();
-        Object[] parameters = record.getParameters();
-        if (parameters != null && parameters.length > 0) {
-            try {
-                message = MessageFormat.format(message, parameters);
-            } catch (RuntimeException badPattern) {
-                // keep the raw pattern rather than lose the record
-            }
-        }
-        line.append(message);
+        line.append(formatJulMessage(record));
         if (record.getThrown() != null) {
             line.append(' ').append(record.getThrown());
         }
@@ -259,12 +273,12 @@ public class JulLogManager extends LogManager {
 
         @Override
         public void log(LogRecord record) {
+            if (!isLoggable(record.getLevel())) {
+                return;
+            }
             final org.apache.logging.log4j.Level level = convertLevel(record.getLevel());
-            final Object[] parameters = record.getParameters();
             final MessageFactory messageFactory = logger.getMessageFactory();
-            final Message message = parameters == null
-                    ? messageFactory.newMessage(record.getMessage())
-                    : messageFactory.newMessage(record.getMessage(), parameters);
+            final Message message = messageFactory.newMessage(formatJulMessage(record));
             final Throwable thrown = record.getThrown();
             logger.log(level, null, message, thrown);
         }
@@ -307,12 +321,22 @@ public class JulLogManager extends LogManager {
 
         @Override
         public void log(final Level level, final String msg, final Object param1) {
-            logger.log(convertLevel(level), msg, param1);
+            if (!isLoggable(level)) {
+                return;
+            }
+            final LogRecord record = new LogRecord(level, msg);
+            record.setParameters(new Object[] { param1 });
+            logger.log(convertLevel(level), formatJulMessage(record));
         }
 
         @Override
         public void log(final Level level, final String msg, final Object[] params) {
-            logger.log(convertLevel(level), msg, params);
+            if (!isLoggable(level)) {
+                return;
+            }
+            final LogRecord record = new LogRecord(level, msg);
+            record.setParameters(params);
+            logger.log(convertLevel(level), formatJulMessage(record));
         }
 
         @Override
@@ -362,7 +386,7 @@ public class JulLogManager extends LogManager {
                 final String sourceMethod,
                 final String bundleName,
                 final String msg) {
-            log(level, msg);
+            super.logrb(level, sourceClass, sourceMethod, bundleName, msg);
         }
 
         @Override
@@ -373,7 +397,7 @@ public class JulLogManager extends LogManager {
                 final String bundleName,
                 final String msg,
                 final Object param1) {
-            log(level, msg, param1);
+            super.logrb(level, sourceClass, sourceMethod, bundleName, msg, param1);
         }
 
         @Override
@@ -384,7 +408,7 @@ public class JulLogManager extends LogManager {
                 final String bundleName,
                 final String msg,
                 final Object[] params) {
-            log(level, msg, params);
+            super.logrb(level, sourceClass, sourceMethod, bundleName, msg, params);
         }
 
         @Override
@@ -395,7 +419,7 @@ public class JulLogManager extends LogManager {
                 final String bundleName,
                 final String msg,
                 final Throwable thrown) {
-            log(level, msg, thrown);
+            super.logrb(level, sourceClass, sourceMethod, bundleName, msg, thrown);
         }
 
         @Override
@@ -462,11 +486,8 @@ public class JulLogManager extends LogManager {
                     name = "Minecraft";
                 }
                 org.apache.logging.log4j.Logger target = org.apache.logging.log4j.LogManager.getLogger(name);
-                Object[] parameters = record.getParameters();
                 MessageFactory messageFactory = target.getMessageFactory();
-                Message message = parameters == null
-                        ? messageFactory.newMessage(record.getMessage())
-                        : messageFactory.newMessage(record.getMessage(), parameters);
+                Message message = messageFactory.newMessage(formatJulMessage(record));
                 target.log(convertLevel(record.getLevel()), null, message, record.getThrown());
             } catch (Throwable log4jUnavailable) {
                 // log4j2 cannot take the record (not loadable yet) - print it directly in the

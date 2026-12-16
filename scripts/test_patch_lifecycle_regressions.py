@@ -84,6 +84,36 @@ class PatchLifecycleRegressionTests(unittest.TestCase):
         self.assertIn("catch (Throwable throwable1)", hunk)
         self.assertLess(hunk.index("tickEntityTimer.stopTiming()"), hunk.index("catch (Throwable throwable1)"))
 
+    def test_out_of_world_entity_returns_balance_profiler_and_timing_scopes(self):
+        coordinate_hunk = source_hunk(WORLD_PATCH, "HaswellCore (UltramineCore #081) start")
+        self.assertEqual(2, coordinate_hunk.count("this.theProfiler.endSection();"))
+        self.assertRegex(
+            coordinate_hunk,
+            re.compile(
+                r"if \(Double\.isNaN\(p_72866_1_\.posX\).*?"
+                r"this\.theProfiler\.endSection\(\);\s*return;",
+                re.DOTALL,
+            ),
+        )
+        self.assertRegex(
+            coordinate_hunk,
+            re.compile(
+                r"if \(Double\.isNaN\(p_72866_1_\.posZ\).*?"
+                r"this\.theProfiler\.endSection\(\);\s*return;",
+                re.DOTALL,
+            ),
+        )
+        patch_source = patched_source(WORLD_PATCH)
+        self.assertRegex(
+            patch_source,
+            re.compile(
+                r"p_72866_1_\.tickTimer\.startTiming\(\);.*?"
+                r"try\s*\{.*?finally\s*\{\s*"
+                r"p_72866_1_\.tickTimer\.stopTiming\(\);",
+                re.DOTALL,
+            ),
+        )
+
     def test_entity_tick_metric_counts_only_actual_updates_once(self):
         patch_source = patched_source(WORLD_PATCH)
         hunk = source_hunk(WORLD_PATCH, "++TimingHistory.entityTicks;")

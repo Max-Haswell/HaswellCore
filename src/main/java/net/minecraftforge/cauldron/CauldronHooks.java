@@ -138,6 +138,20 @@ public class CauldronHooks {
         }
     }
 
+    private static long boundingBoxVolume(int x, int x1, int y, int y1, int z, int z1) {
+        long xSize = Math.abs((long) x1 - x);
+        long ySize = Math.abs((long) y1 - y);
+        long zSize = Math.abs((long) z1 - z);
+        if (xSize == 0L || ySize == 0L || zSize == 0L) {
+            return 0L;
+        }
+        if (xSize > Long.MAX_VALUE / ySize) {
+            return Long.MAX_VALUE;
+        }
+        long area = xSize * ySize;
+        return area > Long.MAX_VALUE / zSize ? Long.MAX_VALUE : area * zSize;
+    }
+
     public static boolean checkBoundingBoxSize(Entity entity, AxisAlignedBB aabb) {
         if (entity instanceof EntityLivingBase && (!(entity instanceof IBossDisplayData) || !(entity instanceof IEntityMultiPart))
                 && !(entity instanceof EntityPlayer)) {
@@ -150,7 +164,9 @@ public class CauldronHooks {
             int z = MathHelper.floor_double(aabb.minZ);
             int z1 = MathHelper.floor_double(aabb.maxZ + 1.0D);
 
-            int size = Math.abs(x1 - x) * Math.abs(y1 - y) * Math.abs(z1 - z);
+            // A misbehaved entity can span enough blocks for the old int product to wrap
+            // negative and bypass this limit; use widened differences and saturating multiply.
+            long size = boundingBoxVolume(x, x1, y, y1, z, z1);
             if (size > HaswellCoreConfigs.configs.cauldron_settings_largeBoundingBoxLogSize) {
                 logWarning("Entity being removed for bounding box restrictions");
                 logWarning("BB Size: {0} > {1} avg edge: {2}", size, logSize, aabb.getAverageEdgeLength());

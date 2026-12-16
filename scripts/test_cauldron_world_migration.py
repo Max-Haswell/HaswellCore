@@ -21,6 +21,22 @@ class CauldronWorldMigrationTests(unittest.TestCase):
         self.assertIn('"---- Migration of old " + worldType + " folder failed ----"', method)
         self.assertIn("if (result) {", method)
 
+    def test_level_metadata_is_staged_before_moving_the_legacy_world(self):
+        source = UTILS.read_text(encoding="utf-8")
+        start = source.index("static void moveWorldWithLevelDat(")
+        end = source.index("public static boolean migrateWorlds(", start)
+        helper = source[start:end]
+
+        self.assertIn("if (!sourceLevelDat.isFile())", helper)
+        self.assertIn("Files.copy(sourceLevelDat.toPath(), stagedMetadata", helper)
+        self.assertLess(
+            helper.index("Files.copy(sourceLevelDat.toPath(), stagedMetadata"),
+            helper.index("com.google.common.io.Files.move(oldWorld, newWorld);"),
+        )
+        self.assertIn("previousMetadata", helper)
+        self.assertIn("moveFailure.addSuppressed(restoreFailure);", helper)
+        self.assertIn('new File(oldWorld.getParentFile(), "level.dat")', source)
+
     def test_world_load_callers_abort_when_migration_fails(self):
         server_patch = SERVER_PATCH.read_text(encoding="utf-8")
         dimension_patch = DIMENSION_PATCH.read_text(encoding="utf-8")

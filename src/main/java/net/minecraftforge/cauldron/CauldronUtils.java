@@ -51,6 +51,110 @@ public class CauldronUtils {
         }
     }
 
+    private static void restoreWorldLevelDat(File worldLevelDat, java.nio.file.Path previousMetadata)
+            throws IOException {
+        if (previousMetadata != null) {
+            java.nio.file.Files.copy(previousMetadata, worldLevelDat.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } else {
+            java.nio.file.Files.deleteIfExists(worldLevelDat.toPath());
+        }
+    }
+
+    /**
+     * Copies the container metadata into the legacy world directory before moving it. Doing the
+     * metadata write after the move could strand the only world copy at the new path if that write
+     * failed, while the next launch would mistake the partial migration for a completed one.
+     */
+    static void moveWorldWithLevelDat(File oldWorld, File newWorld, File sourceLevelDat) throws IOException {
+        if (!oldWorld.isDirectory()) {
+            throw new IOException("Missing source world directory: " + oldWorld);
+        }
+        if (!sourceLevelDat.isFile()) {
+            throw new IOException("Missing source level.dat: " + sourceLevelDat);
+        }
+        if (newWorld.exists()) {
+            throw new IOException("Migration destination already exists: " + newWorld);
+        }
+
+        File worldLevelDat = new File(oldWorld, "level.dat");
+        if (worldLevelDat.exists() && !worldLevelDat.isFile()) {
+            throw new IOException("World level.dat destination is not a file: " + worldLevelDat);
+        }
+
+        java.nio.file.Path stagedMetadata = null;
+        java.nio.file.Path previousMetadata = null;
+        boolean preserveBackup = false;
+        try {
+            stagedMetadata = java.nio.file.Files.createTempFile(oldWorld.toPath(),
+                    ".haswellcore-level-dat-", ".tmp");
+            java.nio.file.Files.copy(sourceLevelDat.toPath(), stagedMetadata,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+            if (worldLevelDat.isFile()) {
+                previousMetadata = java.nio.file.Files.createTempFile(oldWorld.toPath(),
+                        ".haswellcore-level-dat-backup-", ".tmp");
+                java.nio.file.Files.copy(worldLevelDat.toPath(), previousMetadata,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            try {
+                java.nio.file.Files.move(stagedMetadata, worldLevelDat.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                stagedMetadata = null;
+            } catch (IOException installFailure) {
+                try {
+                    restoreWorldLevelDat(worldLevelDat, previousMetadata);
+                } catch (IOException restoreFailure) {
+                    installFailure.addSuppressed(restoreFailure);
+                    preserveBackup = previousMetadata != null;
+                }
+                throw installFailure;
+            }
+
+            try {
+                com.google.common.io.Files.move(oldWorld, newWorld);
+            } catch (IOException moveFailure) {
+                // If a move implementation threw after renaming, return the world directory to
+                // its source path before restoring its previous level.dat.
+                if (!oldWorld.exists() && newWorld.isDirectory()) {
+                    try {
+                        com.google.common.io.Files.move(newWorld, oldWorld);
+                    } catch (IOException directoryRestoreFailure) {
+                        moveFailure.addSuppressed(directoryRestoreFailure);
+                        preserveBackup = previousMetadata != null;
+                        throw moveFailure;
+                    }
+                }
+                // A failed move must not leave the source's level.dat replaced by the copy that
+                // was staged for migration. Keep the backup if restoration itself fails.
+                try {
+                    restoreWorldLevelDat(worldLevelDat, previousMetadata);
+                } catch (IOException restoreFailure) {
+                    moveFailure.addSuppressed(restoreFailure);
+                    preserveBackup = previousMetadata != null;
+                }
+                throw moveFailure;
+            }
+        } finally {
+            if (stagedMetadata != null) {
+                try {
+                    java.nio.file.Files.deleteIfExists(stagedMetadata);
+                } catch (IOException ignored) {
+                    // A leftover staging file is harmless; do not hide the migration failure.
+                }
+            }
+            if (previousMetadata != null && !preserveBackup) {
+                File backupRoot = oldWorld.isDirectory() ? oldWorld : newWorld;
+                try {
+                    java.nio.file.Files.deleteIfExists(backupRoot.toPath().resolve(previousMetadata.getFileName()));
+                } catch (IOException ignored) {
+                    // The world and its new level.dat are already in place; a backup can be cleaned up later.
+                }
+            }
+        }
+    }
+
     public static boolean migrateWorlds(String worldType, String oldWorldContainer, String newWorldContainer, String worldName) {
         boolean result = true;
         File newWorld = new File(new File(newWorldContainer), worldName);
@@ -67,22 +171,14 @@ public class CauldronUtils {
                 MinecraftServer.getServer().logInfo("---- Migration of old " + worldType + " folder failed ----");
                 result = false;
             } else if (newWorld.getParentFile().mkdirs() || newWorld.getParentFile().exists()) {
-                // Migrate world data before telling the caller that the new save path is usable.
+                // Stage level.dat in the source directory so a failed copy cannot strand the world at the destination.
                 try {
-                    com.google.common.io.Files.move(oldWorld, newWorld);
+                    moveWorldWithLevelDat(oldWorld, newWorld,
+                            new File(oldWorld.getParentFile(), "level.dat"));
                 } catch (IOException exception) {
-                    MinecraftServer.getServer().logSevere("Unable to move world data.");
+                    MinecraftServer.getServer().logSevere("Unable to move world data and level.dat safely.");
                     exception.printStackTrace();
                     result = false;
-                }
-                if (result) {
-                    try {
-                        com.google.common.io.Files.copy(new File(oldWorld.getParent(), "level.dat"), new File(newWorld, "level.dat"));
-                    } catch (IOException exception) {
-                        MinecraftServer.getServer().logSevere("Unable to migrate world level.dat.");
-                        exception.printStackTrace();
-                        result = false;
-                    }
                 }
 
                 if (result) {

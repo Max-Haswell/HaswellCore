@@ -65,16 +65,17 @@ public class Lwjgl3ifyGlue {
     };
 
     public static void checkJava() {
-        final String specVer = System.getProperty("java.specification.version");
+        final String specVer = System.getProperty("java.specification.version", "");
+        final boolean java8 = "1.8".equals(specVer) || "8".equals(specVer);
 
-        // Is there any jvm where the specs is 8 instead of 1.8?
         // haswellcore.weAreJava9 is the current name; haswell.weAreJava9 is the pre-rename
         // key that old java9args.txt files in the wild still carry.
-        if (!Boolean.getBoolean("haswellcore.weAreJava9") && !Boolean.getBoolean("haswell.weAreJava9") && !(specVer.equals("1.8"))) {
+        if (!Boolean.getBoolean("haswellcore.weAreJava9")
+                && !Boolean.getBoolean("haswell.weAreJava9") && !java8) {
             System.out.println("[HaswellCore] Looks like you are missing the special java9+, the server may not launch without them.");
         }
 
-        if (specVer.equals("1.8")) {
+        if (java8) {
             System.out.println("[HaswellCore] HaswellCore now supports Java 8-21 by embedding a modified version of lwjgl3ify (https://github.com/GTNewHorizons/lwjgl3ify/).");
         } else {
             System.out.println("[HaswellCore] HaswellCore is running modified version of lwjgl3ify (https://github.com/GTNewHorizons/lwjgl3ify/).");
@@ -82,7 +83,7 @@ public class Lwjgl3ifyGlue {
         System.out.println("[HaswellCore] Do not report issues to upstream. All issues with newer Java version must be reported to HaswellCore's issue tracker instead.");
 
         if (!Boolean.getBoolean("lwjgl3ify.skipjavacheck")) {
-            if (specVer.equals("17")) {
+            if ("17".equals(specVer)) {
                 try {
                     final Class<?> cRuntime = Class.forName("java.lang.Runtime");
                     final Class<?> cRuntimeVersion = Class.forName("java.lang.Runtime$Version");
