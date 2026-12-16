@@ -123,11 +123,13 @@ dependencies {
     "libraries"("org.openjdk.nashorn:nashorn-core:15.4")
     "libraries"("it.unimi.dsi:fastutil:8.5.18")
 
-    // Forge 1.7.10 declares these Scala artifacts server-required in jsons/1.7.10-rel.json.
-    // They are part of the runtime contract even though HaswellCore itself has no Scala source:
-    // FML reflects over third-party mod methods, whose Scala-generated signatures use scala.*.
-    // Keep the runtime pinned to Forge's Scala 2.11.1 line (the missing Seq in crash reports is
+    // Forge 1.7.10 declares these server-required runtime libraries in jsons/1.7.10-rel.json.
+    // Third-party mods can load them during preInit even though HaswellCore has no direct source
+    // references; include Forge's Typesafe Config and Akka artifacts (OpenComputers needs Config).
+    // Keep the Scala runtime pinned to Forge's 2.11.1 line (the missing Seq in crash reports is
     // supplied by scala-library).
+    "libraries"("com.typesafe.akka:akka-actor_2.11:2.3.3")
+    "libraries"("com.typesafe:config:1.2.1")
     "libraries"("org.scala-lang:scala-actors-migration_2.11:1.1.0")
     "libraries"("org.scala-lang:scala-compiler:2.11.1")
     "libraries"("org.scala-lang.plugins:scala-continuations-library_2.11:1.0.2")
