@@ -82,6 +82,23 @@ jobs:
           echo "::error::setupHaswellCore failed; last lines of the Gradle output: $(tail -60 setup.log | tr '\n' '|' | cut -c1-6000)"
           exit 1
         }
+        world_source="eclipse/cauldron/src/main/java/net/minecraft/world/World.java"
+        world_server_source="eclipse/cauldron/src/main/java/net/minecraft/world/WorldServer.java"
+        if [ -f "$world_source" ]; then
+          world_context=$(
+            {
+              printf '%s\n' 'World.java declarations:'
+              grep -nE '^[[:space:]]*(public|private|protected).*(getSpigotConfig|activity|initLimiter|isProfilingWorld|lightingExecutor|isActiveChunk|addEntity|checkSleepStatus|itemStackSpawnQueue)' "$world_source" || true
+              printf '%s\n' 'World.java final 25 lines:'
+              tail -25 "$world_source"
+              printf '%s\n' 'WorldServer.java lines 565-580:'
+              sed -n '565,580p' "$world_server_source" 2>/dev/null || true
+            } | tr '\n' '|' | cut -c1-3000
+          )
+          echo "::notice title=World patch context::$world_context"
+        else
+          echo "::warning::post-setup source file not found: $world_source"
+        fi
 
     - name: Build HaswellCore distribution packages
       run: |
@@ -103,21 +120,6 @@ jobs:
           # Surface each compiler diagnostic with its following symbol/location lines as
           # check-run annotations so failed javac builds remain debuggable via the API.
           python3 scripts/report_javac_diagnostics.py packages.log
-          world_file="eclipse/cauldron/src/main/java/net/minecraft/world/World.java"
-          world_server_file="eclipse/cauldron/src/main/java/net/minecraft/world/WorldServer.java"
-          if [ -f "$world_file" ]; then
-            source_context=$(
-              {
-                printf '%s\n' 'World.java declarations:'
-                grep -nE '^[[:space:]]*(public|private|protected).*(getSpigotConfig|activity|initLimiter|isProfilingWorld|lightingExecutor|isActiveChunk|addEntity|checkSleepStatus)' "$world_file" || true
-                printf '%s\n' 'World.java final 30 lines:'
-                tail -30 "$world_file"
-                printf '%s\n' 'WorldServer.java around line 573:'
-                sed -n '565,580p' "$world_server_file" 2>/dev/null || true
-              } | tr '\n' '|' | cut -c1-3000
-            )
-            echo "::error title=Generated source context::$source_context"
-          fi
           exit 1
         }
         # Gradle output is redirected above to keep the normal build log readable. Surface
