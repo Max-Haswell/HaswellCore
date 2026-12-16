@@ -49,32 +49,68 @@ public final class CustomTimingsHandler {
     private static Boolean sunReflectAvailable;
     private static Method getCallerClass;
 
+    /** Initializes the removed JDK-internal caller lookup only on Java 8 and earlier. */
+    private static synchronized boolean initializeCallerClassLookup() {
+        if (sunReflectAvailable != null) {
+            return sunReflectAvailable.booleanValue();
+        }
+
+        int major = parseJavaMajorVersion(System.getProperty(
+                "java.specification.version", System.getProperty("java.version", "")));
+        if (major < 0 || major > 8) {
+            sunReflectAvailable = Boolean.FALSE;
+            return false;
+        }
+
+        try {
+            Class<?> reflection = Class.forName("sun.reflect.Reflection");
+            getCallerClass = reflection.getMethod("getCallerClass", int.class);
+            sunReflectAvailable = Boolean.TRUE;
+        } catch (ClassNotFoundException | NoSuchMethodException | SecurityException | LinkageError unavailable) {
+            getCallerClass = null;
+            sunReflectAvailable = Boolean.FALSE;
+        }
+        return sunReflectAvailable.booleanValue();
+    }
+
+    /** Parses both legacy 1.x and modern feature-version strings, including early-access suffixes. */
+    static int parseJavaMajorVersion(String version) {
+        if (version == null || version.trim().isEmpty()) {
+            return -1;
+        }
+        String normalized = version.trim();
+        if (normalized.startsWith("1.")) {
+            normalized = normalized.substring(2);
+        }
+        int end = 0;
+        while (end < normalized.length() && Character.isDigit(normalized.charAt(end))) {
+            end++;
+        }
+        if (end == 0) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(normalized.substring(0, end));
+        } catch (NumberFormatException notNumeric) {
+            return -1;
+        }
+    }
+
+    private static Class<?> callingClass() {
+        if (!initializeCallerClassLookup() || getCallerClass == null) {
+            return null;
+        }
+        try {
+            // The helper adds one frame versus the original constructor call site, so increase
+            // the requested depth to keep resolving the plugin that instantiated this handler.
+            return (Class<?>) getCallerClass.invoke(null, 3);
+        } catch (IllegalAccessException | InvocationTargetException | RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
     public CustomTimingsHandler(@NotNull String name) {
-        if (sunReflectAvailable == null) {
-            String javaVer = System.getProperty("java.version");
-            String[] elements = javaVer.split("\\.");
-
-            int major = Integer.parseInt(elements.length >= 2 ? elements[1] : javaVer);
-            if (major <= 8) {
-                sunReflectAvailable = true;
-
-                try {
-                    Class<?> reflection = Class.forName("sun.reflect.Reflection");
-                    getCallerClass = reflection.getMethod("getCallerClass", int.class);
-                } catch (ClassNotFoundException | NoSuchMethodException ignored) {
-                }
-            } else {
-                sunReflectAvailable = false;
-            }
-        }
-
-        Class calling = null;
-        if (sunReflectAvailable) {
-            try {
-                calling = (Class) getCallerClass.invoke(null, 2);
-            } catch (IllegalAccessException | InvocationTargetException ignored) {
-            }
-        }
+        Class<?> calling = callingClass();
 
         Timing timing;
 
@@ -102,31 +138,7 @@ public final class CustomTimingsHandler {
 
     //#perguiça
     public CustomTimingsHandler(@NotNull String name, CustomTimingsHandler parent) {
-        if (sunReflectAvailable == null) {
-            String javaVer = System.getProperty("java.version");
-            String[] elements = javaVer.split("\\.");
-
-            int major = Integer.parseInt(elements.length >= 2 ? elements[1] : javaVer);
-            if (major <= 8) {
-                sunReflectAvailable = true;
-
-                try {
-                    Class<?> reflection = Class.forName("sun.reflect.Reflection");
-                    getCallerClass = reflection.getMethod("getCallerClass", int.class);
-                } catch (ClassNotFoundException | NoSuchMethodException ignored) {
-                }
-            } else {
-                sunReflectAvailable = false;
-            }
-        }
-
-        Class calling = null;
-        if (sunReflectAvailable) {
-            try {
-                calling = (Class) getCallerClass.invoke(null, 2);
-            } catch (IllegalAccessException | InvocationTargetException ignored) {
-            }
-        }
+        Class<?> calling = callingClass();
 
         Timing timing;
 

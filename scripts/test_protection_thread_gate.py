@@ -33,6 +33,21 @@ class ProtectionThreadGateTests(unittest.TestCase):
                 for call in calls:
                     self.assertGreater(body.index(call), gate, f"{method_name} converts before its thread gate")
 
+    def test_public_queries_fail_open_when_conversion_or_setup_throws(self):
+        for method_name in ("canBreak", "canPlace", "canInteract", "canDamage"):
+            with self.subTest(method=method_name):
+                body = self.method_source(method_name)
+                self.assertIn("catch (Throwable failure)", body)
+                self.assertIn('failOpen("' + method_name + " query setup\"", body)
+
+    def test_failure_logging_does_not_break_the_fail_open_contract(self):
+        start = self.source.index("private static boolean failOpen(")
+        body_start = self.source.index("{", start)
+        body_end = self.source.index("\n    }", body_start) + len("\n    }")
+        body = self.source[body_start:body_end]
+        self.assertIn("catch (Throwable ignored)", body)
+        self.assertIn("return true;", body)
+
 
 if __name__ == "__main__":
     unittest.main()

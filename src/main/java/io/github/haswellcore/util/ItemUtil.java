@@ -23,10 +23,16 @@ public class ItemUtil {
     }
 
     public static ItemStack setItemStackNBTFromString(ItemStack itemStack, String nbt) {
+        if (itemStack == null) {
+            return null;
+        }
         if (!(itemStack instanceof CraftItemStack)) { //Dummy Items do not have handle field
             itemStack = CraftItemStack.asCraftMirror(CraftItemStack.asNMSCopy(itemStack));
         }
         CraftItemStack craftItemStack = (CraftItemStack) itemStack;
+        if (craftItemStack.getHandle() == null) {
+            return null;
+        }
         try {
             NBTTagCompound nbtTagCompound = HaswellCore_JsonToNBT.getTagFromJson(nbt); //equivalent  MojangsonParser.parse()
             craftItemStack.getHandle().setTagCompound(nbtTagCompound);

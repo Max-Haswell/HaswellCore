@@ -412,6 +412,44 @@ public final class LegacyServerConfigMigrationSelfTest {
         } finally {
             persistedFile.delete();
         }
+
+        YamlConfiguration conflicting = new YamlConfiguration();
+        conflicting.set("worlds.foo.generator", "LegacyGenerator");
+        Map<String, Object> conflictingModern = new LinkedHashMap<String, Object>();
+        Map<String, Object> conflictingWorlds = new LinkedHashMap<String, Object>();
+        Map<String, Object> baseWorld = new LinkedHashMap<String, Object>();
+        baseWorld.put("generator", "BaseWorldGenerator");
+        Map<String, Object> dottedWorld = new LinkedHashMap<String, Object>();
+        dottedWorld.put("generator", "DottedWorldGenerator");
+        conflictingWorlds.put("foo", baseWorld);
+        conflictingWorlds.put("foo.generator", dottedWorld);
+        conflictingModern.put("worlds", conflictingWorlds);
+        LegacyServerConfigMigrator.applyBukkitOverrides(conflicting, conflictingModern);
+        checkEquals("overlapping dotted world names do not overwrite the existing generator",
+            "LegacyGenerator", conflicting.get("worlds.foo.generator"));
+        check("overlapping dotted world names do not create a partial nested generator path",
+            conflicting.get("worlds.foo.generator.generator") == null);
+
+        YamlConfiguration structuralConflict = new YamlConfiguration();
+        structuralConflict.set("worlds.foo", "LegacyScalar");
+        Map<String, Object> structuralModern = new LinkedHashMap<String, Object>();
+        Map<String, Object> structuralWorlds = new LinkedHashMap<String, Object>();
+        Map<String, Object> nestedWorld = new LinkedHashMap<String, Object>();
+        nestedWorld.put("generator", "ModernGenerator");
+        structuralWorlds.put("foo.bar", nestedWorld);
+        structuralModern.put("worlds", structuralWorlds);
+        LegacyServerConfigMigrator.applyBukkitOverrides(structuralConflict, structuralModern);
+        checkEquals("dotted world override preserves a scalar that blocks Bukkit's nested path",
+            "LegacyScalar", structuralConflict.get("worlds.foo"));
+
+        YamlConfiguration emptySegment = new YamlConfiguration();
+        Map<String, Object> emptySegmentModern = new LinkedHashMap<String, Object>();
+        Map<String, Object> emptySegmentWorlds = new LinkedHashMap<String, Object>();
+        emptySegmentWorlds.put("foo..bar", nestedWorld);
+        emptySegmentModern.put("worlds", emptySegmentWorlds);
+        LegacyServerConfigMigrator.applyBukkitOverrides(emptySegment, emptySegmentModern);
+        check("world names with empty Bukkit path segments are skipped without throwing",
+            emptySegment.getValues(false).isEmpty());
     }
 
     private static void testDefaultYamlConfigUnderscoreRoundTrip() throws Exception {

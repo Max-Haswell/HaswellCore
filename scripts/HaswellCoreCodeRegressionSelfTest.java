@@ -13,6 +13,7 @@ import io.github.haswellcore.util.ChunkKeySet;
 import io.github.haswellcore.util.HaswellCoreFiles;
 import io.github.haswellcore.util.HashedArrayList;
 import io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream;
+import io.github.haswellcore.util.ItemUtil;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.server.MinecraftServer;
@@ -97,6 +98,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testSnapshotPreservesNullElements();
         testHashedArrayListNestedSubLists();
         testNbtArrayMarkers();
+        testItemUtilHandlesEmptyStacks();
         testLocaleNeutralCaseHandling();
         testWindowsRestartCommandPreservesPathArguments();
         testArrayCommonSuperTypes();
@@ -130,7 +132,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 31 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 32 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -275,6 +277,13 @@ public final class HaswellCoreCodeRegressionSelfTest {
         }
         check("unsupported long-array marker is rejected instead of misread as an int array",
                 rejectedLongArray);
+    }
+
+    private static void testItemUtilHandlesEmptyStacks() {
+        ItemStack dummy = org.bukkit.craftbukkit.v1_7_R4.inventory.CraftItemStack.asCraftMirror(null);
+        check("ItemUtil returns null rather than dereferencing an empty CraftItemStack handle",
+                ItemUtil.setItemStackNBTFromString(dummy, "{}") == null);
+        check("ItemUtil returns null for a null item stack", ItemUtil.setItemStackNBTFromString(null, "{}") == null);
     }
 
     private static void testNumberConversionsCheckFinite() {
@@ -785,6 +794,61 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 parse.invoke(null, "25-ea+12"));
         checkEquals("Java 21 version with build metadata reports feature 21", Integer.valueOf(21),
                 parse.invoke(null, "21.0.2+13"));
+
+        Method timingsParse = org.spigotmc.CustomTimingsHandler.class
+                .getDeclaredMethod("parseJavaMajorVersion", String.class);
+        timingsParse.setAccessible(true);
+        checkEquals("CustomTimingsHandler parses Java 8 without mistaking the minor component", Integer.valueOf(8),
+                timingsParse.invoke(null, "1.8.0_402"));
+        checkEquals("CustomTimingsHandler parses modern Java 17 as feature 17", Integer.valueOf(17),
+                timingsParse.invoke(null, "17.0.10"));
+        checkEquals("CustomTimingsHandler parses Java early-access versions", Integer.valueOf(25),
+                timingsParse.invoke(null, "25-ea+12"));
+        checkEquals("CustomTimingsHandler disables caller lookup for unrecognized versions", Integer.valueOf(-1),
+                timingsParse.invoke(null, "unknown"));
+
+        Field callerLookupAvailable = org.spigotmc.CustomTimingsHandler.class
+                .getDeclaredField("sunReflectAvailable");
+        Field callerLookupMethod = org.spigotmc.CustomTimingsHandler.class
+                .getDeclaredField("getCallerClass");
+        callerLookupAvailable.setAccessible(true);
+        callerLookupMethod.setAccessible(true);
+        Object previousLookupAvailability = callerLookupAvailable.get(null);
+        Object previousLookupMethod = callerLookupMethod.get(null);
+        String previousSpecificationVersion = System.getProperty("java.specification.version");
+        String previousJavaVersion = System.getProperty("java.version");
+        boolean modernVersionAccepted = false;
+        try {
+            // CI targets Java 8, so simulate the runtime properties that exposed the
+            // original Java 17 failure while keeping this test executable on that JDK.
+            System.setProperty("java.specification.version", "17");
+            System.setProperty("java.version", "17.0.10");
+            callerLookupAvailable.set(null, null);
+            callerLookupMethod.set(null, null);
+
+            org.spigotmc.CustomTimingsHandler parent =
+                    new org.spigotmc.CustomTimingsHandler("modern-JVM-caller-lookup-parent");
+            new org.spigotmc.CustomTimingsHandler("modern-JVM-caller-lookup-child", parent);
+            modernVersionAccepted = Boolean.FALSE.equals(callerLookupAvailable.get(null))
+                    && callerLookupMethod.get(null) == null;
+        } catch (Throwable failure) {
+            failure.printStackTrace(System.err);
+        } finally {
+            if (previousSpecificationVersion == null) {
+                System.clearProperty("java.specification.version");
+            } else {
+                System.setProperty("java.specification.version", previousSpecificationVersion);
+            }
+            if (previousJavaVersion == null) {
+                System.clearProperty("java.version");
+            } else {
+                System.setProperty("java.version", previousJavaVersion);
+            }
+            callerLookupAvailable.set(null, previousLookupAvailability);
+            callerLookupMethod.set(null, previousLookupMethod);
+        }
+        check("CustomTimingsHandler constructors skip removed caller lookup on a simulated modern JDK",
+                modernVersionAccepted);
     }
 
     private static void testChunkKeySetPreservesVanillaSetContract() throws Exception {

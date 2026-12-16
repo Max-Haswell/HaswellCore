@@ -8,9 +8,11 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Copies settings with active runtime consumers from the old server YAML files into the matching
@@ -300,16 +302,106 @@ public final class LegacyServerConfigMigrator {
                                                     Map<String, Object> modern, String sectionName,
                                                     String[] allowedPaths) {
         Map<String, Object> worlds = asMap(modern.get(sectionName));
+        Map<String, Object> overrides = new LinkedHashMap<String, Object>();
+        Set<String> duplicatePaths = new HashSet<String>();
         for (Map.Entry<String, Object> worldEntry : worlds.entrySet()) {
             Map<String, Object> settings = asMap(worldEntry.getValue());
             for (String path : allowedPaths) {
                 Object value = getPath(settings, path);
-                if (hasPath(settings, path) && value != null) {
-                    applyBukkitOverride(configuration, snapshot,
-                        sectionName + "." + worldEntry.getKey() + "." + path, value);
+                if (!hasPath(settings, path) || value == null) {
+                    continue;
+                }
+                String bukkitPath = sectionName + "." + worldEntry.getKey() + "." + path;
+                if (hasEmptyPathSegment(bukkitPath)) {
+                    warnSkippedBukkitOverride(bukkitPath,
+                        "the world name creates an empty segment in Bukkit's dotted path");
+                    continue;
+                }
+                if (overrides.containsKey(bukkitPath)) {
+                    duplicatePaths.add(bukkitPath);
+                }
+                overrides.put(bukkitPath, value);
+            }
+        }
+
+        // A dynamic world name can extend another world's setting path. Bukkit's path API then
+        // treats one scalar as a section (or vice versa), and applying both values silently erases
+        // whichever one was written first. Neither override is representable in that case, so
+        // leave the legacy configuration untouched rather than lose a world's value.
+        Set<String> conflictingPaths = new HashSet<String>(duplicatePaths);
+        for (String path : overrides.keySet()) {
+            String[] segments = path.split("\\.", -1);
+            StringBuilder prefix = new StringBuilder();
+            for (int i = 0; i < segments.length - 1; i++) {
+                if (i > 0) {
+                    prefix.append('.');
+                }
+                prefix.append(segments[i]);
+                String prefixPath = prefix.toString();
+                if (overrides.containsKey(prefixPath)) {
+                    conflictingPaths.add(path);
+                    conflictingPaths.add(prefixPath);
                 }
             }
         }
+
+        for (Map.Entry<String, Object> override : overrides.entrySet()) {
+            String path = override.getKey();
+            if (conflictingPaths.contains(path)) {
+                warnSkippedBukkitOverride(path,
+                    "it overlaps another dynamic world setting after Bukkit splits dotted paths");
+                continue;
+            }
+            if (hasConfigurationPathTypeConflict(configuration, path)) {
+                warnSkippedBukkitOverride(path,
+                    "applying it would replace an existing value or section with a different path type");
+                continue;
+            }
+            applyBukkitOverride(configuration, snapshot, path, override.getValue());
+        }
+    }
+
+    private static boolean hasEmptyPathSegment(String path) {
+        return path.isEmpty() || path.charAt(0) == '.' || path.charAt(path.length() - 1) == '.'
+            || path.contains("..");
+    }
+
+    /**
+     * Checks the underlying section tree rather than resolving the full dotted path, so a scalar
+     * that would be replaced by {@link ConfigurationSection#set(String, Object)} is detected
+     * before it can destroy an existing Bukkit value.
+     */
+    private static boolean hasConfigurationPathTypeConflict(YamlConfiguration configuration, String path) {
+        boolean copyDefaults = configuration.options().copyDefaults();
+        configuration.options().copyDefaults(false);
+        try {
+            ConfigurationSection section = configuration;
+            String[] segments = path.split("\\.", -1);
+            for (int i = 0; i < segments.length; i++) {
+                Map<String, Object> children = section.getValues(false);
+                if (!children.containsKey(segments[i])) {
+                    return false;
+                }
+                Object child = children.get(segments[i]);
+                if (i == segments.length - 1) {
+                    return child instanceof ConfigurationSection;
+                }
+                if (child == null) {
+                    return false;
+                }
+                if (!(child instanceof ConfigurationSection)) {
+                    return true;
+                }
+                section = (ConfigurationSection) child;
+            }
+            return false;
+        } finally {
+            configuration.options().copyDefaults(copyDefaults);
+        }
+    }
+
+    private static void warnSkippedBukkitOverride(String path, String reason) {
+        System.out.println("[HaswellCore] Skipping migrated Bukkit override '" + path + "': " + reason + ".");
     }
 
     /** Reads a Cauldron setting, preserving dynamic plugin and world-generator names containing dots. */

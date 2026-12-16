@@ -91,23 +91,27 @@ public final class HaswellCoreProtection {
      */
     public static boolean canBreak(net.minecraft.entity.player.EntityPlayer player,
                                    net.minecraft.world.World world, int x, int y, int z) {
-        if (!enabled()) {
-            return true; // HC-10 API is off by default (haswell.protection.enabled)
+        try {
+            if (!enabled()) {
+                return true; // HC-10 API is off by default (haswell.protection.enabled)
+            }
+            if (!onPrimaryThread()) {
+                return true;
+            }
+            final Player cause = bukkitPlayer(player);
+            final Block block = block(world, x, y, z);
+            if (block == null) {
+                return true; // client-side world: no Bukkit handle to query
+            }
+            return guarded(blockKey(player, world, x, y, z, OP_BREAK), new WgCall() {
+                @Override
+                public boolean call() throws Exception {
+                    return query(newBreakEvent(cause, block), mBreakList);
+                }
+            });
+        } catch (Throwable failure) {
+            return failOpen("canBreak query setup", failure);
         }
-        if (!onPrimaryThread()) {
-            return true;
-        }
-        final Player cause = bukkitPlayer(player);
-        final Block block = block(world, x, y, z);
-        if (block == null) {
-            return true; // client-side world: no Bukkit handle to query
-        }
-        return guarded(blockKey(player, world, x, y, z, OP_BREAK), new WgCall() {
-                    @Override
-                    public boolean call() throws Exception {
-                        return query(newBreakEvent(cause, block), mBreakList);
-                    }
-                });
     }
 
     /**
@@ -126,24 +130,28 @@ public final class HaswellCoreProtection {
      */
     public static boolean canPlace(net.minecraft.entity.player.EntityPlayer player,
                                    net.minecraft.world.World world, int x, int y, int z) {
-        if (!enabled()) {
-            return true; // HC-10 API is off by default (haswell.protection.enabled)
+        try {
+            if (!enabled()) {
+                return true; // HC-10 API is off by default (haswell.protection.enabled)
+            }
+            if (!onPrimaryThread()) {
+                return true;
+            }
+            final Player cause = bukkitPlayer(player);
+            final Location location = location(world, x, y, z);
+            if (location == null) {
+                return true;
+            }
+            final Material material = heldMaterial(player);
+            return guarded(blockKey(player, world, x, y, z, OP_PLACE), new WgCall() {
+                @Override
+                public boolean call() throws Exception {
+                    return query(newPlaceEvent(cause, location, material), mPlaceList);
+                }
+            });
+        } catch (Throwable failure) {
+            return failOpen("canPlace query setup", failure);
         }
-        if (!onPrimaryThread()) {
-            return true;
-        }
-        final Player cause = bukkitPlayer(player);
-        final Location location = location(world, x, y, z);
-        if (location == null) {
-            return true;
-        }
-        final Material material = heldMaterial(player);
-        return guarded(blockKey(player, world, x, y, z, OP_PLACE), new WgCall() {
-                    @Override
-                    public boolean call() throws Exception {
-                        return query(newPlaceEvent(cause, location, material), mPlaceList);
-                    }
-                });
     }
 
     /**
@@ -160,23 +168,27 @@ public final class HaswellCoreProtection {
      */
     public static boolean canInteract(net.minecraft.entity.player.EntityPlayer player,
                                       net.minecraft.world.World world, int x, int y, int z) {
-        if (!enabled()) {
-            return true; // HC-10 API is off by default (haswell.protection.enabled)
+        try {
+            if (!enabled()) {
+                return true; // HC-10 API is off by default (haswell.protection.enabled)
+            }
+            if (!onPrimaryThread()) {
+                return true;
+            }
+            final Player cause = bukkitPlayer(player);
+            final Block block = block(world, x, y, z);
+            if (block == null) {
+                return true;
+            }
+            return guarded(blockKey(player, world, x, y, z, OP_INTERACT), new WgCall() {
+                @Override
+                public boolean call() throws Exception {
+                    return query(newUseBlockEvent(cause, block), mInteractList);
+                }
+            });
+        } catch (Throwable failure) {
+            return failOpen("canInteract query setup", failure);
         }
-        if (!onPrimaryThread()) {
-            return true;
-        }
-        final Player cause = bukkitPlayer(player);
-        final Block block = block(world, x, y, z);
-        if (block == null) {
-            return true;
-        }
-        return guarded(blockKey(player, world, x, y, z, OP_INTERACT), new WgCall() {
-                    @Override
-                    public boolean call() throws Exception {
-                        return query(newUseBlockEvent(cause, block), mInteractList);
-                    }
-                });
     }
 
     /**
@@ -197,28 +209,32 @@ public final class HaswellCoreProtection {
      */
     public static boolean canDamage(net.minecraft.entity.Entity attacker,
                                     net.minecraft.entity.Entity victim) {
-        if (victim == null || !enabled()) {
-            return true; // HC-10 API is off by default (haswell.protection.enabled)
+        try {
+            if (victim == null || !enabled()) {
+                return true; // HC-10 API is off by default (haswell.protection.enabled)
+            }
+            if (!onPrimaryThread()) {
+                return true;
+            }
+            // Only player attackers carry a region identity for the PVP/membership checks;
+            // a non-player attacker is checked as an unknown actor (non-member of all regions),
+            // which is the conservative reading of "may this thing damage that".
+            final Player cause = HaswellCoreAPI.toBukkitPlayer(
+                    attacker instanceof net.minecraft.entity.player.EntityPlayer
+                            ? (net.minecraft.entity.player.EntityPlayer) attacker : null);
+            final Entity bukkitVictim = HaswellCoreAPI.toBukkitEntity(victim);
+            if (bukkitVictim == null) {
+                return true;
+            }
+            return guarded(entityKey(attacker, victim), new WgCall() {
+                @Override
+                public boolean call() throws Exception {
+                    return query(newDamageEvent(cause, bukkitVictim), mDamageList);
+                }
+            });
+        } catch (Throwable failure) {
+            return failOpen("canDamage query setup", failure);
         }
-        if (!onPrimaryThread()) {
-            return true;
-        }
-        // Only player attackers carry a region identity for the PVP/membership checks;
-        // a non-player attacker is checked as an unknown actor (non-member of all regions),
-        // which is the conservative reading of "may this thing damage that".
-        final Player cause = HaswellCoreAPI.toBukkitPlayer(
-                attacker instanceof net.minecraft.entity.player.EntityPlayer
-                        ? (net.minecraft.entity.player.EntityPlayer) attacker : null);
-        final Entity bukkitVictim = HaswellCoreAPI.toBukkitEntity(victim);
-        if (bukkitVictim == null) {
-            return true;
-        }
-        return guarded(entityKey(attacker, victim), new WgCall() {
-                    @Override
-                    public boolean call() throws Exception {
-                        return query(newDamageEvent(cause, bukkitVictim), mDamageList);
-                    }
-                });
     }
 
     // ------------------------------------------------------------------
@@ -486,6 +502,29 @@ public final class HaswellCoreProtection {
         return false;
     }
 
+    /**
+     * Reports the first bridge or conversion failure and always allows the action. If the server
+     * is not available yet, keep the warning pending so a later failure can still be logged.
+     */
+    private static boolean failOpen(String stage, Throwable failure) {
+        try {
+            synchronized (HaswellCoreProtection.class) {
+                if (!errorLogged) {
+                    org.bukkit.Server server = Bukkit.getServer();
+                    if (server != null) {
+                        errorLogged = true;
+                        server.getLogger().log(Level.WARNING,
+                                "[HaswellCore] Protection API: " + stage + " failed (" + failure
+                                        + "); reporting 'allowed'. Further failures are suppressed.", failure);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // Logging is best-effort too; the fail-open contract must not be broken by diagnostics.
+        }
+        return true;
+    }
+
     /** Cache-or-query wrapper: fail-open on any error, one-tick memoisation when enabled. */
     private static boolean guarded(CacheKey key, WgCall call) {
         if (!bridgeUsable() && !ensureBridge()) {
@@ -503,18 +542,10 @@ public final class HaswellCoreProtection {
         boolean result;
         try {
             result = call.call();
-        } catch (Throwable t) {
+        } catch (Throwable failure) {
             // Match Bukkit event semantics: a throwing listener does not cancel the
             // event, so a failing query must not deny either. Fail open, log once.
-            result = true;
-            if (!errorLogged) {
-                errorLogged = true;
-                if (Bukkit.getServer() != null) {
-                    Bukkit.getServer().getLogger().log(Level.WARNING,
-                            "[HaswellCore] Protection API: WorldGuard query failed (" + t
-                                    + "); further failures are reported 'allowed' silently.", t);
-                }
-            }
+            result = failOpen("WorldGuard query", failure);
         }
         if (useCache) {
             if (CACHE.size() > CACHE_MAX_ENTRIES) {
