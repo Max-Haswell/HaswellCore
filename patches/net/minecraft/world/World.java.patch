@@ -675,9 +675,23 @@
 +        // CraftBukkit end
          this.notifyBlocksOfNeighborChange(p_147444_1_, p_147444_2_, p_147444_3_, p_147444_4_);
      }
- 
+@@ -651,4 +1066,14 @@
+         this.notifyBlockOfNeighborChange(p_147459_1_, p_147459_2_ + 1, p_147459_3_, p_147459_4_);
+         this.notifyBlockOfNeighborChange(p_147459_1_, p_147459_2_, p_147459_3_ - 1, p_147459_4_);
+         this.notifyBlockOfNeighborChange(p_147459_1_, p_147459_2_, p_147459_3_ + 1, p_147459_4_);
++        // HaswellCore start - refresh nearby hidden blocks after neighbor updates.
++        if (!this.isRemote && !this.populating)
++        {
++            org.spigotmc.SpigotWorldConfig antiXrayConfig = this.getSpigotConfig();
++            if (antiXrayConfig != null && antiXrayConfig.antiXray && antiXrayConfig.antiXrayInstance != null)
++            {
++                antiXrayConfig.antiXrayInstance.updateNearbyBlocks(this, p_147459_1_, p_147459_2_, p_147459_3_);
++            }
++        }
++        // HaswellCore end
+     }
 @@ -694,6 +1092,21 @@
- 
+
              try
              {
 +                // CraftBukkit start

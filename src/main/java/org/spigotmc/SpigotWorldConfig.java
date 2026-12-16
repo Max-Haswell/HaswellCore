@@ -219,6 +219,10 @@ public class SpigotWorldConfig {
         log("Anti X-Ray: " + antiXray);
 
         engineMode = getInt("anti-xray.engine-mode", 1);
+        if (engineMode != 1 && engineMode != 2) {
+            log("\tInvalid Engine Mode: " + engineMode + "; using 1");
+            engineMode = 1;
+        }
         log("\tEngine Mode: " + engineMode);
 
         if (SpigotConfig.version < 5) {

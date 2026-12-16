@@ -117,7 +117,10 @@
 +
 +        for (int k = 0; k < i; ++k)
 +        {
-+            j = S21PacketChunkData.writeChunkData((Chunk)p_i45197_1_.get(k), true, layouts[k], this.field_149268_i, j);
++            Chunk chunk = (Chunk)p_i45197_1_.get(k);
++            int chunkOffset = j;
++            j = S21PacketChunkData.writeChunkData(chunk, true, layouts[k], this.field_149268_i, j);
++            S21PacketChunkData.obfuscateChunkData(chunk, layouts[k].sectionMask, layouts[k].msbMask, this.field_149268_i, chunkOffset, layouts[k].length);
 +        }
 +        // HaswellCore end
      }
