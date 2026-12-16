@@ -691,7 +691,8 @@
 +        // HaswellCore end
      }
 @@ -694,6 +1102,21 @@
-
+-
++
              try
              {
 +                // CraftBukkit start

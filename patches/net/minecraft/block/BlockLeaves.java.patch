@@ -120,7 +120,6 @@
                  {
                      this.removeLeaves(p_149674_1_, p_149674_2_, p_149674_3_, p_149674_4_);
                  }
-
 @@ -222,6 +224,16 @@
  
      private void removeLeaves(World p_150126_1_, int p_150126_2_, int p_150126_3_, int p_150126_4_)

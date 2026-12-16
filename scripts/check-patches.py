@@ -43,11 +43,15 @@ def check(path):
             continue
         hunks += 1
         i += 1
-        # A hunk body runs until the next header; every non-blank line must carry a
-        # diff marker (" ", "+", "-") or be the "\" no-newline-at-eof marker.
+        # A hunk body runs until the next header; every line must carry a diff
+        # marker (" ", "+", "-") or be the "\\" no-newline-at-eof marker.
+        # Even an empty unmarked line is invalid: ForgeGradle's contextual patcher
+        # treats it as end-of-patch and silently skips all later hunks.
         while i < total and not lines[i].startswith("@@"):
             body = lines[i]
-            if body.strip() and body[0] not in " -+\\" and not body.startswith("diff ") \
+            if body == "":
+                errors.append("%s:%d: empty hunk line without a diff marker" % (path, i + 1))
+            elif body.strip() and body[0] not in " -+\\" and not body.startswith("diff ") \
                     and not body.startswith("index ") and not body.startswith("--- ") \
                     and not body.startswith("+++ "):
                 errors.append("%s:%d: body line without a diff marker: %r" % (path, i + 1, body))
