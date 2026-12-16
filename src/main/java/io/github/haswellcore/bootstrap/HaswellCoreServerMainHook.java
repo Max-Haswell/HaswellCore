@@ -3,18 +3,19 @@ package io.github.haswellcore.bootstrap;
 import cpw.mods.fml.common.launcher.FMLTweaker;
 import net.minecraft.launchwrapper.LaunchClassLoader;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -32,65 +33,137 @@ public class HaswellCoreServerMainHook {
     private static final Path LIBRARY_ROOT = LibraryManager.LIBRARY_ROOT;
     public static final PrintStream originalOut = System.out;
     public static final PrintStream originalErr = System.err;
+    private static boolean injectPropertiesLoaded;
 
-    public static void relaunchMain(String[] args) throws Exception {
-        File injectFile = new File("inject.properties");
-        if (!injectFile.exists()) {
-            // Copy the bundled template verbatim: Properties.store() drops every comment,
-            // and the template's comments are the whole point of the file.
-            if (!io.github.haswellcore.util.HaswellCoreFiles.copyResource("inject.properties", injectFile)) {
-                Properties internalProperties = new Properties();
-                try (InputStream input = HaswellCoreServerMainHook.class.getClassLoader()
-                        .getResourceAsStream("inject.properties")) {
-                    if (input == null) {
-                        throw new IOException("Missing bundled inject.properties template");
-                    }
-                    internalProperties.load(new InputStreamReader(input, StandardCharsets.UTF_8));
-                }
-                try (OutputStream output = Files.newOutputStream(injectFile.toPath())) {
-                    internalProperties.store(output,
-                        "All properties in this file will be injected into System Properties before the server starts. Useful for shared hostings");
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
+    /** Resolves the bootstrap config beside the server jar, retaining a pre-existing CWD config as fallback. */
+    static File resolveInjectPropertiesFile(Path libraryRoot, Path workingDirectory) {
+        Path working = workingDirectory.toAbsolutePath().normalize();
+        Path serverDirectory = libraryRoot.toAbsolutePath().normalize().getParent();
+        if (serverDirectory == null) {
+            serverDirectory = working;
+        }
+        Path besideJar = serverDirectory.resolve("inject.properties");
+        Path legacyWorkingDirectoryFile = working.resolve("inject.properties");
+        if (!besideJar.equals(legacyWorkingDirectoryFile)
+                && !Files.exists(besideJar)
+                && Files.isRegularFile(legacyWorkingDirectoryFile)) {
+            return legacyWorkingDirectoryFile.toFile();
+        }
+        return besideJar.toFile();
+    }
+
+    /** Applies file settings only where the JVM has no value; command-line -D options win. */
+    static void applyBootstrapProperties(Properties propertiesToInject) {
+        mirrorLegacyBootstrapProperties();
+        for (Map.Entry<Object, Object> entry : propertiesToInject.entrySet()) {
+            String name = (String) entry.getKey();
+            if (System.getProperty(name) == null) {
+                System.setProperty(name, (String) entry.getValue());
             }
         }
-        Properties propertiesToInject = new Properties();
-        try (InputStreamReader reader = new InputStreamReader(
-                new FileInputStream(injectFile), StandardCharsets.UTF_8)) {
-            propertiesToInject.load(reader);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        // Map aliases from the file after applying it, while preserving command-line values
+        // already mirrored above into their canonical haswellcore.* names.
+        mirrorLegacyBootstrapProperties();
+    }
 
-        for (Map.Entry<Object, Object> entry : propertiesToInject.entrySet()) {
-            System.setProperty((String) entry.getKey(), (String) entry.getValue());
-        }
-
-        // Config keys moved from crucible.* to haswellcore.* in the rebrand; mirror the old names so
-        // existing inject.properties files and -D flags keep working after the upgrade.
+    private static void mirrorLegacyBootstrapProperties() {
         for (String name : System.getProperties().stringPropertyNames()) {
             if (name.startsWith("crucible.")) {
-                String legacyValue = System.getProperty(name);
                 String modern = "haswellcore." + name.substring("crucible.".length());
                 if (System.getProperty(modern) == null) {
-                    System.setProperty(modern, legacyValue);
+                    System.setProperty(modern, System.getProperty(name));
                 }
             }
         }
-
-        // The HaswellCore rename (v18) moved every haswell.* key to haswellcore.*; mirror the
-        // pre-rename names the same way so existing inject.properties files and -D flags keep
-        // working after the upgrade.
         for (String name : System.getProperties().stringPropertyNames()) {
             if (name.startsWith("haswell.")) {
-                String legacyValue = System.getProperty(name);
                 String modern = "haswellcore." + name.substring("haswell.".length());
                 if (System.getProperty(modern) == null) {
-                    System.setProperty(modern, legacyValue);
+                    System.setProperty(modern, System.getProperty(name));
                 }
             }
         }
+    }
+
+    /** Loads the bootstrap config before any early console consumer freezes localization settings. */
+    public static synchronized void loadInjectProperties() {
+        if (injectPropertiesLoaded) {
+            return;
+        }
+        File injectFile = resolveInjectPropertiesFile(LIBRARY_ROOT, Paths.get("."));
+        try {
+            if (!injectFile.exists()) {
+                // Copy the bundled template verbatim: Properties.store() drops every comment,
+                // and the template's comments are the whole point of the file.
+                if (!io.github.haswellcore.util.HaswellCoreFiles.copyResource("inject.properties", injectFile)) {
+                    Properties internalProperties = new Properties();
+                    try (InputStream input = HaswellCoreServerMainHook.class.getClassLoader()
+                            .getResourceAsStream("inject.properties")) {
+                        if (input == null) {
+                            throw new IOException("Missing bundled inject.properties template");
+                        }
+                        internalProperties.load(new InputStreamReader(input, StandardCharsets.UTF_8));
+                    }
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    internalProperties.store(output,
+                        "All properties in this file will be injected into System Properties before the server starts. Useful for shared hostings");
+                    writeInjectPropertiesAtomically(injectFile, output.toByteArray());
+                }
+            }
+            Properties propertiesToInject = new Properties();
+            try (InputStreamReader reader = new InputStreamReader(
+                    new FileInputStream(injectFile), StandardCharsets.UTF_8)) {
+                propertiesToInject.load(reader);
+            }
+            applyBootstrapProperties(propertiesToInject);
+            injectPropertiesLoaded = true;
+        } catch (IOException e) {
+            throw new RuntimeException("Could not load bootstrap properties from " + injectFile, e);
+        }
+    }
+
+    static void writeInjectPropertiesAtomically(File file, byte[] contents) throws IOException {
+        Path destination = resolveInjectPropertiesTarget(file.toPath());
+        Path parent = destination.getParent();
+        if (parent == null) {
+            throw new IOException("Bootstrap properties file has no parent directory: " + file);
+        }
+        Files.createDirectories(parent);
+
+        Path stagedFile = Files.createTempFile(parent, "inject-properties-", ".tmp");
+        boolean moved = false;
+        try {
+            Files.write(stagedFile, contents);
+            try {
+                // Do not replace an existing file: another bootstrap thread may have won the race.
+                Files.move(stagedFile, destination);
+                moved = true;
+            } catch (FileAlreadyExistsException anotherWriterWon) {
+                // The winning file is already a complete copy; preserve it.
+            }
+        } finally {
+            if (!moved) {
+                Files.deleteIfExists(stagedFile);
+            }
+        }
+    }
+
+    private static Path resolveInjectPropertiesTarget(Path path) throws IOException {
+        Path destination = path.toAbsolutePath().normalize();
+        Set<Path> visited = new HashSet<Path>();
+        while (Files.isSymbolicLink(destination)) {
+            if (!visited.add(destination)) {
+                throw new IOException("Symbolic link loop in bootstrap properties path: " + destination);
+            }
+            Path link = Files.readSymbolicLink(destination);
+            destination = link.isAbsolute() ? link : destination.getParent().resolve(link);
+            destination = destination.toAbsolutePath().normalize();
+        }
+        return destination;
+    }
+
+    public static void relaunchMain(String[] args) throws Exception {
+        loadInjectProperties();
 
         if(System.getProperty("java.class.loader") == null) {
             System.setProperty("rfb.skipClassLoaderCheck", "true");
@@ -285,7 +358,8 @@ public class HaswellCoreServerMainHook {
      */
     private static void installDefaultServerIcon() {
         try {
-            io.github.haswellcore.util.HaswellCoreFiles.saveDefaultServerIcon(new File("server-icon.png"));
+            io.github.haswellcore.util.HaswellCoreFiles.saveDefaultServerIcon(
+                    LibraryManager.resolveServerIconFile());
         } catch (RuntimeException iconFailure) {
             // a missing favicon is never worth failing the boot over
         }

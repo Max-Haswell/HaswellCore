@@ -1,18 +1,25 @@
 package io.github.haswellcore.bootstrap;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.security.CodeSource;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LibraryManager {
@@ -24,18 +31,47 @@ public class LibraryManager {
      */
     public static final Path LIBRARY_ROOT = findLibraryRoot();
 
+    /** Resolves the directory containing the server jar (or the working directory in dev layouts). */
+    public static Path resolveServerDirectory(Path libraryRoot, Path workingDirectory) {
+        Path serverDirectory = libraryRoot.toAbsolutePath().normalize().getParent();
+        return serverDirectory != null ? serverDirectory : workingDirectory.toAbsolutePath().normalize();
+    }
+
+    /**
+     * Resolves the server icon beside the jar, preserving the old CWD location only when
+     * no jar-adjacent icon exists. A jar-adjacent icon always has priority.
+     */
+    public static File resolveServerIconFile(Path libraryRoot, Path workingDirectory) {
+        Path working = workingDirectory.toAbsolutePath().normalize();
+        File besideJar = resolveServerDirectory(libraryRoot, working).resolve("server-icon.png").toFile();
+        File legacyWorkingDirectory = working.resolve("server-icon.png").toFile();
+        return !besideJar.exists() && legacyWorkingDirectory.isFile() ? legacyWorkingDirectory : besideJar;
+    }
+
+    public static File resolveServerIconFile() {
+        return resolveServerIconFile(LIBRARY_ROOT, Paths.get("."));
+    }
+
+    /** Resolves libraries beside a jar CodeSource, or under the working directory in exploded/dev layouts. */
+    public static Path resolveLibraryRoot(Path codeSourceLocation, Path workingDirectory) {
+        if (codeSourceLocation != null && Files.isRegularFile(codeSourceLocation)) {
+            Path jarDirectory = codeSourceLocation.toAbsolutePath().normalize().getParent();
+            if (jarDirectory != null) {
+                return jarDirectory.resolve("libraries").toAbsolutePath().normalize();
+            }
+        }
+        return workingDirectory.toAbsolutePath().normalize().resolve("libraries");
+    }
+
     private static Path findLibraryRoot() {
         CodeSource source = LibraryManager.class.getProtectionDomain().getCodeSource();
         if (source != null && source.getLocation() != null) {
             try {
-                Path location = Paths.get(source.getLocation().toURI());
-                if (Files.isRegularFile(location)) {
-                    return location.getParent().resolve("libraries").toAbsolutePath();
-                }
+                return resolveLibraryRoot(Paths.get(source.getLocation().toURI()), Paths.get("."));
             } catch (URISyntaxException | RuntimeException notALocalFile) {
             }
         }
-        return Paths.get("libraries").toAbsolutePath(); //not running from a jar, as in the dev workspace
+        return resolveLibraryRoot(null, Paths.get(".")); // not running from a local jar (e.g. the dev workspace)
     }
 
     /** Where {@code group:artifact:version} sits under a library root. */
@@ -149,11 +185,71 @@ public class LibraryManager {
 
     private static void recordLocalChecksum(Path checksumFile, String checksum) {
         try {
-            Files.createDirectories(checksumFile.getParent());
-            Files.write(checksumFile, checksum.getBytes(StandardCharsets.UTF_8));
+            writeChecksumAtomically(checksumFile, checksum);
         } catch (Throwable recordFailed) {
             // best effort: a read-only directory just means the next start tries again
         }
+    }
+
+    static void writeChecksumAtomically(Path checksumFile, String checksum) throws IOException {
+        byte[] contents = checksum.getBytes(StandardCharsets.UTF_8);
+        Path destination = resolveChecksumTarget(checksumFile);
+        Path parent = destination.getParent();
+        if (parent == null) {
+            throw new IOException("Checksum file has no parent directory: " + checksumFile);
+        }
+        Files.createDirectories(parent);
+
+        Set<PosixFilePermission> permissions = null;
+        if (Files.exists(destination)) {
+            try {
+                permissions = Files.getPosixFilePermissions(destination);
+            } catch (IOException unsupported) {
+                // POSIX permissions are not available on every filesystem.
+            } catch (UnsupportedOperationException unsupported) {
+                // POSIX permissions are not available on every filesystem.
+            }
+        }
+
+        Path temporary = Files.createTempFile(parent, ".haswell-checksum-", ".tmp");
+        boolean moved = false;
+        try {
+            Files.write(temporary, contents);
+            if (permissions != null) {
+                try {
+                    Files.setPosixFilePermissions(temporary, permissions);
+                } catch (IOException ignored) {
+                    // Keep the staged file's defaults if the filesystem cannot copy the old mode.
+                } catch (UnsupportedOperationException ignored) {
+                    // POSIX permissions are not available on every filesystem.
+                }
+            }
+            try {
+                Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported) {
+                Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+            }
+            moved = true;
+        } finally {
+            if (!moved) {
+                Files.deleteIfExists(temporary);
+            }
+        }
+    }
+
+    private static Path resolveChecksumTarget(Path path) throws IOException {
+        Path destination = path.toAbsolutePath().normalize();
+        Set<Path> visited = new HashSet<Path>();
+        while (Files.isSymbolicLink(destination)) {
+            if (!visited.add(destination)) {
+                throw new IOException("Symbolic link loop in checksum path: " + destination);
+            }
+            Path link = Files.readSymbolicLink(destination);
+            destination = link.isAbsolute() ? link : destination.getParent().resolve(link);
+            destination = destination.toAbsolutePath().normalize();
+        }
+        return destination;
     }
 
     /** Whether the previous start already announced the auto-detected warn policy. */

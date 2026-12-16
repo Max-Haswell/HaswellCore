@@ -10,6 +10,9 @@ import io.github.haswellcore.api.HaswellCorePluginTransform;
 import io.github.haswellcore.asm.SafeAsmClassWriter;
 import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
+import io.github.haswellcore.bootstrap.HaswellCoreServerMainHook;
+import io.github.haswellcore.bootstrap.LibraryManager;
+import io.github.haswellcore.util.HaswellCoreLang;
 import io.github.haswellcore.util.ChunkKeySet;
 import io.github.haswellcore.util.HaswellCoreFiles;
 import io.github.haswellcore.util.HashedArrayList;
@@ -107,6 +110,21 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testDamageCacheSeparatesWorlds();
         testLoaderFixResolvesOverloadedMethods();
         testJavaMajorVersionParsing();
+        testBootstrapPropertiesPreserveJvmOverrides();
+        testInjectPropertiesResolveBesideServerJar();
+        testLocalizationDirectoryResolution();
+        testChunkDumpUsesFloorBasedChunkCoordinates();
+        testDumpFileNamesDoNotCollideWithinOneSecond();
+        testCollisionWarningCacheIsBounded();
+        testConfigSaveStagesBeforeReplacing();
+        testForgeConfigReplacementPreservesOldFileOnFailure();
+        testUsernameCacheSaveStagesBeforeReplacing();
+        testFileUtilCopyCompletesAndPreservesContents();
+        testBukkitYamlSaveStagesBeforeReplacing();
+        testBukkitPluginResourceSaveIsAtomic();
+        testLibraryChecksumWriteIsAtomic();
+        testServerIconResolvesBesideServerJar();
+        testWorldTickCachesAreClearedOnUnload();
         testChunkKeySetPreservesVanillaSetContract();
         testVersionInfoResourceExtraction();
         testWorldGuardReloadAndRegistrationDispatch();
@@ -137,7 +155,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 35 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 50 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -856,6 +874,645 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 modernVersionAccepted);
     }
 
+    private static void testBootstrapPropertiesPreserveJvmOverrides() throws Exception {
+        Method apply = HaswellCoreServerMainHook.class.getDeclaredMethod("applyBootstrapProperties",
+                java.util.Properties.class);
+        apply.setAccessible(true);
+        String canonical = "haswellcore.regression.injectOverride";
+        String haswellAlias = "haswell.regression.injectOverride";
+        String crucibleAlias = "crucible.regression.injectOverride";
+        String previousCanonical = System.getProperty(canonical);
+        String previousHaswellAlias = System.getProperty(haswellAlias);
+        String previousCrucibleAlias = System.getProperty(crucibleAlias);
+        boolean sameKeyWins = false;
+        boolean haswellJvmAliasWins = false;
+        boolean crucibleJvmAliasWins = false;
+        boolean fileAliasesStillMirror = false;
+        try {
+            java.util.Properties injected = new java.util.Properties();
+            System.setProperty(canonical, "from-jvm");
+            injected.setProperty(canonical, "from-file");
+            apply.invoke(null, injected);
+            sameKeyWins = "from-jvm".equals(System.getProperty(canonical));
+
+            System.clearProperty(canonical);
+            System.clearProperty(crucibleAlias);
+            System.setProperty(haswellAlias, "haswell-jvm");
+            injected.clear();
+            injected.setProperty(canonical, "modern-file");
+            apply.invoke(null, injected);
+            haswellJvmAliasWins = "haswell-jvm".equals(System.getProperty(canonical));
+
+            System.clearProperty(canonical);
+            System.clearProperty(haswellAlias);
+            System.setProperty(crucibleAlias, "crucible-jvm");
+            injected.clear();
+            injected.setProperty(canonical, "modern-file");
+            apply.invoke(null, injected);
+            crucibleJvmAliasWins = "crucible-jvm".equals(System.getProperty(canonical));
+
+            System.clearProperty(canonical);
+            System.clearProperty(haswellAlias);
+            System.clearProperty(crucibleAlias);
+            injected.clear();
+            injected.setProperty(haswellAlias, "haswell-file");
+            apply.invoke(null, injected);
+            boolean haswellFileAliasMirrors = "haswell-file".equals(System.getProperty(canonical));
+
+            System.clearProperty(canonical);
+            System.clearProperty(haswellAlias);
+            System.clearProperty(crucibleAlias);
+            injected.clear();
+            injected.setProperty(crucibleAlias, "crucible-file");
+            apply.invoke(null, injected);
+            boolean crucibleFileAliasMirrors = "crucible-file".equals(System.getProperty(canonical));
+            fileAliasesStillMirror = haswellFileAliasMirrors && crucibleFileAliasMirrors;
+        } finally {
+            restoreSystemProperty(canonical, previousCanonical);
+            restoreSystemProperty(haswellAlias, previousHaswellAlias);
+            restoreSystemProperty(crucibleAlias, previousCrucibleAlias);
+        }
+        check("canonical and both generations of JVM aliases take precedence over inject.properties",
+                sameKeyWins && haswellJvmAliasWins && crucibleJvmAliasWins);
+        check("legacy properties from inject.properties still mirror to the canonical name",
+                fileAliasesStillMirror);
+    }
+
+    private static void testInjectPropertiesResolveBesideServerJar() throws Exception {
+        Method resolve = HaswellCoreServerMainHook.class.getDeclaredMethod("resolveInjectPropertiesFile",
+                Path.class, Path.class);
+        resolve.setAccessible(true);
+        Path temporaryRoot = Files.createTempDirectory("haswell-inject-properties-");
+        try {
+            Path serverDirectory = Files.createDirectories(temporaryRoot.resolve("server"));
+            Path libraryRoot = Files.createDirectories(serverDirectory.resolve("libraries"));
+            Path workingDirectory = Files.createDirectories(temporaryRoot.resolve("wrapper-cwd"));
+            File besideJar = serverDirectory.resolve("inject.properties").toFile();
+            File legacyWorkingDirectory = workingDirectory.resolve("inject.properties").toFile();
+
+            File initial = (File) resolve.invoke(null, libraryRoot, workingDirectory);
+            check("new bootstrap config defaults to the directory beside the server jar",
+                    besideJar.equals(initial));
+
+            Files.write(legacyWorkingDirectory.toPath(), new byte[] { 1 });
+            File legacy = (File) resolve.invoke(null, libraryRoot, workingDirectory);
+            check("existing working-directory bootstrap config remains a compatibility fallback",
+                    legacyWorkingDirectory.equals(legacy));
+
+            Files.write(besideJar.toPath(), new byte[] { 2 });
+            File preferred = (File) resolve.invoke(null, libraryRoot, workingDirectory);
+            check("jar-adjacent bootstrap config takes precedence when both locations exist",
+                    besideJar.equals(preferred));
+
+            Method write = HaswellCoreServerMainHook.class.getDeclaredMethod(
+                    "writeInjectPropertiesAtomically", File.class, byte[].class);
+            write.setAccessible(true);
+            Path fallback = temporaryRoot.resolve("fallback-inject.properties");
+            write.invoke(null, fallback.toFile(), "complete=true\n".getBytes(StandardCharsets.UTF_8));
+            check("fallback bootstrap properties are installed as a complete staged file",
+                    "complete=true\n".equals(new String(Files.readAllBytes(fallback), StandardCharsets.UTF_8)));
+
+            Files.write(fallback, "keep existing properties\n".getBytes(StandardCharsets.UTF_8));
+            boolean failedAsExpected = false;
+            try {
+                write.invoke(null, fallback.toFile(), (Object) null);
+            } catch (InvocationTargetException expected) {
+                failedAsExpected = expected.getCause() instanceof NullPointerException;
+            }
+            check("failed bootstrap-properties staging preserves the previous file",
+                    failedAsExpected && "keep existing properties\n".equals(
+                            new String(Files.readAllBytes(fallback), StandardCharsets.UTF_8)));
+
+            Path linkedProperties = temporaryRoot.resolve("linked-inject.properties");
+            Path linkedTarget = temporaryRoot.resolve("linked-inject-target.properties");
+            Files.createSymbolicLink(linkedProperties, linkedTarget.getFileName());
+            write.invoke(null, linkedProperties.toFile(), "through-link=true\n".getBytes(StandardCharsets.UTF_8));
+            check("fallback bootstrap-properties creation preserves a configured symlink",
+                    Files.isSymbolicLink(linkedProperties)
+                            && "through-link=true\n".equals(
+                                    new String(Files.readAllBytes(linkedTarget), StandardCharsets.UTF_8)));
+        } finally {
+            deleteRecursively(temporaryRoot.toFile());
+        }
+    }
+
+    private static void restoreSystemProperty(String name, String value) {
+        if (value == null) {
+            System.clearProperty(name);
+        } else {
+            System.setProperty(name, value);
+        }
+    }
+
+    private static void testLocalizationDirectoryResolution() throws Exception {
+        Method resolve = HaswellCoreLang.class.getDeclaredMethod("resolveExternalDirectory",
+                Path.class, Path.class, String.class);
+        resolve.setAccessible(true);
+        Method resolveDefault = HaswellCoreLang.class.getDeclaredMethod("resolveDefaultExternalDirectory",
+                Path.class, Path.class);
+        resolveDefault.setAccessible(true);
+        Path temporaryRoot = Files.createTempDirectory("haswell-lang-directory-");
+        try {
+            Path serverDirectory = Files.createDirectories(temporaryRoot.resolve("server"));
+            Path libraryRoot = Files.createDirectories(serverDirectory.resolve("libraries"));
+            Path workingDirectory = Files.createDirectories(temporaryRoot.resolve("wrapper-cwd"));
+            Path besideJar = serverDirectory.resolve("custom-lang");
+            Path legacyWorkingDirectory = workingDirectory.resolve("custom-lang");
+
+            File initial = (File) resolve.invoke(null, libraryRoot, workingDirectory, "custom-lang");
+            check("relative custom localization paths default beside the server jar", besideJar.toFile().equals(initial));
+
+            Files.createDirectories(legacyWorkingDirectory);
+            File fallback = (File) resolve.invoke(null, libraryRoot, workingDirectory, "custom-lang");
+            check("existing relative localization directories in CWD remain a compatibility fallback",
+                    legacyWorkingDirectory.toFile().equals(fallback));
+
+            Files.createDirectories(besideJar);
+            File preferred = (File) resolve.invoke(null, libraryRoot, workingDirectory, "custom-lang");
+            check("jar-adjacent localization directory wins over a CWD fallback", besideJar.toFile().equals(preferred));
+
+            Path absoluteDirectory = Files.createDirectories(temporaryRoot.resolve("absolute-lang"));
+            File absolute = (File) resolve.invoke(null, libraryRoot, workingDirectory, absoluteDirectory.toString());
+            check("absolute localization paths are preserved", absoluteDirectory.toFile().equals(absolute));
+
+            Path defaultServerDirectory = Files.createDirectories(temporaryRoot.resolve("default-server"));
+            Path defaultLibraryRoot = Files.createDirectories(defaultServerDirectory.resolve("libraries"));
+            Path defaultWorkingDirectory = Files.createDirectories(temporaryRoot.resolve("default-cwd"));
+            File defaultPath = (File) resolveDefault.invoke(null, defaultLibraryRoot, defaultWorkingDirectory);
+            check("the default localization folder is beside the server jar",
+                    defaultServerDirectory.resolve("haswellcore-lang").toFile().equals(defaultPath));
+
+            Path legacyDefault = Files.createDirectories(defaultWorkingDirectory.resolve("haswell-core-lang"));
+            File legacy = (File) resolveDefault.invoke(null, defaultLibraryRoot, defaultWorkingDirectory);
+            check("the pre-rename localization directory remains a fallback", legacyDefault.toFile().equals(legacy));
+
+            Path currentDefault = Files.createDirectories(defaultWorkingDirectory.resolve("haswellcore-lang"));
+            File currentWins = (File) resolveDefault.invoke(null, defaultLibraryRoot, defaultWorkingDirectory);
+            check("the current localization directory wins over the legacy directory",
+                    currentDefault.toFile().equals(currentWins));
+
+            Path currentBesideJar = Files.createDirectories(defaultServerDirectory.resolve("haswellcore-lang"));
+            File jarCurrentWins = (File) resolveDefault.invoke(null, defaultLibraryRoot, defaultWorkingDirectory);
+            check("the current jar-adjacent localization directory wins over all fallbacks",
+                    currentBesideJar.toFile().equals(jarCurrentWins));
+        } finally {
+            deleteRecursively(temporaryRoot.toFile());
+        }
+    }
+
+    private static void testChunkDumpUsesFloorBasedChunkCoordinates() throws Exception {
+        Method chunkCoordinate = CauldronHooks.class.getDeclaredMethod("entityChunkCoordinate", double.class);
+        chunkCoordinate.setAccessible(true);
+        checkEquals("entity just west of the origin belongs to chunk -1", Integer.valueOf(-1),
+                chunkCoordinate.invoke(null, -0.1D));
+        checkEquals("entity just west of negative chunk boundary belongs to chunk -2", Integer.valueOf(-2),
+                chunkCoordinate.invoke(null, -16.0001D));
+        checkEquals("entity on negative chunk boundary stays in chunk -1", Integer.valueOf(-1),
+                chunkCoordinate.invoke(null, -16.0D));
+        checkEquals("entity just east of positive chunk boundary stays in chunk 0", Integer.valueOf(0),
+                chunkCoordinate.invoke(null, 15.9999D));
+        checkEquals("entity on positive chunk boundary belongs to chunk 1", Integer.valueOf(1),
+                chunkCoordinate.invoke(null, 16.0D));
+    }
+
+    private static void testDumpFileNamesDoNotCollideWithinOneSecond() throws Exception {
+        Path temporaryDirectory = Files.createTempDirectory("haswell-dump-name-");
+        try {
+            File first = CauldronHooks.uniqueDumpFile(temporaryDirectory.toFile(), "chunk-info-", ".txt");
+            File second = CauldronHooks.uniqueDumpFile(temporaryDirectory.toFile(), "chunk-info-", ".txt");
+            check("consecutive dump requests receive distinct timestamped paths",
+                    !first.equals(second) && !first.exists() && !second.exists());
+
+            Files.createFile(first.toPath());
+            File afterExisting = CauldronHooks.uniqueDumpFile(
+                    temporaryDirectory.toFile(), "chunk-info-", ".txt");
+            check("dump path generation avoids a filename left by an earlier request",
+                    !first.equals(afterExisting) && !second.equals(afterExisting) && !afterExisting.exists());
+        } finally {
+            deleteRecursively(temporaryDirectory.toFile());
+        }
+    }
+
+    private static void testCollisionWarningCacheIsBounded() throws Exception {
+        Field maxEntriesField = CauldronHooks.class.getDeclaredField("MAX_RECENT_COLLISION_WARNINGS");
+        maxEntriesField.setAccessible(true);
+        int maxEntries = maxEntriesField.getInt(null);
+        Method trim = CauldronHooks.class.getDeclaredMethod("trimRecentWarnings", java.util.LinkedHashMap.class);
+        trim.setAccessible(true);
+        java.util.LinkedHashMap<Integer, Long> cache =
+                new java.util.LinkedHashMap<Integer, Long>(16, 0.75f, true);
+        for (int i = 0; i < maxEntries; i++) {
+            cache.put(Integer.valueOf(i), Long.valueOf(i));
+        }
+        cache.get(Integer.valueOf(0)); // Keep the most recently used entry when the limit is enforced.
+        cache.put(Integer.valueOf(maxEntries), Long.valueOf(maxEntries));
+        trim.invoke(null, cache);
+        check("collision warning suppression keeps its LRU cache within the configured bound",
+                cache.size() == maxEntries && cache.containsKey(Integer.valueOf(0))
+                        && !cache.containsKey(Integer.valueOf(1)) && cache.containsKey(Integer.valueOf(maxEntries)));
+    }
+
+    private static void testConfigSaveStagesBeforeReplacing() throws Exception {
+        Class<?> mapperClass = Class.forName("io.github.haswellcore.util.config.BaseConfigMapper");
+        Method write = mapperClass.getDeclaredMethod("writeAtomically", File.class, String.class);
+        write.setAccessible(true);
+        Path temporaryDirectory = Files.createTempDirectory("haswell-config-atomic-");
+        File config = temporaryDirectory.resolve("HaswellCore.yml").toFile();
+        try {
+            Files.write(config.toPath(), "original config\n".getBytes(StandardCharsets.UTF_8));
+            write.invoke(null, config, "replacement config\n");
+            String replaced = new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8);
+            checkEquals("atomic config writer installs the complete replacement", "replacement config\n", replaced);
+
+            Files.write(config.toPath(), "preserve on failure\n".getBytes(StandardCharsets.UTF_8));
+            boolean failedAsExpected = false;
+            try {
+                write.invoke(null, config, (Object) null);
+            } catch (InvocationTargetException expected) {
+                failedAsExpected = expected.getCause() instanceof NullPointerException;
+            }
+            String preserved = new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8);
+            check("failed staged config writes preserve the last good file",
+                    failedAsExpected && "preserve on failure\n".equals(preserved));
+        } finally {
+            deleteRecursively(temporaryDirectory.toFile());
+        }
+    }
+
+    private static void testForgeConfigReplacementPreservesOldFileOnFailure() throws Exception {
+        Class<?> configurationClass = Class.forName("net.minecraftforge.common.config.Configuration");
+        Method replace = configurationClass.getDeclaredMethod("replaceConfigFile", Path.class, Path.class);
+        replace.setAccessible(true);
+        Path directory = Files.createTempDirectory("haswell-forge-config-");
+        Path target = directory.resolve("mod.cfg");
+        try {
+            Files.write(target, "old configuration\n".getBytes(StandardCharsets.UTF_8));
+            Path staged = Files.createTempFile(directory, "staged-", ".tmp");
+            Files.write(staged, "new configuration\n".getBytes(StandardCharsets.UTF_8));
+            replace.invoke(null, staged, target);
+            checkEquals("Forge config replacement installs the staged content",
+                    "new configuration\n",
+                    new String(Files.readAllBytes(target), StandardCharsets.UTF_8));
+            check("Forge config replacement consumes the staged file", !Files.exists(staged));
+
+            Files.write(target, "keep this configuration\n".getBytes(StandardCharsets.UTF_8));
+            boolean failedAsExpected = false;
+            try {
+                replace.invoke(null, directory.resolve("missing.tmp"), target);
+            } catch (InvocationTargetException expected) {
+                failedAsExpected = expected.getCause() instanceof IOException;
+            }
+            check("failed Forge config replacement leaves the previous file intact",
+                    failedAsExpected && "keep this configuration\n".equals(
+                            new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+
+            Path realConfig = directory.resolve("real-config.cfg");
+            Path configLink = directory.resolve("linked-config.cfg");
+            Files.write(realConfig, "old linked config\n".getBytes(StandardCharsets.UTF_8));
+            Files.createSymbolicLink(configLink, realConfig.getFileName());
+            Method resolveTarget = configurationClass.getDeclaredMethod("resolveConfigTarget", Path.class);
+            resolveTarget.setAccessible(true);
+            Path resolvedTarget = (Path) resolveTarget.invoke(null, configLink);
+            Path linkedStaged = Files.createTempFile(directory, "linked-staged-", ".tmp");
+            Files.write(linkedStaged, "new linked config\n".getBytes(StandardCharsets.UTF_8));
+            replace.invoke(null, linkedStaged, resolvedTarget);
+            check("Forge config replacement updates the target without replacing its symlink",
+                    Files.isSymbolicLink(configLink)
+                            && "new linked config\n".equals(
+                                    new String(Files.readAllBytes(realConfig), StandardCharsets.UTF_8)));
+
+            Method moveCorruptConfig = configurationClass.getDeclaredMethod(
+                    "moveCorruptConfigToBackup", Path.class, Path.class);
+            moveCorruptConfig.setAccessible(true);
+            Path corruptConfig = directory.resolve("corrupt.cfg");
+            Path errorBackup = directory.resolve("corrupt.cfg.errored");
+            Files.write(corruptConfig, "corrupt config\n".getBytes(StandardCharsets.UTF_8));
+            moveCorruptConfig.invoke(null, corruptConfig, errorBackup);
+            check("corrupt Forge config is moved to a recovery copy",
+                    !Files.exists(corruptConfig) && "corrupt config\n".equals(
+                            new String(Files.readAllBytes(errorBackup), StandardCharsets.UTF_8)));
+
+            Path secondCorruptConfig = directory.resolve("second-corrupt.cfg");
+            Files.write(secondCorruptConfig, "second corrupt config\n".getBytes(StandardCharsets.UTF_8));
+            boolean existingBackupRejected = false;
+            try {
+                moveCorruptConfig.invoke(null, secondCorruptConfig, errorBackup);
+            } catch (InvocationTargetException expected) {
+                existingBackupRejected = expected.getCause() instanceof java.nio.file.FileAlreadyExistsException;
+            }
+            check("corrupt-config backup never overwrites an earlier recovery copy",
+                    existingBackupRejected && Files.exists(secondCorruptConfig)
+                            && "corrupt config\n".equals(
+                                    new String(Files.readAllBytes(errorBackup), StandardCharsets.UTF_8)));
+
+            Class<?> chunkManagerClass = Class.forName("net.minecraftforge.common.ForgeChunkManager");
+            Method moveBackup = chunkManagerClass.getDeclaredMethod("moveInvalidConfigToBackup", Path.class, Path.class);
+            moveBackup.setAccessible(true);
+            Path invalidConfig = directory.resolve("forgeChunkLoading.cfg");
+            Path backup = directory.resolve("forgeChunkLoading.cfg.bak");
+            Files.write(invalidConfig, "new invalid config\n".getBytes(StandardCharsets.UTF_8));
+            Files.write(backup, "previous backup\n".getBytes(StandardCharsets.UTF_8));
+            moveBackup.invoke(null, invalidConfig, backup);
+            check("invalid Forge chunk config atomically replaces the backup without a delete gap",
+                    !Files.exists(invalidConfig) && "new invalid config\n".equals(
+                            new String(Files.readAllBytes(backup), StandardCharsets.UTF_8)));
+
+            Files.write(backup, "preserve previous backup\n".getBytes(StandardCharsets.UTF_8));
+            boolean backupFailedAsExpected = false;
+            try {
+                moveBackup.invoke(null, directory.resolve("missing-invalid.cfg"), backup);
+            } catch (InvocationTargetException expected) {
+                backupFailedAsExpected = expected.getCause() instanceof IOException;
+            }
+            check("failed invalid-config backup leaves the previous backup intact",
+                    backupFailedAsExpected && "preserve previous backup\n".equals(
+                            new String(Files.readAllBytes(backup), StandardCharsets.UTF_8)));
+        } finally {
+            deleteRecursively(directory.toFile());
+        }
+    }
+
+    private static void testUsernameCacheSaveStagesBeforeReplacing() throws Exception {
+        Class<?> usernameCacheClass = Class.forName("net.minecraftforge.common.UsernameCache");
+        Method write = usernameCacheClass.getDeclaredMethod("writeAtomically", String.class, File.class);
+        write.setAccessible(true);
+        Path directory = Files.createTempDirectory("haswell-username-cache-");
+        Path target = directory.resolve("usernamecache.json");
+        try {
+            Files.write(target, "{\"old\":\"entry\"}\n".getBytes(StandardCharsets.UTF_8));
+            write.invoke(null, "{\"new\":\"entry\"}\n", target.toFile());
+            check("username cache installs a complete staged JSON snapshot",
+                    "{\"new\":\"entry\"}\n".equals(
+                            new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+
+            Files.write(target, "{\"keep\":\"last good\"}\n".getBytes(StandardCharsets.UTF_8));
+            boolean failedAsExpected = false;
+            try {
+                write.invoke(null, (Object) null, target.toFile());
+            } catch (InvocationTargetException expected) {
+                failedAsExpected = expected.getCause() instanceof NullPointerException;
+            }
+            check("failed username-cache staging preserves the previous JSON file",
+                    failedAsExpected && "{\"keep\":\"last good\"}\n".equals(
+                            new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+
+            Path realCache = directory.resolve("real-usernamecache.json");
+            Path cacheLink = directory.resolve("linked-usernamecache.json");
+            Files.write(realCache, "{\"old\":\"linked\"}\n".getBytes(StandardCharsets.UTF_8));
+            Files.createSymbolicLink(cacheLink, realCache.getFileName());
+            write.invoke(null, "{\"new\":\"linked\"}\n", cacheLink.toFile());
+            check("username-cache update preserves a configured symlink",
+                    Files.isSymbolicLink(cacheLink)
+                            && "{\"new\":\"linked\"}\n".equals(
+                                    new String(Files.readAllBytes(realCache), StandardCharsets.UTF_8)));
+        } finally {
+            deleteRecursively(directory.toFile());
+        }
+    }
+
+    private static void testFileUtilCopyCompletesAndPreservesContents() throws Exception {
+        Path directory = Files.createTempDirectory("haswell-file-copy-");
+        File source = directory.resolve("update.jar").toFile();
+        File target = directory.resolve("plugin.jar").toFile();
+        byte[] expected = new byte[256 * 1024 + 17];
+        for (int i = 0; i < expected.length; i++) {
+            expected[i] = (byte) (i * 31 + 7);
+        }
+        try {
+            Files.write(source.toPath(), expected);
+            Files.write(target.toPath(), "old plugin".getBytes(StandardCharsets.UTF_8));
+            boolean copied = org.bukkit.util.FileUtil.copy(source, target);
+            check("plugin update copy returns success and preserves every byte",
+                    copied && java.util.Arrays.equals(expected, Files.readAllBytes(target.toPath())));
+            byte[] beforeSelfCopy = Files.readAllBytes(target.toPath());
+            check("copying a file onto itself does not truncate it",
+                    org.bukkit.util.FileUtil.copy(target, target)
+                            && java.util.Arrays.equals(beforeSelfCopy, Files.readAllBytes(target.toPath())));
+
+            Files.write(target.toPath(), "preserve plugin jar".getBytes(StandardCharsets.UTF_8));
+            Method replace = org.bukkit.util.FileUtil.class.getDeclaredMethod(
+                    "replaceFileAtomically", Path.class, Path.class);
+            replace.setAccessible(true);
+            boolean failedAsExpected = false;
+            try {
+                replace.invoke(null, directory.resolve("missing.tmp"), target.toPath());
+            } catch (InvocationTargetException expectedFailure) {
+                failedAsExpected = expectedFailure.getCause() instanceof IOException;
+            }
+            check("failed plugin update replacement preserves the installed jar",
+                    failedAsExpected && "preserve plugin jar".equals(
+                            new String(Files.readAllBytes(target.toPath()), StandardCharsets.UTF_8)));
+        } finally {
+            deleteRecursively(directory.toFile());
+        }
+    }
+
+    private static void testBukkitYamlSaveStagesBeforeReplacing() throws Exception {
+        Path directory = Files.createTempDirectory("haswell-bukkit-yaml-");
+        Path target = directory.resolve("config.yml");
+        try {
+            Files.write(target, "old config\n".getBytes(StandardCharsets.UTF_8));
+            org.bukkit.configuration.file.YamlConfiguration yaml =
+                    new org.bukkit.configuration.file.YamlConfiguration();
+            yaml.set("audit.regression", "saved");
+            yaml.save(target.toFile());
+            String saved = new String(Files.readAllBytes(target), StandardCharsets.UTF_8);
+            check("Bukkit YAML save writes valid serialized data over an existing file",
+                    saved.contains("audit:") && saved.contains("regression: saved")
+                            && !saved.contains("old config"));
+
+            Path linkedTarget = directory.resolve("real-config.yml");
+            Path configLink = directory.resolve("linked-config.yml");
+            Files.write(linkedTarget, "old linked config\n".getBytes(StandardCharsets.UTF_8));
+            Files.createSymbolicLink(configLink, linkedTarget.getFileName());
+            yaml.save(configLink.toFile());
+            String linkedSaved = new String(Files.readAllBytes(linkedTarget), StandardCharsets.UTF_8);
+            check("Bukkit YAML save updates the target without replacing a configured symlink",
+                    Files.isSymbolicLink(configLink) && linkedSaved.contains("regression: saved")
+                            && !linkedSaved.contains("old linked config"));
+
+            Class<?> fileConfigurationClass = Class.forName("org.bukkit.configuration.file.FileConfiguration");
+            Method replace = fileConfigurationClass.getDeclaredMethod("replaceFileAtomically", Path.class, Path.class);
+            replace.setAccessible(true);
+            Files.write(target, "last good config\n".getBytes(StandardCharsets.UTF_8));
+            boolean failedAsExpected = false;
+            try {
+                replace.invoke(null, directory.resolve("missing.tmp"), target);
+            } catch (InvocationTargetException expected) {
+                failedAsExpected = expected.getCause() instanceof IOException;
+            }
+            check("failed Bukkit config replacement leaves the last good file intact",
+                    failedAsExpected && "last good config\n".equals(
+                            new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+        } finally {
+            deleteRecursively(directory.toFile());
+        }
+    }
+
+    private static void testBukkitPluginResourceSaveIsAtomic() throws Exception {
+        Class<?> javaPluginClass = Class.forName("org.bukkit.plugin.java.JavaPlugin");
+        Method copy = javaPluginClass.getDeclaredMethod(
+                "copyResourceAtomically", InputStream.class, File.class, boolean.class);
+        copy.setAccessible(true);
+        Path directory = Files.createTempDirectory("haswell-plugin-resource-");
+        Path target = directory.resolve("config.yml");
+        try {
+            Files.write(target, "old plugin config".getBytes(StandardCharsets.UTF_8));
+            TrackingInputStream replacement = new TrackingInputStream("new plugin config".getBytes(StandardCharsets.UTF_8));
+            boolean copied = Boolean.TRUE.equals(copy.invoke(null, replacement, target.toFile(), true));
+            check("Bukkit plugin resource replacement writes the full file and closes the resource",
+                    copied && replacement.closed && "new plugin config".equals(
+                            new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+
+            Files.write(target, "keep existing resource".getBytes(StandardCharsets.UTF_8));
+            TrackingInputStream ignored = new TrackingInputStream("must not replace".getBytes(StandardCharsets.UTF_8));
+            boolean skipped = Boolean.FALSE.equals(copy.invoke(null, ignored, target.toFile(), false));
+            check("Bukkit saveResource(false) preserves existing files and closes the resource",
+                    skipped && ignored.closed && "keep existing resource".equals(
+                            new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+
+            FailingInputStream failing = new FailingInputStream();
+            boolean failedAsExpected = false;
+            try {
+                copy.invoke(null, failing, target.toFile(), true);
+            } catch (InvocationTargetException expected) {
+                failedAsExpected = expected.getCause() instanceof IOException;
+            }
+            check("failed Bukkit resource copy leaves the previous file intact and closes the input",
+                    failedAsExpected && failing.closed && "keep existing resource".equals(
+                            new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+
+            Path realTarget = directory.resolve("real-resource.yml");
+            Path link = directory.resolve("linked-resource.yml");
+            Files.write(realTarget, "old linked resource".getBytes(StandardCharsets.UTF_8));
+            Files.createSymbolicLink(link, realTarget.getFileName());
+            TrackingInputStream linked = new TrackingInputStream("new linked resource".getBytes(StandardCharsets.UTF_8));
+            boolean linkedCopy = Boolean.TRUE.equals(copy.invoke(null, linked, link.toFile(), true));
+            check("Bukkit plugin resource replacement updates a symlink target without unlinking it",
+                    linkedCopy && linked.closed && Files.isSymbolicLink(link)
+                            && "new linked resource".equals(
+                                    new String(Files.readAllBytes(realTarget), StandardCharsets.UTF_8)));
+        } finally {
+            deleteRecursively(directory.toFile());
+        }
+    }
+
+    private static void testLibraryChecksumWriteIsAtomic() throws Exception {
+        Method write = LibraryManager.class.getDeclaredMethod("writeChecksumAtomically", Path.class, String.class);
+        write.setAccessible(true);
+        Path directory = Files.createTempDirectory("haswell-checksum-write-");
+        Path checksum = directory.resolve("library.jar.md5");
+        try {
+            Files.write(checksum, "old checksum\n".getBytes(StandardCharsets.UTF_8));
+            write.invoke(null, checksum, "new checksum\n");
+            check("library integrity records replace the checksum as a complete staged file",
+                    "new checksum\n".equals(new String(Files.readAllBytes(checksum), StandardCharsets.UTF_8)));
+
+            Files.write(checksum, "last good checksum\n".getBytes(StandardCharsets.UTF_8));
+            boolean failedAsExpected = false;
+            try {
+                write.invoke(null, checksum, (Object) null);
+            } catch (InvocationTargetException expected) {
+                failedAsExpected = expected.getCause() instanceof NullPointerException;
+            }
+            check("failed checksum staging preserves the previous integrity record",
+                    failedAsExpected && "last good checksum\n".equals(
+                            new String(Files.readAllBytes(checksum), StandardCharsets.UTF_8)));
+
+            Path realChecksum = directory.resolve("real-library.md5");
+            Path checksumLink = directory.resolve("linked-library.md5");
+            Files.write(realChecksum, "old linked checksum\n".getBytes(StandardCharsets.UTF_8));
+            Files.createSymbolicLink(checksumLink, realChecksum.getFileName());
+            write.invoke(null, checksumLink, "new linked checksum\n");
+            check("checksum update preserves the target of a configured symlink",
+                    Files.isSymbolicLink(checksumLink)
+                            && "new linked checksum\n".equals(
+                                    new String(Files.readAllBytes(realChecksum), StandardCharsets.UTF_8)));
+        } finally {
+            deleteRecursively(directory.toFile());
+        }
+    }
+
+    private static void testServerIconResolvesBesideServerJar() throws Exception {
+        Path temporaryRoot = Files.createTempDirectory("haswell-server-icon-");
+        try {
+            Path serverDirectory = Files.createDirectories(temporaryRoot.resolve("server"));
+            Path libraryRoot = Files.createDirectories(serverDirectory.resolve("libraries"));
+            Path serverJar = Files.createFile(serverDirectory.resolve("server.jar"));
+            Path unrelatedWorkingDirectory = Files.createDirectories(temporaryRoot.resolve("wrapper-cwd"));
+            checkEquals("library root for a runnable jar is beside that jar",
+                    libraryRoot.toAbsolutePath().normalize(),
+                    LibraryManager.resolveLibraryRoot(serverJar, unrelatedWorkingDirectory));
+            Path explodedClasses = Files.createDirectories(temporaryRoot.resolve("classes"));
+            checkEquals("exploded classes use the working directory libraries folder",
+                    unrelatedWorkingDirectory.resolve("libraries").toAbsolutePath().normalize(),
+                    LibraryManager.resolveLibraryRoot(explodedClasses, unrelatedWorkingDirectory));
+            Path resolved = LibraryManager.resolveServerDirectory(libraryRoot, unrelatedWorkingDirectory);
+            checkEquals("server files resolve beside the server jar rather than the wrapper CWD",
+                    serverDirectory.toAbsolutePath().normalize(), resolved);
+            checkEquals("default server icon uses the jar-adjacent path when neither location has an icon",
+                    serverDirectory.resolve("server-icon.png").toFile(),
+                    LibraryManager.resolveServerIconFile(libraryRoot, unrelatedWorkingDirectory));
+
+            Path legacyIcon = unrelatedWorkingDirectory.resolve("server-icon.png");
+            Files.write(legacyIcon, new byte[] { 1 });
+            checkEquals("existing CWD icon remains a fallback when no jar-adjacent icon exists",
+                    legacyIcon.toFile(), LibraryManager.resolveServerIconFile(libraryRoot, unrelatedWorkingDirectory));
+
+            Path jarIcon = serverDirectory.resolve("server-icon.png");
+            Files.write(jarIcon, new byte[] { 2 });
+            checkEquals("jar-adjacent icon takes priority when both locations exist",
+                    jarIcon.toFile(), LibraryManager.resolveServerIconFile(libraryRoot, unrelatedWorkingDirectory));
+
+            Path developmentDirectory = Files.createDirectories(temporaryRoot.resolve("development"));
+            Path developmentClasses = Files.createDirectories(temporaryRoot.resolve("classes"));
+            Path developmentLibraries = LibraryManager.resolveLibraryRoot(developmentClasses, developmentDirectory);
+            checkEquals("exploded classes resolve libraries and server files to the working directory",
+                    developmentDirectory.toAbsolutePath().normalize(),
+                    LibraryManager.resolveServerDirectory(developmentLibraries, developmentDirectory));
+        } finally {
+            deleteRecursively(temporaryRoot.toFile());
+        }
+    }
+
+    private static void testWorldTickCachesAreClearedOnUnload() throws Exception {
+        Map<String, net.minecraftforge.cauldron.TileEntityCache> originalTileCaches =
+                CauldronHooks.tileEntityCache.get(net.minecraft.tileentity.TileEntity.class);
+        Map<String, net.minecraftforge.cauldron.SushchestvoCache> originalEntityCaches =
+                CauldronHooks.sushchestvoCache.get(net.minecraft.entity.Entity.class);
+        String unloadedWorld = "haswell-regression-unloaded-world";
+        String retainedWorld = "haswell-regression-retained-world";
+        Map<String, net.minecraftforge.cauldron.TileEntityCache> tileCaches =
+                new HashMap<String, net.minecraftforge.cauldron.TileEntityCache>();
+        tileCaches.put(unloadedWorld, null);
+        Map<String, net.minecraftforge.cauldron.SushchestvoCache> entityCaches =
+                new HashMap<String, net.minecraftforge.cauldron.SushchestvoCache>();
+        entityCaches.put(unloadedWorld, null);
+        entityCaches.put(retainedWorld, null);
+        try {
+            CauldronHooks.tileEntityCache.put(net.minecraft.tileentity.TileEntity.class, tileCaches);
+            CauldronHooks.sushchestvoCache.put(net.minecraft.entity.Entity.class, entityCaches);
+            Method clear = CauldronHooks.class.getDeclaredMethod("clearWorldTickCaches", String.class);
+            clear.setAccessible(true);
+            clear.invoke(null, unloadedWorld.toUpperCase(Locale.ROOT));
+
+            check("world unload clears its tile caches and prunes empty class maps",
+                    !CauldronHooks.tileEntityCache.containsKey(net.minecraft.tileentity.TileEntity.class));
+            check("world unload clears only matching entity caches and retains other worlds",
+                    CauldronHooks.sushchestvoCache.get(net.minecraft.entity.Entity.class) == entityCaches
+                            && !entityCaches.containsKey(unloadedWorld) && entityCaches.containsKey(retainedWorld));
+        } finally {
+            CauldronHooks.tileEntityCache.remove(net.minecraft.tileentity.TileEntity.class);
+            CauldronHooks.sushchestvoCache.remove(net.minecraft.entity.Entity.class);
+            if (originalTileCaches != null) {
+                CauldronHooks.tileEntityCache.put(net.minecraft.tileentity.TileEntity.class, originalTileCaches);
+            }
+            if (originalEntityCaches != null) {
+                CauldronHooks.sushchestvoCache.put(net.minecraft.entity.Entity.class, originalEntityCaches);
+            }
+        }
+    }
+
     private static void testChunkKeySetPreservesVanillaSetContract() throws Exception {
         String providerResource = "net/minecraft/world/gen/ChunkProviderServer.class";
         java.util.Enumeration<java.net.URL> providerClasses = HaswellCoreCodeRegressionSelfTest.class
@@ -965,6 +1622,35 @@ public final class HaswellCoreCodeRegressionSelfTest {
                     missingResource instanceof java.io.FileNotFoundException
                             && java.util.Arrays.equals(previous,
                                     java.nio.file.Files.readAllBytes(destination.toPath())));
+
+            FailingInputStream failingInput = new FailingInputStream();
+            Throwable copyFailure = null;
+            try {
+                copy.invoke(null, failingInput, destination, "/failing-resource");
+            } catch (InvocationTargetException expectedFailure) {
+                copyFailure = expectedFailure.getCause();
+            }
+            check("VersionInfo copy failure preserves the previous destination and closes the stream",
+                    copyFailure instanceof IOException && failingInput.closed
+                            && java.util.Arrays.equals(previous,
+                                    java.nio.file.Files.readAllBytes(destination.toPath())));
+
+            Path symlinkDirectory = java.nio.file.Files.createTempDirectory("haswell-version-symlink-");
+            try {
+                Path realDestination = symlinkDirectory.resolve("real-library.jar");
+                Path linkedDestination = symlinkDirectory.resolve("linked-library.jar");
+                java.nio.file.Files.write(realDestination, "old library".getBytes(StandardCharsets.UTF_8));
+                java.nio.file.Files.createSymbolicLink(linkedDestination, realDestination.getFileName());
+                byte[] replacement = "complete library".getBytes(StandardCharsets.UTF_8);
+                copy.invoke(null, new TrackingInputStream(replacement), linkedDestination.toFile(),
+                        "/linked-library.jar");
+                check("VersionInfo extraction updates the target without replacing its symlink",
+                        java.nio.file.Files.isSymbolicLink(linkedDestination)
+                                && java.util.Arrays.equals(replacement,
+                                        java.nio.file.Files.readAllBytes(realDestination)));
+            } finally {
+                deleteRecursively(symlinkDirectory.toFile());
+            }
         } finally {
             destination.delete();
         }
@@ -1199,6 +1885,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         File dataFolder = null;
         File partialDataFolder = null;
         File existingDataFolder = null;
+        File symlinkDataFolder = null;
         TrackingInputStream resource = new TrackingInputStream(new byte[] { 1, 2, 3 });
         try {
             bukkitServerField = Bukkit.class.getDeclaredField("server");
@@ -1253,6 +1940,22 @@ public final class HaswellCoreCodeRegressionSelfTest {
             check("saveResource preserves the previous target when replacement input fails",
                     existingDirectoryReady && failingReplacement.closed && existingTarget.isFile()
                             && java.util.Arrays.equals(originalContents, Files.readAllBytes(existingTarget.toPath())));
+
+            TrackingInputStream symlinkResource = new TrackingInputStream("symlink resource".getBytes(StandardCharsets.UTF_8));
+            SaveResourceProbePlugin symlinkPlugin = new SaveResourceProbePlugin(
+                    "HCCoreSymlinkResourceProbe" + Long.toHexString(System.nanoTime()), symlinkResource);
+            symlinkDataFolder = symlinkPlugin.getDataFolder();
+            File symlinkParent = new File(symlinkDataFolder, "nested");
+            Files.createDirectories(symlinkParent.toPath());
+            Path realTarget = new File(symlinkParent, "real.yml").toPath();
+            Path linkedTarget = new File(symlinkParent, "linked.yml").toPath();
+            Files.write(realTarget, "old symlink resource".getBytes(StandardCharsets.UTF_8));
+            Files.createSymbolicLink(linkedTarget, realTarget.getFileName());
+            symlinkPlugin.saveResource("nested/linked.yml", true);
+            check("mod-plugin resource replacement updates a symlink target without replacing the link",
+                    symlinkResource.closed && Files.isSymbolicLink(linkedTarget)
+                            && "symlink resource".equals(
+                                    new String(Files.readAllBytes(realTarget), StandardCharsets.UTF_8)));
         } catch (Throwable failure) {
             check("saveResource keeps resource streams and target files safe on failure", false);
             failure.printStackTrace(System.err);
@@ -1266,6 +1969,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             deleteRecursively(dataFolder);
             deleteRecursively(partialDataFolder);
             deleteRecursively(existingDataFolder);
+            deleteRecursively(symlinkDataFolder);
         }
     }
 

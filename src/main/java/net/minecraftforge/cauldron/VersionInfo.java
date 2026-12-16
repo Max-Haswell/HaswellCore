@@ -10,6 +10,14 @@ import com.google.common.collect.Iterables;
 import com.google.common.io.ByteStreams;
 
 import java.io.*;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.HashSet;
+import java.util.Set;
 
 public class VersionInfo {
     public static final VersionInfo INSTANCE = new VersionInfo();
@@ -95,8 +103,72 @@ public class VersionInfo {
             if (inputStream == null) {
                 throw new FileNotFoundException("Bundled resource not found: " + resourcePath);
             }
-            try (InputStream input = inputStream; FileOutputStream output = new FileOutputStream(path)) {
-                ByteStreams.copy(input, output);
+
+            Path destination;
+            Path parent;
+            Path stagedFile = null;
+            boolean moved = false;
+            try (InputStream input = inputStream) {
+                destination = resolveDestination(path.toPath());
+                parent = destination.getParent();
+                if (parent == null) {
+                    throw new IOException("Resource destination has no parent directory: " + path);
+                }
+                Files.createDirectories(parent);
+
+                Set<PosixFilePermission> permissions = null;
+                if (Files.exists(destination)) {
+                    try {
+                        permissions = Files.getPosixFilePermissions(destination);
+                    } catch (IOException unsupported) {
+                        // POSIX permissions are not available on every filesystem.
+                    } catch (UnsupportedOperationException unsupported) {
+                        // POSIX permissions are not available on every filesystem.
+                    }
+                }
+
+                stagedFile = Files.createTempFile(parent, "version-resource-", ".tmp");
+                try (OutputStream output = Files.newOutputStream(stagedFile)) {
+                    ByteStreams.copy(input, output);
+                }
+                if (permissions != null) {
+                    try {
+                        Files.setPosixFilePermissions(stagedFile, permissions);
+                    } catch (IOException ignored) {
+                        // Keep the staged file's defaults if the filesystem cannot copy the old mode.
+                    } catch (UnsupportedOperationException ignored) {
+                        // POSIX permissions are not available on every filesystem.
+                    }
+                }
+                replaceResourceFile(stagedFile, destination);
+                moved = true;
+            } finally {
+                if (stagedFile != null && !moved) {
+                    Files.deleteIfExists(stagedFile);
+                }
+            }
+        }
+
+        private static Path resolveDestination(Path path) throws IOException {
+            Path destination = path.toAbsolutePath().normalize();
+            Set<Path> visited = new HashSet<Path>();
+            while (Files.isSymbolicLink(destination)) {
+                if (!visited.add(destination)) {
+                    throw new IOException("Symbolic link loop in resource destination: " + destination);
+                }
+                Path link = Files.readSymbolicLink(destination);
+                destination = link.isAbsolute() ? link : destination.getParent().resolve(link);
+                destination = destination.toAbsolutePath().normalize();
+            }
+            return destination;
+        }
+
+        private static void replaceResourceFile(Path stagedFile, Path destination) throws IOException {
+            try {
+                Files.move(stagedFile, destination, StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported) {
+                Files.move(stagedFile, destination, StandardCopyOption.REPLACE_EXISTING);
             }
         }
     }

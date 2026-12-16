@@ -12,6 +12,7 @@ import cpw.mods.fml.common.FMLLog;
 import io.github.haswellcore.HaswellCoreConfigs;
 import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
+import io.github.haswellcore.bootstrap.LibraryManager;
 import io.github.haswellcore.util.PermissionsExUpdaterPolicy;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufOutputStream;
@@ -899,7 +900,7 @@ public final class CraftServer implements Server {
     private void loadIcon() {
         icon = new CraftIconCache(null);
         try {
-            final File file = new File(new File("."), "server-icon.png");
+            final File file = LibraryManager.resolveServerIconFile();
             if (file.isFile()) {
                 icon = loadServerIcon0(file);
             }
@@ -1073,6 +1074,7 @@ public final class CraftServer implements Server {
             }
         }
         MinecraftForge.EVENT_BUS.post(new WorldEvent.Unload(handle)); // Cauldron - fire unload event before removing world
+        net.minecraftforge.cauldron.CauldronHooks.clearWorldTickCaches(handle); // HaswellCore - release cache entries keyed by this world's name
         net.minecraftforge.common.util.FakePlayerFactory.unloadWorld(handle); // HaswellCore (HC-02) - release fake players holding this world; ForgeInternalHandler does the same via the event above, the explicit call keeps the cleanup independent of its registration
         worlds.remove(world.getName().toLowerCase(Locale.ROOT));
         DimensionManager.setWorld(handle.provider.dimensionId, null); // Cauldron - remove world from DimensionManager

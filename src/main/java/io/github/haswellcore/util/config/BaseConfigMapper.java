@@ -6,13 +6,19 @@ import org.yaml.snakeyaml.constructor.CustomClassLoaderConstructor;
 import org.yaml.snakeyaml.error.YAMLException;
 import org.yaml.snakeyaml.representer.Representer;
 
+import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.lang.reflect.Field;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,19 +104,19 @@ public class BaseConfigMapper extends BaseConfig {
 	}
 
 	protected void saveToYaml() throws InvalidConfigurationException {
-		try (OutputStreamWriter fileWriter = new OutputStreamWriter(new FileOutputStream(CONFIG_FILE), Charset.forName("UTF-8"))) {
+		try {
+			StringBuilder writeLines = new StringBuilder();
 			if (CONFIG_HEADER != null) {
 				for (String line : CONFIG_HEADER) {
-					fileWriter.write("# " + line + "\n");
+					writeLines.append("# ").append(line).append("\n");
 				}
 
-				fileWriter.write("\n");
+				writeLines.append("\n");
 			}
 
 			Integer depth = 0;
 			ArrayList<String> keyChain = new ArrayList<>();
 			String yamlString = yaml.dump(root.getValues(true));
-			StringBuilder writeLines = new StringBuilder();
 			for (String line : yamlString.split("\n")) {
 				if (line.startsWith(new String(new char[depth]).replace("\0", " "))) {
 					keyChain.add(line.split(":")[0].trim());
@@ -157,7 +163,6 @@ public class BaseConfigMapper extends BaseConfig {
 					search = "";
 				}
 
-
 				if (comments.containsKey(search)) {
 					for (String comment : comments.get(search)) {
 						writeLines.append(new String(new char[depth - 2]).replace("\0", " "));
@@ -167,14 +172,70 @@ public class BaseConfigMapper extends BaseConfig {
 					}
 				}
 
-				writeLines.append(line);
-				writeLines.append("\n");
+				writeLines.append(line).append("\n");
 			}
 
-			fileWriter.write(writeLines.toString());
+			writeAtomically(CONFIG_FILE, writeLines.toString());
 		} catch (IOException e) {
 			throw new InvalidConfigurationException("Could not save YML", e);
 		}
+	}
+
+	static void writeAtomically(File target, String content) throws IOException {
+		Path destination = resolveSymbolicLinkTarget(target.toPath());
+		Path parent = destination.getParent();
+		if (parent == null) {
+			throw new IOException("Config file has no parent directory: " + target);
+		}
+		Files.createDirectories(parent);
+		String fileName = destination.getFileName() == null ? "config" : destination.getFileName().toString();
+		Path temporary = Files.createTempFile(parent, "." + fileName + "-", ".tmp");
+		boolean moved = false;
+		try {
+			java.util.Set<PosixFilePermission> permissions = null;
+			if (Files.exists(destination)) {
+				try {
+					permissions = Files.getPosixFilePermissions(destination);
+				} catch (IOException | UnsupportedOperationException ignored) {
+					// POSIX permissions are not available on every filesystem.
+				}
+			}
+			try (java.io.BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+				writer.write(content);
+			}
+			if (permissions != null) {
+				try {
+					Files.setPosixFilePermissions(temporary, permissions);
+				} catch (IOException | UnsupportedOperationException ignored) {
+					// Keep the staged file's defaults if the filesystem cannot copy the old mode.
+				}
+			}
+			try {
+				Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING,
+						StandardCopyOption.ATOMIC_MOVE);
+			} catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported) {
+				Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+			}
+			moved = true;
+		} finally {
+			if (!moved) {
+				Files.deleteIfExists(temporary);
+			}
+		}
+	}
+
+	private static Path resolveSymbolicLinkTarget(Path path) throws IOException {
+		Path destination = path.toAbsolutePath().normalize();
+		java.util.Set<Path> visited = new java.util.HashSet<Path>();
+		while (Files.isSymbolicLink(destination)) {
+			if (!visited.add(destination)) {
+				throw new IOException("Symbolic link loop in config path: " + destination);
+			}
+			Path link = Files.readSymbolicLink(destination);
+			destination = link.isAbsolute() ? link : destination.getParent().resolve(link);
+			destination = destination.toAbsolutePath().normalize();
+		}
+		return destination;
 	}
 
 	private static String join(List<String> list, String conjunction) {

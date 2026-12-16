@@ -7,6 +7,12 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -298,10 +304,23 @@ public class HaswellCoreModPlugin implements Plugin {
             getLogger().severe("Refusing to save resource outside the data folder: " + resourcePath);
             return;
         }
-        File outFile = resolved.toFile();
+        Path destination;
+        try {
+            destination = resolveResourceDestination(resolved);
+        } catch (IOException ex) {
+            getLogger().log(Level.SEVERE, "Could not resolve resource destination " + resolved, ex);
+            return;
+        }
+        File outFile = destination.toFile();
         File outParent = outFile.getParentFile();
-        if (!outParent.exists() && !outParent.mkdirs()) {
-            getLogger().severe("Could not create directory " + outParent);
+        if (outParent == null) {
+            getLogger().severe("Could not determine parent directory for " + outFile);
+            return;
+        }
+        try {
+            Files.createDirectories(outParent.toPath());
+        } catch (IOException ex) {
+            getLogger().log(Level.SEVERE, "Could not create directory " + outParent, ex);
             return;
         }
         if (!outFile.exists() || replace) {
@@ -309,26 +328,47 @@ public class HaswellCoreModPlugin implements Plugin {
             if (in != null) {
                 File temporaryFile = null;
                 try {
-                    // Write beside the destination first. A failed replacement must leave the
-                    // previous config intact rather than truncating/deleting it.
-                    temporaryFile = File.createTempFile("hccore-", ".tmp", outParent);
-                    try (OutputStream out = new FileOutputStream(temporaryFile)) {
+                    Set<PosixFilePermission> permissions = null;
+                    if (Files.exists(destination)) {
+                        try {
+                            permissions = Files.getPosixFilePermissions(destination);
+                        } catch (IOException unsupported) {
+                            // POSIX permissions are not available on every filesystem.
+                        } catch (UnsupportedOperationException unsupported) {
+                            // POSIX permissions are not available on every filesystem.
+                        }
+                    }
+
+                    // Write beside the resolved destination so failures leave the previous
+                    // resource intact and an existing symlink continues to point to its target.
+                    temporaryFile = Files.createTempFile(outParent.toPath(), "hccore-", ".tmp").toFile();
+                    try (InputStream input = in; OutputStream out = Files.newOutputStream(temporaryFile.toPath())) {
                         byte[] buf = new byte[8192];
                         int length;
-                        while ((length = in.read(buf)) != -1) {
+                        while ((length = input.read(buf)) != -1) {
                             out.write(buf, 0, length);
                         }
-                        out.flush();
+                    }
+                    if (permissions != null) {
+                        try {
+                            Files.setPosixFilePermissions(temporaryFile.toPath(), permissions);
+                        } catch (IOException ignored) {
+                            // Keep the staged file's defaults if the filesystem cannot copy the old mode.
+                        } catch (UnsupportedOperationException ignored) {
+                            // POSIX permissions are not available on every filesystem.
+                        }
                     }
                     if (replace) {
-                        java.nio.file.Files.move(temporaryFile.toPath(), outFile.toPath(),
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        replaceResourceFile(temporaryFile.toPath(), destination);
                     } else {
                         // No REPLACE_EXISTING: if another writer created the file after the
                         // initial check, preserve it and report the race instead of overwriting.
-                        java.nio.file.Files.move(temporaryFile.toPath(), outFile.toPath());
+                        Files.move(temporaryFile.toPath(), destination);
                     }
                     temporaryFile = null;
+                } catch (FileAlreadyExistsException anotherWriterWon) {
+                    getLogger().warning("Could not save " + outFile.getName() + " to " + outFile
+                            + " because " + outFile.getName() + " already exists.");
                 } catch (IOException ex) {
                     getLogger().log(Level.SEVERE, "Could not save resource " + resourcePath + " to " + outFile, ex);
                 } finally {
@@ -344,6 +384,29 @@ public class HaswellCoreModPlugin implements Plugin {
         } else {
             getLogger().warning("Could not save " + outFile.getName() + " to " + outFile
                     + " because " + outFile.getName() + " already exists.");
+        }
+    }
+
+    private static Path resolveResourceDestination(Path path) throws IOException {
+        Path destination = path.toAbsolutePath().normalize();
+        Set<Path> visited = new HashSet<Path>();
+        while (Files.isSymbolicLink(destination)) {
+            if (!visited.add(destination)) {
+                throw new IOException("Symbolic link loop in plugin resource destination: " + destination);
+            }
+            Path link = Files.readSymbolicLink(destination);
+            destination = link.isAbsolute() ? link : destination.getParent().resolve(link);
+            destination = destination.toAbsolutePath().normalize();
+        }
+        return destination;
+    }
+
+    private static void replaceResourceFile(Path temporary, Path destination) throws IOException {
+        try {
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported) {
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

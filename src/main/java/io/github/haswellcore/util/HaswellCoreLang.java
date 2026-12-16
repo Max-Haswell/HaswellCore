@@ -5,6 +5,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,6 +22,8 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import io.github.haswellcore.bootstrap.LibraryManager;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
@@ -49,6 +54,7 @@ public final class HaswellCoreLang {
     private static final String LANGUAGE_PROPERTY = "haswellcore.language";
     private static final String LANG_DIR_PROPERTY = "haswellcore.console.langdir";
     private static final String DEFAULT_LANG_DIR = "haswellcore-lang";
+    private static final String LEGACY_LANG_DIR = "haswell-core-lang";
     private static final String RESOURCE_DIR = "/assets/haswellcore/lang/";
 
     /** One console line rule: a regex against the message plus a localized template. */
@@ -667,6 +673,41 @@ public final class HaswellCoreLang {
         return russian != null ? russian : english;
     }
 
+    /** Resolves a configured localization folder beside the server jar, with a CWD compatibility fallback. */
+    static File resolveExternalDirectory(Path libraryRoot, Path workingDirectory, String configuredPath) {
+        Path working = workingDirectory.toAbsolutePath().normalize();
+        Path serverDirectory = libraryRoot.toAbsolutePath().normalize().getParent();
+        if (serverDirectory == null) {
+            serverDirectory = working;
+        }
+        Path requested = Paths.get(configuredPath);
+        if (requested.isAbsolute()) {
+            return requested.normalize().toFile();
+        }
+        if (configuredPath.isEmpty()) {
+            return working.toFile();
+        }
+
+        Path besideJar = serverDirectory.resolve(requested).normalize();
+        Path legacyWorkingDirectory = working.resolve(requested).normalize();
+        if (!besideJar.equals(legacyWorkingDirectory)
+                && !Files.exists(besideJar)
+                && Files.isDirectory(legacyWorkingDirectory)) {
+            return legacyWorkingDirectory.toFile();
+        }
+        return besideJar.toFile();
+    }
+
+    /** The current default folder wins; the pre-rename folder is used only if no new folder exists. */
+    static File resolveDefaultExternalDirectory(Path libraryRoot, Path workingDirectory) {
+        File current = resolveExternalDirectory(libraryRoot, workingDirectory, DEFAULT_LANG_DIR);
+        if (current.isDirectory()) {
+            return current;
+        }
+        File legacy = resolveExternalDirectory(libraryRoot, workingDirectory, LEGACY_LANG_DIR);
+        return legacy.isDirectory() ? legacy : current;
+    }
+
     private static synchronized void ensureLoaded() {
         if (loaded) {
             return;
@@ -676,13 +717,9 @@ public final class HaswellCoreLang {
         if (langDir == null) {
             langDir = System.getProperty("haswell.console.langdir"); // pre-rename key
         }
-        if (langDir == null) {
-            langDir = DEFAULT_LANG_DIR;
-            if (new File("haswell-core-lang").isDirectory()) {
-                langDir = "haswell-core-lang"; // pre-rename default folder
-            }
-        }
-        File externalDir = new File(langDir);
+        File externalDir = langDir == null
+                ? resolveDefaultExternalDirectory(LibraryManager.LIBRARY_ROOT, Paths.get("."))
+                : resolveExternalDirectory(LibraryManager.LIBRARY_ROOT, Paths.get("."), langDir);
         Properties achievementTitles = loadJar("achievement-titles-ru.properties");
         achievementTitles.putAll(loadExternal(externalDir, "achievement-titles-ru.properties"));
         for (String key : achievementTitles.stringPropertyNames()) {

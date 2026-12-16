@@ -14,16 +14,22 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.io.PushbackInputStream;
 import java.io.Reader;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -110,13 +116,29 @@ public class Configuration
             }
             catch (Throwable e)
             {
-                File fileBak = new File(file.getAbsolutePath() + "_" + 
-                        new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + ".errored");
-                FMLLog.severe("An exception occurred while loading config file %s. This file will be renamed to %s " +
-                		"and a new config file will be generated.", file.getName(), fileBak.getName());
+                String backupPrefix = file.getAbsolutePath() + "_"
+                        + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
+                File fileBak = new File(backupPrefix + ".errored");
+                int suffix = 1;
+                while (Files.exists(fileBak.toPath(), LinkOption.NOFOLLOW_LINKS))
+                {
+                    fileBak = new File(backupPrefix + "_" + suffix++ + ".errored");
+                }
+                FMLLog.severe("An exception occurred while loading config file %s. Attempting to move it to %s " +
+                        "before generating a new config file.", file.getName(), fileBak.getName());
                 e.printStackTrace();
-                
-                file.renameTo(fileBak);
+
+                try
+                {
+                    moveCorruptConfigToBackup(file.toPath(), fileBak.toPath());
+                }
+                catch (IOException backupFailure)
+                {
+                    e.addSuppressed(backupFailure);
+                    FMLLog.severe("Failed to back up corrupt config file %s to %s: %s",
+                            file.getName(), fileBak.getName(), backupFailure.getMessage());
+                    throw new RuntimeException("Unable to recover corrupt configuration file " + file, e);
+                }
                 load();
             }
         }
@@ -1060,64 +1082,143 @@ public class Configuration
 
         try
         {
-            if (file.getParentFile() != null)
+            Path target = resolveConfigTarget(file.getAbsoluteFile().toPath());
+            Path parent = target.getParent();
+            if (parent == null)
             {
-                file.getParentFile().mkdirs();
+                throw new IOException("Configuration file has no parent directory: " + file);
             }
-
-            if (!file.exists() && !file.createNewFile())
+            Files.createDirectories(parent);
+            if (!Files.exists(target) && !target.toFile().createNewFile() && !Files.exists(target))
+            {
+                return;
+            }
+            if (!target.toFile().canWrite())
             {
                 return;
             }
 
-            if (file.canWrite())
+            Set<PosixFilePermission> permissions = null;
+            try
             {
-                // HaswellCore (UltramineCore #180): write the config to a .tmp file first and
-                // only swap it in once the write completed, so a crash or power loss mid-save
-                // cannot leave a truncated config behind - mods would silently fall back to
-                // their defaults on the next start.
-                File tmpFile = new File(file.getAbsolutePath() + ".tmp");
-                FileOutputStream fos = new FileOutputStream(tmpFile);
-                BufferedWriter buffer = new BufferedWriter(new OutputStreamWriter(fos, defaultEncoding));
+                permissions = Files.getPosixFilePermissions(target);
+            }
+            catch (IOException unsupported)
+            {
+                // POSIX permissions are not available on every filesystem.
+            }
+            catch (UnsupportedOperationException unsupported)
+            {
+                // POSIX permissions are not available on every filesystem.
+            }
 
-                buffer.write("# Configuration file" + NEW_LINE + NEW_LINE);
+            Path stagedFile = null;
+            try
+            {
+                // Keep the staged file in the same directory so replacement can be atomic.
+                stagedFile = Files.createTempFile(parent, "cauldron-config-", ".tmp");
+                try (BufferedWriter buffer = Files.newBufferedWriter(stagedFile,
+                        java.nio.charset.Charset.forName(defaultEncoding)))
+                {
+                    buffer.write("# Configuration file" + NEW_LINE + NEW_LINE);
 
-                if (this.definedConfigVersion != null)
-                    buffer.write(CONFIG_VERSION_MARKER + ": " + this.definedConfigVersion + NEW_LINE + NEW_LINE);
-                
-                if (children.isEmpty())
-                {
-                    save(buffer);
-                }
-                else
-                {
-                    for (Map.Entry<String, Configuration> entry : children.entrySet())
+                    if (this.definedConfigVersion != null)
+                        buffer.write(CONFIG_VERSION_MARKER + ": " + this.definedConfigVersion + NEW_LINE + NEW_LINE);
+
+                    if (children.isEmpty())
                     {
-                        buffer.write("START: \"" + entry.getKey() + "\"" + NEW_LINE);
-                        entry.getValue().save(buffer);
-                        buffer.write("END: \"" + entry.getKey() + "\"" + NEW_LINE + NEW_LINE);
+                        save(buffer);
+                    }
+                    else
+                    {
+                        for (Map.Entry<String, Configuration> entry : children.entrySet())
+                        {
+                            buffer.write("START: \"" + entry.getKey() + "\"" + NEW_LINE);
+                            entry.getValue().save(buffer);
+                            buffer.write("END: \"" + entry.getKey() + "\"" + NEW_LINE + NEW_LINE);
+                        }
                     }
                 }
 
-                buffer.close();
-                fos.close();
-
-                // HaswellCore (UltramineCore #180): atomically replace the config file with
-                // the freshly written .tmp copy. If the old file is locked (Windows), keep
-                // both and let the next save retry instead of losing the config entirely.
-                if (file.exists() && !file.delete())
+                if (permissions != null)
                 {
-                    return;
+                    try
+                    {
+                        Files.setPosixFilePermissions(stagedFile, permissions);
+                    }
+                    catch (IOException failedToCopyPermissions)
+                    {
+                        FMLLog.warning("Failed to preserve permissions on config file %s: %s",
+                                target, failedToCopyPermissions.getMessage());
+                    }
+                    catch (UnsupportedOperationException unsupported)
+                    {
+                        // The target filesystem does not support POSIX permissions.
+                    }
                 }
-                if (!tmpFile.renameTo(file))
+
+                replaceConfigFile(stagedFile, target);
+                stagedFile = null;
+            }
+            finally
+            {
+                if (stagedFile != null)
                 {
-                    FMLLog.warning("Failed to move the config file %s into place", file.getName());
+                    try
+                    {
+                        Files.deleteIfExists(stagedFile);
+                    }
+                    catch (IOException cleanupFailed)
+                    {
+                        FMLLog.warning("Failed to remove temporary config file %s: %s",
+                                stagedFile, cleanupFailed.getMessage());
+                    }
                 }
             }
         }
         catch (IOException e)
         {
             e.printStackTrace();
+        }
+    }
+
+    static void moveCorruptConfigToBackup(Path source, Path backup) throws IOException
+    {
+        if (Files.exists(backup, LinkOption.NOFOLLOW_LINKS))
+        {
+            throw new FileAlreadyExistsException(backup.toString());
+        }
+        // No REPLACE_EXISTING: never discard an earlier recovery copy.
+        Files.move(source, backup);
+    }
+
+    static Path resolveConfigTarget(Path path) throws IOException
+    {
+        Path target = path.toAbsolutePath().normalize();
+        Set<Path> visited = new HashSet<Path>();
+        while (Files.isSymbolicLink(target))
+        {
+            if (!visited.add(target))
+            {
+                throw new IOException("Symbolic link loop in configuration path: " + target);
+            }
+            Path link = Files.readSymbolicLink(target);
+            target = link.isAbsolute() ? link : target.getParent().resolve(link);
+            target = target.toAbsolutePath().normalize();
+        }
+        return target;
+    }
+
+    static void replaceConfigFile(Path stagedFile, Path target) throws IOException
+    {
+        try
+        {
+            Files.move(stagedFile, target, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        }
+        catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported)
+        {
+            Files.move(stagedFile, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

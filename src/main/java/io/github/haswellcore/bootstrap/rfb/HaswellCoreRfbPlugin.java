@@ -5,6 +5,7 @@ import com.gtnewhorizons.retrofuturabootstrap.api.RfbClassTransformer;
 import com.gtnewhorizons.retrofuturabootstrap.api.RfbPlugin;
 import io.github.haswellcore.bootstrap.DeferredLibraries;
 import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
+import io.github.haswellcore.bootstrap.HaswellCoreServerMainHook;
 import io.github.haswellcore.bootstrap.Lwjgl3ifyIntegration;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -12,6 +13,9 @@ import org.jetbrains.annotations.Nullable;
 public class HaswellCoreRfbPlugin implements RfbPlugin {
     @Override
     public void onConstruction(@NotNull PluginContext ctx) {
+        // The early RFB plugin emits console output before FML reaches ServerLaunchWrapper.main.
+        // Load inject.properties first so the first translated line sees the configured langdir.
+        HaswellCoreServerMainHook.loadInjectProperties();
         HaswellCoreConsoleStream.install();
         nameLaunchThreadMain();
         Lwjgl3ifyIntegration.registerExtensibleEnums();

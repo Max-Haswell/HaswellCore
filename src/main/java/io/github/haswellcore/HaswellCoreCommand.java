@@ -20,7 +20,6 @@ import org.spigotmc.RestartCommand;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.text.DecimalFormat;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class HaswellCoreCommand extends Command {
@@ -281,7 +280,7 @@ public class HaswellCoreCommand extends Command {
     }
 
     private void processHeap(CommandSender sender, String[] args) {
-        File file = new File(new File(new File("."), "dumps"), "heap-dump-" + new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date()) + "-server.hprof");
+        File file = CauldronHooks.uniqueDumpFile(new File("dumps"), "heap-dump-", "-server.hprof");
         sender.sendMessage("Writing heap dump to: " + file);
         if (CauldronHooks.tryDumpHeap(file, true)) {
             sender.sendMessage("Heap dump complete: " + file);
@@ -311,7 +310,7 @@ public class HaswellCoreCommand extends Command {
         }
         boolean dumpAll = ((args.length > 2) && "all".equalsIgnoreCase(args[2]));
 
-        File file = new File(new File(new File("."), "chunk-dumps"), "chunk-info-" + new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date()) + "-server.txt");
+        File file = CauldronHooks.uniqueDumpFile(new File("chunk-dumps"), "chunk-info-", "-server.txt");
         sender.sendMessage("Writing chunk info to: " + file);
         if (CauldronHooks.tryWriteChunks(file, dumpAll)) {
             sender.sendMessage("Chunk info complete: " + file);

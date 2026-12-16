@@ -10,7 +10,6 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -18,6 +17,13 @@ import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.Charset;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.MemoryConfiguration;
@@ -101,13 +107,83 @@ public abstract class FileConfiguration extends MemoryConfiguration {
         Files.createParentDirs(file);
 
         String data = saveToString();
+        Path destination = resolveSaveTarget(file);
+        Path parent = destination.getParent();
+        if (parent == null) {
+            throw new IOException("Configuration file has no parent directory: " + file);
+        }
+        java.nio.file.Files.createDirectories(parent);
 
-        Writer writer = new OutputStreamWriter(new FileOutputStream(file), UTF8_OVERRIDE && !UTF_BIG ? Charsets.UTF_8 : Charset.defaultCharset());
+        if (!java.nio.file.Files.exists(destination)
+                && !destination.toFile().createNewFile()
+                && !java.nio.file.Files.exists(destination)) {
+            throw new IOException("Could not create configuration file: " + file);
+        }
+        if (!destination.toFile().canWrite()) {
+            throw new IOException("Configuration file is not writable: " + file);
+        }
 
+        Set<PosixFilePermission> permissions = null;
         try {
-            writer.write(data);
+            permissions = java.nio.file.Files.getPosixFilePermissions(destination);
+        } catch (IOException ignored) {
+            // POSIX permissions are not available on every filesystem.
+        } catch (UnsupportedOperationException ignored) {
+            // POSIX permissions are not available on every filesystem.
+        }
+
+        Path stagedFile = java.nio.file.Files.createTempFile(parent, "bukkit-config-", ".tmp");
+        boolean moved = false;
+        try {
+            Writer writer = null;
+            try {
+                writer = new OutputStreamWriter(java.nio.file.Files.newOutputStream(stagedFile),
+                        UTF8_OVERRIDE && !UTF_BIG ? Charsets.UTF_8 : Charset.defaultCharset());
+                writer.write(data);
+            } finally {
+                if (writer != null) {
+                    writer.close();
+                }
+            }
+
+            if (permissions != null) {
+                try {
+                    java.nio.file.Files.setPosixFilePermissions(stagedFile, permissions);
+                } catch (IOException ignored) {
+                    // Keep the staged file's defaults if the filesystem cannot copy the old mode.
+                } catch (UnsupportedOperationException ignored) {
+                    // Keep the staged file's defaults if the filesystem cannot copy the old mode.
+                }
+            }
+            replaceFileAtomically(stagedFile, destination);
+            moved = true;
         } finally {
-            writer.close();
+            if (!moved) {
+                java.nio.file.Files.deleteIfExists(stagedFile);
+            }
+        }
+    }
+
+    private static Path resolveSaveTarget(File file) throws IOException {
+        Path destination = file.toPath().toAbsolutePath().normalize();
+        Set<Path> visited = new HashSet<Path>();
+        while (java.nio.file.Files.isSymbolicLink(destination)) {
+            if (!visited.add(destination)) {
+                throw new IOException("Symbolic link loop in configuration path: " + destination);
+            }
+            Path link = java.nio.file.Files.readSymbolicLink(destination);
+            destination = link.isAbsolute() ? link : destination.getParent().resolve(link);
+            destination = destination.toAbsolutePath().normalize();
+        }
+        return destination;
+    }
+
+    static void replaceFileAtomically(Path stagedFile, Path destination) throws IOException {
+        try {
+            java.nio.file.Files.move(stagedFile, destination, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported) {
+            java.nio.file.Files.move(stagedFile, destination, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

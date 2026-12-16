@@ -13,9 +13,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.util.StringUtil;
 
 import java.io.File;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 public class CauldronCommand extends Command {
@@ -84,7 +82,7 @@ public class CauldronCommand extends Command {
     }
 
     private void processHeap(CommandSender sender, String[] args) {
-        File file = new File(new File(new File("."), "dumps"), "heap-dump-" + new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date()) + "-server.bin");
+        File file = CauldronHooks.uniqueDumpFile(new File("dumps"), "heap-dump-", "-server.bin");
         sender.sendMessage("Writing heap dump to: " + file);
         if (CauldronHooks.tryDumpHeap(file, true)) {
             sender.sendMessage("Heap dump complete: " + file);
@@ -114,7 +112,7 @@ public class CauldronCommand extends Command {
         }
         boolean dumpAll = ((args.length > 2) && "all".equalsIgnoreCase(args[2]));
 
-        File file = new File(new File(new File("."), "chunk-dumps"), "chunk-info-" + new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date()) + "-server.txt");
+        File file = CauldronHooks.uniqueDumpFile(new File("chunk-dumps"), "chunk-info-", "-server.txt");
         sender.sendMessage("Writing chunk info to: " + file);
         if (CauldronHooks.tryWriteChunks(file, dumpAll)) {
             sender.sendMessage("Chunk info complete: " + file);

@@ -2,7 +2,6 @@ package net.minecraftforge.cauldron;
 
 import com.google.gson.stream.JsonWriter;
 import gnu.trove.map.hash.TObjectIntHashMap;
-import gnu.trove.map.hash.TObjectLongHashMap;
 import io.github.haswellcore.HaswellCoreConfigs;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -29,7 +28,9 @@ import java.nio.file.Files;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.text.MessageFormat;
+import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class CauldronHooks {
     // Some mods such as Twilight Forest listen for specific events as their WorldProvider loads to hotload its dimension. This prevents this from happening so MV can create worlds using the same provider without issue.
@@ -41,8 +42,12 @@ public class CauldronHooks {
     public static Map<Class<? extends Entity>, Map<String, SushchestvoCache>> sushchestvoCache =
             new HashMap<Class<? extends Entity>, Map<String, SushchestvoCache>>();
     private static final Map<World, String> normalizedWorldNames = new WeakHashMap<World, String>();
+    private static final AtomicLong DUMP_FILE_SEQUENCE = new AtomicLong();
+    private static final int MAX_RECENT_COLLISION_WARNINGS = 4096;
 
-    private static final TObjectLongHashMap<CollisionWarning> recentWarnings = new TObjectLongHashMap<CollisionWarning>();
+    // Access-ordered so the oldest, least-recently repeated hotspots are evicted first.
+    private static final LinkedHashMap<CollisionWarning, Long> recentWarnings =
+            new LinkedHashMap<CollisionWarning, Long>(128, 0.75f, true);
 
     private static String normalizeWorldName(String worldName) {
         return worldName.toLowerCase(Locale.ROOT);
@@ -55,6 +60,39 @@ public class CauldronHooks {
             normalizedWorldNames.put(world, worldName);
         }
         return worldName;
+    }
+
+    /** Drops per-world tick caches when CraftServer unloads a world. */
+    public static void clearWorldTickCaches(World world) {
+        if (world == null) {
+            return;
+        }
+        clearWorldTickCaches(normalizedWorldName(world));
+        normalizedWorldNames.remove(world);
+    }
+
+    private static void clearWorldTickCaches(String worldName) {
+        String normalized = normalizeWorldName(worldName);
+        for (Iterator<Map.Entry<Class<? extends TileEntity>, Map<String, TileEntityCache>>> entries =
+                tileEntityCache.entrySet().iterator(); entries.hasNext();) {
+            Map<String, TileEntityCache> worldCaches = entries.next().getValue();
+            if (worldCaches != null) {
+                worldCaches.remove(normalized);
+                if (worldCaches.isEmpty()) {
+                    entries.remove();
+                }
+            }
+        }
+        for (Iterator<Map.Entry<Class<? extends Entity>, Map<String, SushchestvoCache>>> entries =
+                sushchestvoCache.entrySet().iterator(); entries.hasNext();) {
+            Map<String, SushchestvoCache> worldCaches = entries.next().getValue();
+            if (worldCaches != null) {
+                worldCaches.remove(normalized);
+                if (worldCaches.isEmpty()) {
+                    entries.remove();
+                }
+            }
+        }
     }
 
     public static void logInfo(String msg, Object... args) {
@@ -223,6 +261,27 @@ public class CauldronHooks {
         return true;
     }
 
+    private static boolean shouldLogCollisionWarning(CollisionWarning warning, long now) {
+        Long lastWarned = recentWarnings.get(warning);
+        if (lastWarned != null && now - lastWarned < 30000L) {
+            return false;
+        }
+        recentWarnings.put(warning, now);
+        trimRecentWarnings(recentWarnings);
+        return true;
+    }
+
+    private static <K, V> void trimRecentWarnings(LinkedHashMap<K, V> warnings) {
+        while (warnings.size() > MAX_RECENT_COLLISION_WARNINGS) {
+            Iterator<K> oldest = warnings.keySet().iterator();
+            if (!oldest.hasNext()) {
+                return;
+            }
+            oldest.next();
+            oldest.remove();
+        }
+    }
+
     public static void logEntitySize(World world, Entity entity, List list) {
         if (!HaswellCoreConfigs.configs.cauldron_logging_entityCollisionChecks) return;
         long largeCountLogSize = HaswellCoreConfigs.configs.cauldron_logging_largeCollisionWarnSize;
@@ -235,11 +294,7 @@ public class CauldronHooks {
                 (MinecraftServer.getServer().getTickCounter() % 10) == 0 &&
                 list.size() >= largeCollisionLogSize) {
             CauldronHooks.CollisionWarning warning = new CauldronHooks.CollisionWarning(world, entity);
-            if (recentWarnings.contains(warning)) {
-                long lastWarned = recentWarnings.get(warning);
-                if ((MinecraftServer.getSystemTimeMillis() - lastWarned) < 30000) return;
-            }
-            recentWarnings.put(warning, System.currentTimeMillis());
+            if (!shouldLogCollisionWarning(warning, System.currentTimeMillis())) return;
             logWarning("Entity collision > {0, number} at: {1}", largeCollisionLogSize, entity);
         }
     }
@@ -351,9 +406,26 @@ public class CauldronHooks {
         return tileEntity != null && tileEntity.canUpdate() && !MinecraftServer.bannedTileEntityUpdates.contains(tileEntity.getClass()); // quick exit
     }
 
+    /** Builds a readable timestamped dump path that stays unique within this server process. */
+    public static File uniqueDumpFile(File directory, String prefix, String suffix) {
+        String timestamp = new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss", Locale.ROOT).format(new Date());
+        while (true) {
+            long sequence = DUMP_FILE_SEQUENCE.getAndIncrement();
+            File candidate = new File(directory, prefix + timestamp + "-" + sequence + suffix);
+            if (!candidate.exists()) {
+                return candidate;
+            }
+        }
+    }
+
     /** Backwards-compatible entry point retained for existing Forge mods. */
     public static void writeChunks(File file, boolean logAll) {
         tryWriteChunks(file, logAll);
+    }
+
+    /** Converts a world position to its chunk coordinate, rounding negative positions down. */
+    static int entityChunkCoordinate(double position) {
+        return MathHelper.floor_double(position) >> 4;
     }
 
     /** Writes a chunk report and returns whether the complete report was saved successfully. */
@@ -383,7 +455,8 @@ public class CauldronHooks {
                     Set<ChunkCoordinates> collidingCoords = new HashSet<ChunkCoordinates>();
                     for (int i = 0; i < world.loadedEntityList.size(); i++) {
                         Entity entity = (Entity) world.loadedEntityList.get(i);
-                        ChunkCoordIntPair chunkCoords = new ChunkCoordIntPair((int) entity.posX >> 4, (int) entity.posZ >> 4);
+                        ChunkCoordIntPair chunkCoords = new ChunkCoordIntPair(
+                                entityChunkCoordinate(entity.posX), entityChunkCoordinate(entity.posZ));
                         chunkEntityCounts.adjustOrPutValue(chunkCoords, 1, 1);
                         classEntityCounts.adjustOrPutValue(entity.getClass(), 1, 1);
                         if ((entity.boundingBox != null) && logAll) {

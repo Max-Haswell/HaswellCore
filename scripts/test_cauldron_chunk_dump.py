@@ -7,6 +7,35 @@ HOOKS = ROOT / "src/main/java/net/minecraftforge/cauldron/CauldronHooks.java"
 
 
 class CauldronChunkDumpTests(unittest.TestCase):
+    def test_entity_chunk_coordinates_floor_negative_positions(self):
+        source = HOOKS.read_text(encoding="utf-8")
+        start = source.index("public static boolean tryWriteChunks(")
+        end = source.index("private static <T> void writeChunkCounts", start)
+        method = source[start:end]
+
+        self.assertIn("entityChunkCoordinate(entity.posX)", method)
+        self.assertIn("entityChunkCoordinate(entity.posZ)", method)
+        self.assertIn("return MathHelper.floor_double(position) >> 4;", source)
+        self.assertNotIn("(int) entity.posX >> 4", method)
+        self.assertNotIn("(int) entity.posZ >> 4", method)
+
+    def test_collision_warning_suppression_uses_a_bounded_lru(self):
+        source = HOOKS.read_text(encoding="utf-8")
+        self.assertIn("MAX_RECENT_COLLISION_WARNINGS = 4096", source)
+        self.assertIn("LinkedHashMap<CollisionWarning, Long>", source)
+        self.assertIn("trimRecentWarnings(recentWarnings);", source)
+        self.assertIn("now - lastWarned < 30000L", source)
+        self.assertIn("oldest.remove();", source)
+
+    def test_heap_and_chunk_commands_use_unique_dump_paths(self):
+        for relative_path in (
+            "src/main/java/io/github/haswellcore/HaswellCoreCommand.java",
+            "src/main/java/net/minecraftforge/cauldron/command/CauldronCommand.java",
+        ):
+            source = (ROOT / relative_path).read_text(encoding="utf-8")
+            self.assertEqual(2, source.count("CauldronHooks.uniqueDumpFile("))
+            self.assertNotIn("new SimpleDateFormat(", source)
+
     def test_tile_count_and_tile_details_use_distinct_json_properties(self):
         source = HOOKS.read_text(encoding="utf-8")
         start = source.index("public static boolean tryWriteChunks(")

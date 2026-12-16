@@ -2,7 +2,6 @@ package org.bukkit.plugin.java;
 
 import java.util.Locale;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -11,8 +10,16 @@ import java.io.Reader;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.Charset;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -243,34 +250,120 @@ public abstract class JavaPlugin extends PluginBase {
         }
 
         resourcePath = resourcePath.replace('\\', '/');
+        Path dataRoot = dataFolder.toPath().toAbsolutePath().normalize();
+        Path outputPath = dataRoot.resolve(resourcePath).normalize();
+        if (!outputPath.startsWith(dataRoot)) {
+            logger.log(Level.SEVERE, "Refusing to save resource outside plugin data folder: " + resourcePath);
+            return;
+        }
+        File outFile = outputPath.toFile();
         InputStream in = getResource(resourcePath);
         if (in == null) {
             throw new IllegalArgumentException("The embedded resource '" + resourcePath + "' cannot be found in " + file);
         }
 
-        File outFile = new File(dataFolder, resourcePath);
-        int lastIndex = resourcePath.lastIndexOf('/');
-        File outDir = new File(dataFolder, resourcePath.substring(0, lastIndex >= 0 ? lastIndex : 0));
-
-        if (!outDir.exists()) {
-            outDir.mkdirs();
-        }
-
         try {
-            if (!outFile.exists() || replace) {
-                OutputStream out = new FileOutputStream(outFile);
-                byte[] buf = new byte[1024];
-                int len;
-                while ((len = in.read(buf)) > 0) {
-                    out.write(buf, 0, len);
-                }
-                out.close();
-                in.close();
-            } else {
+            if (!copyResourceAtomically(in, outFile, replace)) {
                 logger.log(Level.WARNING, "Could not save " + outFile.getName() + " to " + outFile + " because " + outFile.getName() + " already exists.");
             }
         } catch (IOException ex) {
             logger.log(Level.SEVERE, "Could not save " + outFile.getName() + " to " + outFile, ex);
+        }
+    }
+
+    static boolean copyResourceAtomically(InputStream inputStream, File outFile, boolean replace) throws IOException {
+        Path stagedFile = null;
+        boolean moved = false;
+        boolean inputClosed = false;
+        try {
+            Path destination = resolveResourceTarget(outFile.toPath());
+            if (Files.exists(destination) && !replace) {
+                return false;
+            }
+            Path parent = destination.getParent();
+            if (parent == null) {
+                throw new IOException("Resource destination has no parent directory: " + outFile);
+            }
+            Files.createDirectories(parent);
+
+            Set<PosixFilePermission> permissions = null;
+            if (Files.exists(destination)) {
+                try {
+                    permissions = Files.getPosixFilePermissions(destination);
+                } catch (IOException unsupported) {
+                    // POSIX permissions are not available on every filesystem.
+                } catch (UnsupportedOperationException unsupported) {
+                    // POSIX permissions are not available on every filesystem.
+                }
+            }
+
+            stagedFile = Files.createTempFile(parent, "bukkit-resource-", ".tmp");
+            OutputStream output = null;
+            try {
+                output = Files.newOutputStream(stagedFile);
+                ByteStreams.copy(inputStream, output);
+            } finally {
+                if (output != null) {
+                    output.close();
+                }
+            }
+            inputStream.close();
+            inputClosed = true;
+
+            if (permissions != null) {
+                try {
+                    Files.setPosixFilePermissions(stagedFile, permissions);
+                } catch (IOException ignored) {
+                    // Keep the staged file's defaults if the filesystem cannot copy the old mode.
+                } catch (UnsupportedOperationException ignored) {
+                    // POSIX permissions are not available on every filesystem.
+                }
+            }
+
+            if (replace) {
+                replaceResourceFile(stagedFile, destination);
+            } else {
+                try {
+                    Files.move(stagedFile, destination);
+                } catch (FileAlreadyExistsException anotherWriterWon) {
+                    return false;
+                }
+            }
+            moved = true;
+            return true;
+        } finally {
+            try {
+                if (!inputClosed && inputStream != null) {
+                    inputStream.close();
+                }
+            } finally {
+                if (stagedFile != null && !moved) {
+                    Files.deleteIfExists(stagedFile);
+                }
+            }
+        }
+    }
+
+    private static Path resolveResourceTarget(Path path) throws IOException {
+        Path destination = path.toAbsolutePath().normalize();
+        Set<Path> visited = new HashSet<Path>();
+        while (Files.isSymbolicLink(destination)) {
+            if (!visited.add(destination)) {
+                throw new IOException("Symbolic link loop in plugin resource path: " + destination);
+            }
+            Path link = Files.readSymbolicLink(destination);
+            destination = link.isAbsolute() ? link : destination.getParent().resolve(link);
+            destination = destination.toAbsolutePath().normalize();
+        }
+        return destination;
+    }
+
+    private static void replaceResourceFile(Path stagedFile, Path destination) throws IOException {
+        try {
+            Files.move(stagedFile, destination, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported) {
+            Files.move(stagedFile, destination, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

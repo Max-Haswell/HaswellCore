@@ -7,6 +7,11 @@ package net.minecraftforge.common;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -942,14 +947,31 @@ public class ForgeChunkManager
         catch (Exception e)
         {
             File dest = new File(cfgFile.getParentFile(),"forgeChunkLoading.cfg.bak");
-            if (dest.exists())
+            try
             {
-                dest.delete();
+                moveInvalidConfigToBackup(cfgFile.toPath(), dest.toPath());
+                FMLLog.log(Level.ERROR, e, "A critical error occurred reading forgeChunkLoading.cfg; defaults will be used and the invalid file was backed up at %s", dest.getAbsolutePath());
             }
-            cfgFile.renameTo(dest);
-            FMLLog.log(Level.ERROR, e, "A critical error occured reading the forgeChunkLoading.cfg file, defaults will be used - the invalid file is backed up at forgeChunkLoading.cfg.bak");
+            catch (IOException backupFailure)
+            {
+                e.addSuppressed(backupFailure);
+                FMLLog.log(Level.ERROR, e, "A critical error occurred reading forgeChunkLoading.cfg; backup to %s failed, and the previous backup was left untouched", dest.getAbsolutePath());
+            }
         }
         syncConfigDefaults();
+    }
+
+    static void moveInvalidConfigToBackup(Path source, Path destination) throws IOException
+    {
+        try
+        {
+            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        }
+        catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported)
+        {
+            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     /**
