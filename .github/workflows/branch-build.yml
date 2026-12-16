@@ -99,6 +99,20 @@ jobs:
           else
             echo "::error::Gradle output tail: $(tail -25 packages.log | tr '\n' '|' | cut -c1-3000)"
           fi
+          # The Actions log archive is not always reachable from the build sandbox.
+          # Surface each compiler diagnostic with its following symbol/location lines as
+          # check-run annotations so failed javac builds remain debuggable via the API.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          lines = Path("packages.log").read_text(errors="replace").splitlines()
+          for index, line in enumerate(lines):
+              if re.search(r"\.java:\d+: error:", line):
+                  detail = " | ".join(part.strip() for part in lines[index:index + 6] if part.strip())
+                  detail = detail.replace("::", ":")[:3000]
+                  print(f"::error title=javac diagnostic::{detail}")
+          PY
           exit 1
         }
         # Gradle output is redirected above to keep the normal build log readable. Surface
