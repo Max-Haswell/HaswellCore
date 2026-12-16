@@ -9,7 +9,7 @@ import sys
 JAVA_DIAGNOSTIC = re.compile(r"\.java:\d+:\s+(?:error|warning):")
 JAVA_ERROR = re.compile(r"\.java:\d+:\s+error:")
 WORKSPACE_PREFIX = "/home/runner/work/HaswellCore/HaswellCore/"
-ANNOTATION_BATCH_SIZE = 4
+ANNOTATION_BATCH_SIZE = 6
 MAX_ANNOTATION_LENGTH = 3000
 
 

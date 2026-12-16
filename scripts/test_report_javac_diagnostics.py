@@ -41,7 +41,7 @@ class JavacDiagnosticReportingTests(unittest.TestCase):
 
         annotations = annotations_from_log("\n".join(blocks))
 
-        self.assertEqual(len(annotations), 3)
+        self.assertEqual(len(annotations), 2)
         for number in range(9):
             self.assertTrue(
                 any(f"Example{number}.java" in annotation for annotation in annotations)

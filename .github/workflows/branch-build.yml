@@ -103,6 +103,21 @@ jobs:
           # Surface each compiler diagnostic with its following symbol/location lines as
           # check-run annotations so failed javac builds remain debuggable via the API.
           python3 scripts/report_javac_diagnostics.py packages.log
+          world_file="eclipse/cauldron/src/main/java/net/minecraft/world/World.java"
+          world_server_file="eclipse/cauldron/src/main/java/net/minecraft/world/WorldServer.java"
+          if [ -f "$world_file" ]; then
+            source_context=$(
+              {
+                printf '%s\n' 'World.java declarations:'
+                grep -nE '^[[:space:]]*(public|private|protected).*(getSpigotConfig|activity|initLimiter|isProfilingWorld|lightingExecutor|isActiveChunk|addEntity|checkSleepStatus)' "$world_file" || true
+                printf '%s\n' 'World.java final 30 lines:'
+                tail -30 "$world_file"
+                printf '%s\n' 'WorldServer.java around line 573:'
+                sed -n '565,580p' "$world_server_file" 2>/dev/null || true
+              } | tr '\n' '|' | cut -c1-3000
+            )
+            echo "::error title=Generated source context::$source_context"
+          fi
           exit 1
         }
         # Gradle output is redirected above to keep the normal build log readable. Surface
