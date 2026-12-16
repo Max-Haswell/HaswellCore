@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -104,6 +105,28 @@ class AntiXrayRegressionTests(unittest.TestCase):
         self.assertIn("if (!this.isRemote && !this.populating)", hunk)
         self.assertIn("p_147459_1_, p_147459_2_, p_147459_3_", hunk[anti_xray:])
         self.assertIn("antiXrayConfig != null && antiXrayConfig.antiXray && antiXrayConfig.antiXrayInstance != null", hunk)
+
+    def test_world_patch_new_hunk_preserves_offsets_for_following_changes(self):
+        header_pattern = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+        headers = []
+        for line in WORLD_PATCH.read_text(encoding="utf-8").splitlines():
+            match = header_pattern.match(line)
+            if match:
+                old_start, old_count, new_start, new_count = match.groups()
+                headers.append((
+                    int(old_start), int(old_count or 1),
+                    int(new_start), int(new_count or 1),
+                ))
+
+        inserted = next(header for header in headers if header[0] == 651)
+        following = next(header for header in headers if header[0] == 694)
+        old_start, old_count, new_start, new_count = inserted
+
+        self.assertEqual(new_start, 1049)
+        self.assertEqual(
+            following[2] - (new_start + new_count),
+            following[0] - (old_start + old_count),
+        )
 
     def test_invalid_antixray_block_lists_are_filtered_and_engine_mode_is_normalized(self):
         supported_ids = self.anti_xray[
