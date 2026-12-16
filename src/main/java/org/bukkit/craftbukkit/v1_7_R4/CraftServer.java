@@ -108,7 +108,8 @@ public final class CraftServer implements Server {
 
     protected final net.minecraft.server.MinecraftServer console;
     protected final net.minecraft.server.dedicated.DedicatedPlayerList playerList;
-    private final String serverName = "HaswellCore"; // HaswellCore - renamed from "Cauldron" so the boot banner and /version say HaswellCore
+    // Keep our brand first, but retain the Cauldron compatibility token: legacy NMS plugins use Bukkit.getName() to choose SRG names.
+    private final String serverName = "HaswellCore (Cauldron-compatible)";
     private final String serverVersion;
     private final String bukkitVersion = Versioning.getBukkitVersion();
     private final Logger logger = Logger.getLogger("Minecraft");

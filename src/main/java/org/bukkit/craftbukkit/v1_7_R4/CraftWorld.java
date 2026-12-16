@@ -843,15 +843,14 @@ public class CraftWorld implements World {
 
     public void save() {
         this.server.checkSaveState();
+        boolean oldSave = world.levelSaving;
+        world.levelSaving = false;
         try {
-            boolean oldSave = world.levelSaving;
-
-            world.levelSaving = false;
             world.saveAllChunks(true, null);
-
-            world.levelSaving = oldSave;
         } catch (net.minecraft.world.MinecraftException ex) {
-            ex.printStackTrace();
+            server.getLogger().log(java.util.logging.Level.SEVERE, "Failed to save world " + getName(), ex);
+        } finally {
+            world.levelSaving = oldSave;
         }
     }
 

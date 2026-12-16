@@ -656,7 +656,7 @@ jobs:
         if grep -qE 'Done \(' boot.log; then
           # The boot banner must carry the HaswellCore name and the CI-assigned version;
           # this gates both the branding and the releaseTag wiring in one grep.
-          if ! grep -q "This server is running HaswellCore version 1.7.10-haswellcore-v${{ steps.version.outputs.v }}" boot.log; then
+          if ! grep -q "This server is running HaswellCore (Cauldron-compatible) version 1.7.10-haswellcore-v${{ steps.version.outputs.v }}" boot.log; then
             banner=$(grep -m1 'This server is running' boot.log || true)
             echo "::error::vanilla baseline smoke: boot banner missing or wrong: ${banner:-(line not found)}"
             exit 1

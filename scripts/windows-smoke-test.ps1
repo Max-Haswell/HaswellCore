@@ -378,7 +378,7 @@ foreach ($run in $runs) {
         if ($duplicateHeaderLines.Count -gt 0) {
             throw "Console output contains nested timestamp/level headers: $($duplicateHeaderLines[0])"
         }
-        $expectedBanner = 'This server is running HaswellCore version 1\.7\.10-haswellcore-v' + [regex]::Escape($Version)
+        $expectedBanner = 'This server is running HaswellCore \(Cauldron-compatible\) version 1\.7\.10-haswellcore-v' + [regex]::Escape($Version)
         if ($latestText -notmatch $expectedBanner) {
             throw 'The server log is missing the expected HaswellCore version banner.'
         }
