@@ -30,6 +30,23 @@ class JavacDiagnosticReportingTests(unittest.TestCase):
         self.assertIn("%25", annotations[0])
         self.assertIn("%3A%3A", annotations[0])
 
+    def test_groups_all_diagnostics_into_small_batches(self):
+        blocks = []
+        for number in range(9):
+            blocks.append(
+                f"/tmp/Example{number}.java:{number + 1}: error: cannot find symbol\n"
+                f"  symbol: variable missing{number}\n"
+                "  location: class Example"
+            )
+
+        annotations = annotations_from_log("\n".join(blocks))
+
+        self.assertEqual(len(annotations), 3)
+        for number in range(9):
+            self.assertTrue(
+                any(f"Example{number}.java" in annotation for annotation in annotations)
+            )
+
     def test_ignores_non_compiler_errors(self):
         self.assertEqual(annotations_from_log("Gradle task failed\n"), [])
 
