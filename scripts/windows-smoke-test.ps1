@@ -107,6 +107,30 @@ function Copy-IfPresent {
     }
 }
 
+function Invoke-BackupWorldScript {
+    param(
+        [Parameter(Mandatory = $true)][string]$ScriptPath,
+        [Parameter(Mandatory = $true)][string]$RelativeServerPath,
+        [Parameter(Mandatory = $true)][string]$WorkingDirectory
+    )
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $env:ComSpec
+    $startInfo.Arguments = '/d /c ""{0}" "{1}" 7"' -f $ScriptPath, $RelativeServerPath
+    $startInfo.WorkingDirectory = $WorkingDirectory
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) {
+        throw "backup-world.bat failed (exit=$($process.ExitCode)): $stdout`n$stderr"
+    }
+}
+
 # Exercise the Windows backup script from a different working directory with a relative
 # SERVER_DIR. This catches path doubling after pushd (and covers spaces in the server path).
 $backupRoot = Join-Path $env:RUNNER_TEMP 'HaswellCore backup smoke test with spaces'
@@ -124,28 +148,15 @@ Set-Content -LiteralPath (Join-Path $backupWorld 'DIM-1/region/r.0.0.mca') -Valu
 Set-Content -LiteralPath (Join-Path $backupWorld 'DIM1/region/r.0.0.mca') -Value 'end' -NoNewline
 Set-Content -LiteralPath (Join-Path $backupWorld 'region/r.0.0.mca') -Value 'overworld' -NoNewline
 
-$backupStartInfo = New-Object System.Diagnostics.ProcessStartInfo
-$backupStartInfo.FileName = $env:ComSpec
-$backupStartInfo.Arguments = '/d /c ""{0}" "{1}" 7"' -f $backupScript, $relativeServer
-$backupStartInfo.WorkingDirectory = $backupRoot
-$backupStartInfo.UseShellExecute = $false
-$backupStartInfo.CreateNoWindow = $true
-$backupStartInfo.RedirectStandardOutput = $true
-$backupStartInfo.RedirectStandardError = $true
-$backupProcess = [System.Diagnostics.Process]::Start($backupStartInfo)
-$backupStdout = $backupProcess.StandardOutput.ReadToEnd()
-$backupStderr = $backupProcess.StandardError.ReadToEnd()
-$backupProcess.WaitForExit()
-if ($backupProcess.ExitCode -ne 0) {
-    throw "backup-world.bat failed for a relative server path (exit=$($backupProcess.ExitCode)): $backupStdout`n$backupStderr"
-}
+Invoke-BackupWorldScript -ScriptPath $backupScript -RelativeServerPath $relativeServer -WorkingDirectory $backupRoot
 $backupArchives = @(Get-ChildItem -LiteralPath (Join-Path $backupServer 'backups') -Filter 'backup-*.tar.gz' -File)
 if ($backupArchives.Count -ne 1) {
     throw "Expected one backup archive in '${backupServer}\backups', found $($backupArchives.Count)."
 }
-$backupMembers = @(& tar -tzf $backupArchives[0].FullName)
+$firstBackupArchive = $backupArchives[0].FullName
+$backupMembers = @(& tar -tzf $firstBackupArchive)
 if ($LASTEXITCODE -ne 0) {
-    throw "Could not list backup archive '$($backupArchives[0].FullName)'."
+    throw "Could not list backup archive '$firstBackupArchive'."
 }
 foreach ($expectedMember in @(
     'world/level.dat',
@@ -158,7 +169,21 @@ foreach ($expectedMember in @(
         throw "Expected '$expectedMember' exactly once in the Windows backup archive; found $memberCount."
     }
 }
-Write-Output 'PASS Windows backup script relative-path smoke test'
+
+# A second invocation must add a distinct archive rather than overwrite the first run.
+Set-Content -LiteralPath (Join-Path $backupWorld 'level.dat') -Value 'level-second' -NoNewline
+Invoke-BackupWorldScript -ScriptPath $backupScript -RelativeServerPath $relativeServer -WorkingDirectory $backupRoot
+$backupArchives = @(Get-ChildItem -LiteralPath (Join-Path $backupServer 'backups') -Filter 'backup-*.tar.gz' -File)
+if ($backupArchives.Count -ne 2) {
+    throw "Expected two distinct Windows backup archives after a repeated run, found $($backupArchives.Count)."
+}
+foreach ($archive in $backupArchives) {
+    $null = @(& tar -tzf $archive.FullName)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Repeated backup produced an invalid archive '$($archive.FullName)'."
+    }
+}
+Write-Output 'PASS Windows backup script relative-path and repeat-run tests'
 
 $runs = @(
     @{ Name = 'cp1251-default-affinity'; CodePage = 1251; Charset = 'windows-1251'; EnableAffinity = $false },

@@ -51,12 +51,57 @@ if [ -f "$WORLD/session.lock" ] && [ -n "$(find "$WORLD/session.lock" -cmin -1 2
 fi
 
 BACKUPS="$SERVER_DIR/backups"
-STAMP="$(date +%Y%m%d-%H%M%S)"
-ARCHIVE="$BACKUPS/backup-$STAMP.tar.gz"
+# Include the process ID so two invocations in the same second cannot overwrite one
+# another. The fallback suffix below also handles a repeated PID/timestamp safely.
+STAMP="$(date +%Y%m%d-%H%M%S)_$(printf '%010d' "$$")"
 mkdir -p "$BACKUPS"
 
+# Build into a hidden temporary file in the same directory. A failed/interrupted tar
+# must never leave a truncated .tar.gz that rotation could mistake for a valid backup.
+TEMP_ARCHIVE="$(mktemp "$BACKUPS/.backup-$STAMP.XXXXXX")"
+cleanup_temp_archive() {
+    if [ -n "$TEMP_ARCHIVE" ]; then
+        rm -f "$TEMP_ARCHIVE"
+    fi
+}
+trap cleanup_temp_archive EXIT
+
 cd "$SERVER_DIR"
-tar -czf "$ARCHIVE" world
+tar -czf "$TEMP_ARCHIVE" world
+
+# Publish with a no-clobber rename. `mv -n` is available on GNU/Linux and macOS;
+# checking whether the temporary file remains also handles implementations that
+# return success when they skip an existing destination.
+suffix=0
+while :; do
+    if [ "$suffix" -eq 0 ]; then
+        candidate="$BACKUPS/backup-$STAMP.tar.gz"
+    else
+        suffix_text="$(printf '%010d' "$suffix")"
+        candidate="$BACKUPS/backup-${STAMP}_$suffix_text.tar.gz"
+    fi
+
+    if [ -e "$candidate" ] || [ -L "$candidate" ]; then
+        suffix=$((suffix + 1))
+        continue
+    fi
+
+    if mv -n "$TEMP_ARCHIVE" "$candidate" 2>/dev/null && [ ! -e "$TEMP_ARCHIVE" ] && [ -f "$candidate" ]; then
+        ARCHIVE="$candidate"
+        TEMP_ARCHIVE=""
+        trap - EXIT
+        break
+    fi
+
+    if [ -e "$candidate" ] || [ -L "$candidate" ]; then
+        suffix=$((suffix + 1))
+        continue
+    fi
+
+    echo "Не удалось безопасно сохранить архив: $candidate" >&2
+    exit 1
+done
+
 echo "Готово: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 
 # Ротация: оставляем последние KEEP архивов (имена сортируются хронологически).
