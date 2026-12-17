@@ -178,6 +178,12 @@ public class CoreModManager {
         {
         }
 
+        // Publish Forge's authoritative environment detection before coremod discovery.
+        // Some coremods probe the class loader only while their own plugin is being loaded;
+        // by then later transformers or added jars can expose an MCP-named class even though
+        // this launch still requires runtime deobfuscation.
+        Launch.blackboard.put("fml.deobfuscatedEnvironment", deobfuscatedEnvironment);
+
         if (!deobfuscatedEnvironment)
         {
             FMLRelaunchLog.fine("Enabling runtime deobfuscation");

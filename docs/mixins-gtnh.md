@@ -105,6 +105,16 @@ third-party cosmetics, and what can only be fixed upstream.
 
 ### Fixed in the core
 
+* CoFHCore startup failure `Could not find packaged.srg or joined.srg` / `Failed to select
+  mappings directory` - its `cofh.asm.LoadingPlugin` uses the presence of
+  `net.minecraft.world.World` in `LaunchClassLoader` as a development-environment probe, then
+  starts a Gradle-only MCP remapper when the probe succeeds. HaswellCore now publishes Forge's
+  environment decision before discovering coremods and, for the exact CoFH probe bytecode, routes
+  the lookup through a compatibility helper: when Forge says runtime deobfuscation is enabled, the
+  helper returns `null` and CoFH skips its development-only mappings search; in a deobfuscated
+  workspace or when Forge's decision is unavailable, the original class lookup is preserved. The
+  RFB transformer is intentionally pattern-specific and logs when it applies; if CoFH changes
+  the probe, it leaves the class untouched.
 * `SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder"` (3 lines) -
   **fixed in v62**. Cause: ServerWrapper runs against slf4j-api but has no binding
   (the published slf4j-api artifact contains no `org/slf4j/impl` classes at all, and

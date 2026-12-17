@@ -1,0 +1,33 @@
+package io.github.haswellcore.bootstrap;
+
+import java.io.IOException;
+import net.minecraft.launchwrapper.Launch;
+import net.minecraft.launchwrapper.LaunchClassLoader;
+
+/** Small runtime compatibility helpers callable from third-party class transformers. */
+public final class HaswellCoreRuntimeCompat {
+    private static final String DEOBFUSCATED_ENVIRONMENT = "fml.deobfuscatedEnvironment";
+
+    private HaswellCoreRuntimeCompat() {
+    }
+
+    /**
+     * Answers CoFHCore's early "is this a deobfuscated workspace?" probe using Forge's
+     * environment decision, which is made before coremod discovery. A later classpath entry
+     * or transformer may make an MCP-named resource visible even when runtime deobfuscation
+     * is still required; treating that as a dev environment makes CoFH demand Gradle-only
+     * files such as {@code packaged.srg} on a production server.
+     *
+     * <p>If Forge has not published its decision, preserve CoFHCore's original probe behavior.</p>
+     */
+    public static byte[] getClassBytesForCoFHProbe(LaunchClassLoader classLoader, String className)
+            throws IOException {
+        Object environment = Launch.blackboard == null
+                ? null
+                : Launch.blackboard.get(DEOBFUSCATED_ENVIRONMENT);
+        if (Boolean.FALSE.equals(environment)) {
+            return null;
+        }
+        return classLoader.getClassBytes(className);
+    }
+}

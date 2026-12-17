@@ -11,6 +11,7 @@ import io.github.haswellcore.asm.SafeAsmClassWriter;
 import io.github.haswellcore.bootstrap.HaswellCoreConsoleStream;
 import io.github.haswellcore.bootstrap.HaswellCoreMetadata;
 import io.github.haswellcore.bootstrap.HaswellCoreServerMainHook;
+import io.github.haswellcore.bootstrap.HaswellCoreRuntimeCompat;
 import io.github.haswellcore.bootstrap.LibraryManager;
 import io.github.haswellcore.util.HaswellCoreLang;
 import io.github.haswellcore.util.ChunkKeySet;
@@ -20,6 +21,8 @@ import io.github.haswellcore.util.HaswellCoreTracingLoggerOutputStream;
 import io.github.haswellcore.util.ItemUtil;
 import io.github.haswellcore.util.SnapshotIteratingArrayList;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.launchwrapper.Launch;
+import net.minecraft.launchwrapper.LaunchClassLoader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraftforge.cauldron.CauldronHooks;
@@ -123,6 +126,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testBukkitYamlSaveStagesBeforeReplacing();
         testBukkitPluginResourceSaveIsAtomic();
         testLibraryChecksumWriteIsAtomic();
+        testCoFHProbeUsesForgeRuntimeMode();
         testServerIconResolvesBesideServerJar();
         testWorldTickCachesAreClearedOnUnload();
         testChunkKeySetPreservesVanillaSetContract();
@@ -155,7 +159,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 50 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 51 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -1430,6 +1434,97 @@ public final class HaswellCoreCodeRegressionSelfTest {
                                     new String(Files.readAllBytes(realChecksum), StandardCharsets.UTF_8)));
         } finally {
             deleteRecursively(directory.toFile());
+        }
+    }
+
+    private static void testCoFHProbeUsesForgeRuntimeMode() throws Exception {
+        String key = "fml.deobfuscatedEnvironment";
+        Map<String, Object> previousBlackboard = Launch.blackboard;
+        Map<String, Object> blackboard = previousBlackboard;
+        if (blackboard == null) {
+            blackboard = new HashMap<String, Object>();
+            Launch.blackboard = blackboard;
+        }
+
+        try {
+            boolean hadPrevious = blackboard.containsKey(key);
+            Object previous = blackboard.get(key);
+            ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+            boolean launchLoaderAvailable = contextLoader instanceof LaunchClassLoader;
+            check("CoFH runtime-mode regression uses the LaunchClassLoader test fixture", launchLoaderAvailable);
+            if (!launchLoaderAvailable) {
+                return;
+            }
+
+            LaunchClassLoader launchLoader = (LaunchClassLoader) contextLoader;
+            String className = HaswellCoreCodeRegressionSelfTest.class.getName();
+            byte[] original = launchLoader.getClassBytes(className);
+            try {
+                blackboard.put(key, Boolean.FALSE);
+                byte[] runtimeObfResult = HaswellCoreRuntimeCompat
+                        .getClassBytesForCoFHProbe(launchLoader, className);
+                check("CoFH probe follows Forge's runtime-deobfuscation decision even if MCP bytes are visible",
+                        original != null && runtimeObfResult == null);
+
+                blackboard.put(key, Boolean.TRUE);
+                byte[] deobfResult = HaswellCoreRuntimeCompat
+                        .getClassBytesForCoFHProbe(launchLoader, className);
+                check("CoFH probe preserves the original class lookup in a deobfuscated workspace",
+                        java.util.Arrays.equals(original, deobfResult));
+
+                blackboard.remove(key);
+                byte[] fallbackResult = HaswellCoreRuntimeCompat
+                        .getClassBytesForCoFHProbe(launchLoader, className);
+                check("CoFH probe preserves its old behavior when Forge has not published a mode",
+                        java.util.Arrays.equals(original, fallbackResult));
+            } finally {
+                if (hadPrevious) {
+                    blackboard.put(key, previous);
+                } else {
+                    blackboard.remove(key);
+                }
+            }
+
+            Class<?> transformerClass = Class.forName(
+                    "io.github.haswellcore.bootstrap.rfb.CoFHDeobfuscationProbeTransformer");
+            Method rewrite = transformerClass.getDeclaredMethod("rewriteProbe", org.objectweb.asm.tree.MethodNode.class);
+            rewrite.setAccessible(true);
+            org.objectweb.asm.tree.MethodNode cofhProbe = new org.objectweb.asm.tree.MethodNode(
+                    Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+            cofhProbe.instructions.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETSTATIC,
+                    "net/minecraft/launchwrapper/Launch", "classLoader",
+                    "Lnet/minecraft/launchwrapper/LaunchClassLoader;"));
+            cofhProbe.instructions.add(new org.objectweb.asm.tree.LdcInsnNode("net.minecraft.world.World"));
+            cofhProbe.instructions.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEVIRTUAL,
+                    "net/minecraft/launchwrapper/LaunchClassLoader", "getClassBytes",
+                    "(Ljava/lang/String;)[B", false));
+            boolean rewritten = Boolean.TRUE.equals(rewrite.invoke(null, cofhProbe));
+            org.objectweb.asm.tree.MethodInsnNode replacement = null;
+            for (org.objectweb.asm.tree.AbstractInsnNode instruction : cofhProbe.instructions.toArray()) {
+                if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode) {
+                    replacement = (org.objectweb.asm.tree.MethodInsnNode) instruction;
+                }
+            }
+            check("CoFH probe bytecode is redirected to the Forge-aware compatibility helper",
+                    rewritten && replacement != null && replacement.getOpcode() == Opcodes.INVOKESTATIC
+                            && "io/github/haswellcore/bootstrap/HaswellCoreRuntimeCompat".equals(replacement.owner)
+                            && "getClassBytesForCoFHProbe".equals(replacement.name));
+
+            org.objectweb.asm.tree.MethodNode unrelatedProbe = new org.objectweb.asm.tree.MethodNode(
+                    Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+            unrelatedProbe.instructions.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETSTATIC,
+                    "net/minecraft/launchwrapper/Launch", "classLoader",
+                    "Lnet/minecraft/launchwrapper/LaunchClassLoader;"));
+            unrelatedProbe.instructions.add(new org.objectweb.asm.tree.LdcInsnNode("org.bukkit.World"));
+            unrelatedProbe.instructions.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEVIRTUAL,
+                    "net/minecraft/launchwrapper/LaunchClassLoader", "getClassBytes",
+                    "(Ljava/lang/String;)[B", false));
+            check("CoFH transformer leaves unrelated class-loader probes untouched",
+                    !Boolean.TRUE.equals(rewrite.invoke(null, unrelatedProbe)));
+        } finally {
+            if (previousBlackboard == null) {
+                Launch.blackboard = null;
+            }
         }
     }
 
