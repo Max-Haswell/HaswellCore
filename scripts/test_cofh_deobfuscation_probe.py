@@ -71,7 +71,12 @@ class CoFHDeobfuscationProbeTests(unittest.TestCase):
             "public static byte[] getClassBytesForCoFHProbe(LaunchClassLoader classLoader, String className)",
         )
         self.assertIn('DEOBFUSCATED_ENVIRONMENT = "fml.deobfuscatedEnvironment"', self.runtime_compat)
-        self.assertIn("if (Boolean.FALSE.equals(environment))", probe)
+        self.assertIn("if (Boolean.FALSE.equals(getForgeDeobfuscatedEnvironment()))", probe)
+        published_mode = method_body(
+            self.runtime_compat,
+            "public static Boolean getForgeDeobfuscatedEnvironment()",
+        )
+        self.assertIn("environment instanceof Boolean", published_mode)
         self.assertIn("return null;", probe)
         self.assertIn("return classLoader.getClassBytes(className);", probe)
         self.assertIn("testCoFHProbeUsesForgeRuntimeMode();", self.self_test)

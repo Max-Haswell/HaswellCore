@@ -1,5 +1,7 @@
 package net.minecraftforge.cauldron;
 
+import io.github.haswellcore.bootstrap.HaswellCoreRuntimeCompat;
+import net.minecraft.launchwrapper.LaunchClassLoader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import org.bukkit.inventory.InventoryHolder;
@@ -206,11 +208,21 @@ public class CauldronUtils {
     }
 
     public static boolean deobfuscatedEnvironment() {
+        Boolean forgeDecision = HaswellCoreRuntimeCompat.getForgeDeobfuscatedEnvironment();
+        if (forgeDecision != null) {
+            // The class-byte probe below is unreliable after mods and transformers have added
+            // their own resources: an MCP-named World.class can be visible even though FML
+            // still needs to remap the runtime's obfuscated Minecraft classes. Keep the field
+            // name selected by Forge's launch-time decision, not by the later classpath state.
+            deobfuscated = forgeDecision.booleanValue();
+            return deobfuscated;
+        }
+
         try {
-            // Are we in a 'decompiled' environment?
-            byte[] bs = ((net.minecraft.launchwrapper.LaunchClassLoader) CauldronUtils.class.getClassLoader()).getClassBytes("net.minecraft.world.World");
+            // Older launch paths may not publish Forge's decision; preserve the original probe
+            // as a compatibility fallback for those environments.
+            byte[] bs = ((LaunchClassLoader) CauldronUtils.class.getClassLoader()).getClassBytes("net.minecraft.world.World");
             if (bs != null) {
-                //FMLRelaunchLog.info("Managed to load a deobfuscated Minecraft name- we are in a deobfuscated environment. Skipping runtime deobfuscation");
                 deobfuscated = true;
             }
         } catch (IOException e1) {

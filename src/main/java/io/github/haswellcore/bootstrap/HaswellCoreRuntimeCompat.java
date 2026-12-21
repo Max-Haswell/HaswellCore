@@ -12,6 +12,18 @@ public final class HaswellCoreRuntimeCompat {
     }
 
     /**
+     * Returns Forge's authoritative environment decision when it has been published.
+     * The boxed return distinguishes an explicit {@code false} from older launch paths
+     * where Forge has not published a decision yet.
+     */
+    public static Boolean getForgeDeobfuscatedEnvironment() {
+        Object environment = Launch.blackboard == null
+                ? null
+                : Launch.blackboard.get(DEOBFUSCATED_ENVIRONMENT);
+        return environment instanceof Boolean ? (Boolean) environment : null;
+    }
+
+    /**
      * Answers CoFHCore's early "is this a deobfuscated workspace?" probe using Forge's
      * environment decision, which is made before coremod discovery. A later classpath entry
      * or transformer may make an MCP-named resource visible even when runtime deobfuscation
@@ -22,10 +34,7 @@ public final class HaswellCoreRuntimeCompat {
      */
     public static byte[] getClassBytesForCoFHProbe(LaunchClassLoader classLoader, String className)
             throws IOException {
-        Object environment = Launch.blackboard == null
-                ? null
-                : Launch.blackboard.get(DEOBFUSCATED_ENVIRONMENT);
-        if (Boolean.FALSE.equals(environment)) {
+        if (Boolean.FALSE.equals(getForgeDeobfuscatedEnvironment())) {
             return null;
         }
         return classLoader.getClassBytes(className);

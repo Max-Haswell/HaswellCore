@@ -127,6 +127,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testBukkitPluginResourceSaveIsAtomic();
         testLibraryChecksumWriteIsAtomic();
         testCoFHProbeUsesForgeRuntimeMode();
+        testCauldronEnvironmentModeUsesForgeDecision();
         testServerIconResolvesBesideServerJar();
         testWorldTickCachesAreClearedOnUnload();
         testChunkKeySetPreservesVanillaSetContract();
@@ -159,7 +160,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 51 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 52 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -1524,6 +1525,51 @@ public final class HaswellCoreCodeRegressionSelfTest {
         } finally {
             if (previousBlackboard == null) {
                 Launch.blackboard = null;
+            }
+        }
+    }
+
+    private static void testCauldronEnvironmentModeUsesForgeDecision() throws Exception {
+        String key = "fml.deobfuscatedEnvironment";
+        Map<String, Object> previousBlackboard = Launch.blackboard;
+        Map<String, Object> blackboard = previousBlackboard;
+        if (blackboard == null) {
+            blackboard = new HashMap<String, Object>();
+            Launch.blackboard = blackboard;
+        }
+        boolean hadPrevious = blackboard.containsKey(key);
+        Object previousDecision = blackboard.get(key);
+        Field cachedMode = CauldronUtils.class.getDeclaredField("deobfuscated");
+        cachedMode.setAccessible(true);
+        boolean previousCachedMode = cachedMode.getBoolean(null);
+
+        try {
+            // Simulate a stale earlier class-byte probe: an authoritative runtime-obfuscated
+            // decision must override it before NetHandlerPlayServer initializes its field updater.
+            cachedMode.setBoolean(null, true);
+            blackboard.put(key, Boolean.FALSE);
+            check("Cauldron field-name probe follows Forge's obfuscated decision despite a stale MCP-resource result",
+                    !CauldronUtils.deobfuscatedEnvironment() && !cachedMode.getBoolean(null));
+
+            cachedMode.setBoolean(null, false);
+            blackboard.put(key, Boolean.TRUE);
+            check("Cauldron field-name probe follows Forge's deobfuscated-workspace decision",
+                    CauldronUtils.deobfuscatedEnvironment());
+
+            blackboard.remove(key);
+            cachedMode.setBoolean(null, false);
+            LaunchClassLoader launchLoader = (LaunchClassLoader) CauldronUtils.class.getClassLoader();
+            boolean legacyProbeResult = launchLoader.getClassBytes("net.minecraft.world.World") != null;
+            check("Cauldron retains the legacy class-byte fallback when Forge has not published a mode",
+                    CauldronUtils.deobfuscatedEnvironment() == legacyProbeResult);
+        } finally {
+            cachedMode.setBoolean(null, previousCachedMode);
+            if (previousBlackboard == null) {
+                Launch.blackboard = null;
+            } else if (hadPrevious) {
+                blackboard.put(key, previousDecision);
+            } else {
+                blackboard.remove(key);
             }
         }
     }
