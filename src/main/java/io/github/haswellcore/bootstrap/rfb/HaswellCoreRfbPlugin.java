@@ -66,6 +66,7 @@ public class HaswellCoreRfbPlugin implements RfbPlugin {
                 new JoptSimpleCompatTransformer(),
                 new HodgepodgeBukkitProbeTransformer(),
                 new CoFHDeobfuscationProbeTransformer(),
+                new NeiLoginStateTransformer(),
         };
     }
 }

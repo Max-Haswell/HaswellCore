@@ -127,6 +127,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
         testBukkitPluginResourceSaveIsAtomic();
         testLibraryChecksumWriteIsAtomic();
         testCoFHProbeUsesForgeRuntimeMode();
+        testNeiLoginStateRecoversMissingPlayerSave();
         testCauldronEnvironmentModeUsesForgeDecision();
         testServerIconResolvesBesideServerJar();
         testWorldTickCachesAreClearedOnUnload();
@@ -160,7 +161,7 @@ public final class HaswellCoreCodeRegressionSelfTest {
             System.err.println("HaswellCoreCodeRegressionSelfTest: " + failures + " failure(s): " + failedChecks);
             System.exit(1);
         }
-        System.out.println("HaswellCoreCodeRegressionSelfTest: all 52 groups passed");
+        System.out.println("HaswellCoreCodeRegressionSelfTest: all 53 groups passed");
     }
 
     private static void testSnapshotPreservesNullElements() {
@@ -1527,6 +1528,134 @@ public final class HaswellCoreCodeRegressionSelfTest {
                 Launch.blackboard = null;
             }
         }
+    }
+
+    private static void testNeiLoginStateRecoversMissingPlayerSave() {
+        File fixtureRoot = null;
+        boolean transformed = false;
+        boolean missingSaveRecovered = false;
+        boolean existingSaveReused = false;
+        try {
+            JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+            if (compiler == null) {
+                throw new IllegalStateException("A JDK is required to compile the NEI login-state fixture");
+            }
+
+            fixtureRoot = Files.createTempDirectory("haswell-nei-login-state-").toFile();
+            File sources = new File(fixtureRoot, "src");
+            File classes = new File(fixtureRoot, "classes");
+            File entityPlayerSource = writeFixtureSource(sources,
+                    "net/minecraft/entity/player/EntityPlayer.java",
+                    "package net.minecraft.entity.player;\n"
+                    + "public class EntityPlayer {\n"
+                    + "    private final String name;\n"
+                    + "    public EntityPlayer(String name) { this.name = name; }\n"
+                    + "    public String getCommandSenderName() { return name; }\n"
+                    + "}\n");
+            File entityPlayerMPSource = writeFixtureSource(sources,
+                    "net/minecraft/entity/player/EntityPlayerMP.java",
+                    "package net.minecraft.entity.player;\n"
+                    + "public final class EntityPlayerMP extends EntityPlayer {\n"
+                    + "    public EntityPlayerMP(String name) { super(name); }\n"
+                    + "}\n");
+            File playerSaveSource = writeFixtureSource(sources, "codechicken/nei/PlayerSave.java",
+                    "package codechicken.nei;\n"
+                    + "public final class PlayerSave {\n"
+                    + "    public int actionChecks;\n"
+                    + "    public boolean isActionEnabled(String name) {\n"
+                    + "        actionChecks++;\n"
+                    + "        return \"allowed\".equals(name);\n"
+                    + "    }\n"
+                    + "}\n");
+            File serverConfigSource = writeFixtureSource(sources, "codechicken/nei/NEIServerConfig.java",
+                    "package codechicken.nei;\n"
+                    + "import java.util.HashMap;\n"
+                    + "import java.util.Map;\n"
+                    + "import net.minecraft.entity.player.EntityPlayer;\n"
+                    + "public final class NEIServerConfig {\n"
+                    + "    private static final Map<String, PlayerSave> saves = new HashMap<String, PlayerSave>();\n"
+                    + "    public static int loadCount;\n"
+                    + "    public static PlayerSave forPlayer(String username) { return saves.get(username); }\n"
+                    + "    public static void loadPlayer(EntityPlayer player) {\n"
+                    + "        loadCount++;\n"
+                    + "        saves.put(player.getCommandSenderName(), new PlayerSave());\n"
+                    + "    }\n"
+                    + "    public static void clear() { saves.clear(); loadCount = 0; }\n"
+                    + "}");
+            File neiSphSource = writeFixtureSource(sources, "codechicken/nei/NEISPH.java",
+                    "package codechicken.nei;\n"
+                    + "import net.minecraft.entity.player.EntityPlayerMP;\n"
+                    + "public final class NEISPH {\n"
+                    + "    public int enabledActionCount;\n"
+                    + "    private void sendLoginState(EntityPlayerMP player) {\n"
+                    + "        PlayerSave playerSave = NEIServerConfig.forPlayer(player.getCommandSenderName());\n"
+                    + "        if (playerSave.isActionEnabled(\"allowed\")) enabledActionCount++;\n"
+                    + "    }\n"
+                    + "    public void requestLoginInfo(EntityPlayerMP player) { sendLoginState(player); }\n"
+                    + "}\n");
+            compileFixtureSources(compiler, classes, System.getProperty("java.class.path"),
+                    entityPlayerSource, entityPlayerMPSource, playerSaveSource, serverConfigSource, neiSphSource);
+
+            File neiClassFile = new File(classes, "codechicken/nei/NEISPH.class");
+            byte[] originalClass = Files.readAllBytes(neiClassFile.toPath());
+            Class<?> handleClass = Class.forName("com.gtnewhorizons.retrofuturabootstrap.api.ClassNodeHandle");
+            Object classNodeHandle = handleClass.getConstructor(byte[].class).newInstance((Object) originalClass);
+            Class<?> transformerClass = Class.forName(
+                    "io.github.haswellcore.bootstrap.rfb.NeiLoginStateTransformer");
+            Object transformer = transformerClass.getDeclaredConstructor().newInstance();
+            Method transformMethod = null;
+            for (Method candidate : transformerClass.getMethods()) {
+                if ("transformClassIfNeeded".equals(candidate.getName())
+                        && candidate.getParameterTypes().length == 5) {
+                    transformMethod = candidate;
+                    break;
+                }
+            }
+            if (transformMethod == null) {
+                throw new NoSuchMethodException("RFB transformClassIfNeeded method not found");
+            }
+            transformed = Boolean.TRUE.equals(transformMethod.invoke(transformer,
+                    new Object[] { null, null, null, "codechicken.nei.NEISPH", classNodeHandle }));
+            if (transformed) {
+                handleClass.getMethod("markDirty").invoke(classNodeHandle);
+                byte[] transformedClass = (byte[]) handleClass.getMethod("computeBytes").invoke(classNodeHandle);
+                if (transformedClass == null) {
+                    throw new IllegalStateException("NEI transformer returned no class bytes");
+                }
+                Files.write(neiClassFile.toPath(), transformedClass);
+
+                try (ChildFirstNeiFixtureClassLoader loader = new ChildFirstNeiFixtureClassLoader(
+                        classes.toURI().toURL(), HaswellCoreCodeRegressionSelfTest.class.getClassLoader())) {
+                    Class<?> configClass = loader.loadClass("codechicken.nei.NEIServerConfig");
+                    configClass.getMethod("clear").invoke(null);
+                    Class<?> playerClass = loader.loadClass("net.minecraft.entity.player.EntityPlayerMP");
+                    Object player = playerClass.getConstructor(String.class).newInstance("RegressionPlayer");
+                    Class<?> neiClass = loader.loadClass("codechicken.nei.NEISPH");
+                    Object handler = neiClass.getDeclaredConstructor().newInstance();
+                    Method requestLoginInfo = neiClass.getMethod("requestLoginInfo", playerClass);
+
+                    requestLoginInfo.invoke(handler, player);
+                    Object restoredSave = configClass.getMethod("forPlayer", String.class)
+                            .invoke(null, "RegressionPlayer");
+                    int firstLoadCount = configClass.getField("loadCount").getInt(null);
+                    int actionCount = neiClass.getField("enabledActionCount").getInt(handler);
+                    missingSaveRecovered = restoredSave != null && firstLoadCount == 1 && actionCount == 1;
+
+                    requestLoginInfo.invoke(handler, player);
+                    int secondLoadCount = configClass.getField("loadCount").getInt(null);
+                    existingSaveReused = secondLoadCount == 1
+                            && neiClass.getField("enabledActionCount").getInt(handler) == 2;
+                }
+            }
+        } catch (Throwable failure) {
+            failure.printStackTrace(System.err);
+        } finally {
+            deleteRecursively(fixtureRoot);
+        }
+        check("NEI REQUEST_LOGIN_INFO recreates a missing PlayerSave before the saved-action dereference",
+                transformed && missingSaveRecovered);
+        check("NEI login-state fallback leaves an existing PlayerSave intact on later requests",
+                transformed && existingSaveReused);
     }
 
     private static void testCauldronEnvironmentModeUsesForgeDecision() throws Exception {
@@ -2901,6 +3030,34 @@ public final class HaswellCoreCodeRegressionSelfTest {
 
         @Override
         protected void load() {
+        }
+    }
+
+    private static final class ChildFirstNeiFixtureClassLoader extends java.net.URLClassLoader {
+        ChildFirstNeiFixtureClassLoader(java.net.URL classesRoot, ClassLoader parent) {
+            super(new java.net.URL[]{classesRoot}, parent);
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (!name.startsWith("codechicken.nei.")
+                    && !name.startsWith("net.minecraft.entity.player.")) {
+                return super.loadClass(name, resolve);
+            }
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> loaded = findLoadedClass(name);
+                if (loaded == null) {
+                    try {
+                        loaded = findClass(name);
+                    } catch (ClassNotFoundException notInFixture) {
+                        loaded = super.loadClass(name, false);
+                    }
+                }
+                if (resolve) {
+                    resolveClass(loaded);
+                }
+                return loaded;
+            }
         }
     }
 

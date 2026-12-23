@@ -39,4 +39,15 @@ public final class HaswellCoreRuntimeCompat {
         }
         return classLoader.getClassBytes(className);
     }
+
+    /** Logs the precise NEI cache miss that the login-state transformer repairs. */
+    public static void logMissingNeiPlayerSave(String playerName) {
+        try {
+            org.apache.logging.log4j.LogManager.getLogger("HaswellCore-NEICompat")
+                    .warn("[HaswellCore] NEI had no PlayerSave for player '" + playerName
+                            + "' while preparing login state; reloading the player's NEI data.");
+        } catch (Throwable loggingUnavailable) {
+            // Logging is best-effort; NEI's own loadPlayer call is the actual recovery.
+        }
+    }
 }
