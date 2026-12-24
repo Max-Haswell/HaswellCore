@@ -62,11 +62,20 @@ jobs:
         echo "tag=$tag" >> "$GITHUB_OUTPUT"
         echo "Next free build number: v$n ($tag; highest existing release number: ${last:-none})"
 
-    - name: Set up JDK 8
+    - name: Set up JDK 8 (Temurin)
+      id: setup-temurin-linux
+      continue-on-error: true
       uses: actions/setup-java@v5
       with:
         java-version: '8'
         distribution: 'temurin'
+
+    - name: Set up JDK 8 (Corretto fallback)
+      if: steps.setup-temurin-linux.outcome == 'failure'
+      uses: actions/setup-java@v5
+      with:
+        java-version: '8'
+        distribution: 'corretto'
 
     - name: Cache Gradle dependencies
       uses: actions/cache@v6
@@ -906,11 +915,20 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v6
 
-    - name: Set up JDK 8
+    - name: Set up JDK 8 (Temurin)
+      id: setup-temurin-windows
+      continue-on-error: true
       uses: actions/setup-java@v5
       with:
         java-version: '8'
         distribution: 'temurin'
+
+    - name: Set up JDK 8 (Corretto fallback)
+      if: steps.setup-temurin-windows.outcome == 'failure'
+      uses: actions/setup-java@v5
+      with:
+        java-version: '8'
+        distribution: 'corretto'
 
     - name: Download Linux-built distribution
       uses: actions/download-artifact@v8

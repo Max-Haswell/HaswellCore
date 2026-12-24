@@ -21,6 +21,26 @@ class BranchBuildWorkflowTests(unittest.TestCase):
             ),
         )
 
+    def test_release_has_corretto_jdk_fallback_on_linux_and_windows(self):
+        for runner in ("linux", "windows"):
+            self.assertIn(
+                f"id: setup-temurin-{runner}\n"
+                "      continue-on-error: true\n"
+                "      uses: actions/setup-java@v5\n"
+                "      with:\n"
+                "        java-version: '8'\n"
+                "        distribution: 'temurin'",
+                self.workflow,
+            )
+            self.assertIn(
+                f"if: steps.setup-temurin-{runner}.outcome == 'failure'\n"
+                "      uses: actions/setup-java@v5\n"
+                "      with:\n"
+                "        java-version: '8'\n"
+                "        distribution: 'corretto'",
+                self.workflow,
+            )
+
     def test_manual_dispatch_cannot_publish_from_staging_or_a_tag(self):
         build_job = re.search(
             r"(?ms)^  build:\n(?P<body>.*?)(?=^  windows-smoke:)", self.workflow
