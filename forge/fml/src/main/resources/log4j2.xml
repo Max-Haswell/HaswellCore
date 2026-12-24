@@ -56,6 +56,9 @@
         <Root level="all">
             <AppenderRef ref="FmlSysOut" level="INFO" />
             <AppenderRef ref="FmlFile"/>
+            <!-- Mirror FML output into the standard rotating log as well. Some server
+                 archives retain latest.log but omit fml-server-latest.log. -->
+            <AppenderRef ref="File" level="INFO"/>
         </Root>
     </Loggers>
 </Configuration>
