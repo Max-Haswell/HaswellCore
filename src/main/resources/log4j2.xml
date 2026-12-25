@@ -81,9 +81,10 @@
         </Logger>
         <Root level="all">
             <AppenderRef ref="FmlSysOut" level="INFO" />
-            <AppenderRef ref="File" level="INFO"/>
-            <!-- Set FmlFile to TRACE/DEBUG if you require more logging -->
-            <AppenderRef ref="FmlFile" level="INFO"/>
+            <!-- TEMP: mirror TRACE-level diagnostics into latest.log for easier collection. -->
+            <AppenderRef ref="File" level="TRACE"/>
+            <!-- TEMP: capture FML TRACE while diagnosing disconnects; revert to INFO after logs are collected. -->
+            <AppenderRef ref="FmlFile" level="TRACE"/>
         </Root>
     </Loggers>
 </Configuration>

@@ -55,10 +55,12 @@
         </Logger>
         <Root level="all">
             <AppenderRef ref="FmlSysOut" level="INFO" />
-            <AppenderRef ref="FmlFile"/>
+            <!-- TEMP: capture FML TRACE while diagnosing disconnects; revert to INFO after logs are collected. -->
+            <AppenderRef ref="FmlFile" level="TRACE"/>
             <!-- Mirror FML output into the standard rotating log as well. Some server
                  archives retain latest.log but omit fml-server-latest.log. -->
-            <AppenderRef ref="File" level="INFO"/>
+            <!-- TEMP: mirror TRACE-level diagnostics into latest.log for easier collection. -->
+            <AppenderRef ref="File" level="TRACE"/>
         </Root>
     </Loggers>
 </Configuration>
